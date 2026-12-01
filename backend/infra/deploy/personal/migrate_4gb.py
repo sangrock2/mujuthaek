@@ -43,7 +43,7 @@ def create():
         client.call("lightsail", "create-instances", "--instance-names", NEW, "--availability-zone", "ap-northeast-2a",
                     "--blueprint-id", "ubuntu_24_04", "--bundle-id", "medium_3_0", "--ip-address-type", "dualstack",
                     "--user-data", (BASE / "cloud-init.sh").read_text().replace("\r\n", "\n"),
-                    "--tags", "key=Project,value=mujuthaek-personal", "key=ManagedBy,value=codex-personal-deployment")
+                    "--tags", "key=Project,value=mujuthaek-personal", "key=ManagedBy,value=mujuthaek-personal-deployment")
 
     print("Verified/created dedicated 4GB target at $24/month; source retained")
 

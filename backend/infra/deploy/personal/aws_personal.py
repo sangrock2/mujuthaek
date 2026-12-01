@@ -90,7 +90,7 @@ class AWS:
             "--availability-zone", "ap-northeast-2a", "--blueprint-id", "ubuntu_24_04",
             "--bundle-id", BUNDLE_ID, "--ip-address-type", "dualstack",
             "--user-data", (BASE / "cloud-init.sh").read_text().replace("\r\n", "\n"),
-            "--tags", "key=Project,value=mujuthaek-personal", "key=ManagedBy,value=codex-personal-deployment",
+            "--tags", "key=Project,value=mujuthaek-personal", "key=ManagedBy,value=mujuthaek-personal-deployment",
         )
         print(json.dumps({"instance": INSTANCE, "monthly_bundle_usd": BUNDLE_MAX_PRICE, "operations": [o["status"] for o in result.get("operations", [])]}))
 
