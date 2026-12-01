@@ -393,7 +393,7 @@ LH, 전북개발공사, 지차체 등이 공급주체인 공공임대주택에 �
   ],
   "quality": { "confidence": 0.7, "needsReview": false, "reviewReasons": ["NO_DOCUMENT"],
                "hasDocument": false, "documentStatus": "NONE",
-               "model": "claude-sonnet-5-5", "promptVersion": "policy-v1", "extractedAt": "2026-10-19T07:00:00Z" }
+               "model": "example-extraction-model", "promptVersion": "policy-v1", "extractedAt": "2026-10-19T07:00:00Z" }
 }
 ```
 

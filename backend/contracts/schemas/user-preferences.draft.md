@@ -64,7 +64,7 @@ account.users (있음)
 
 **제안 표의 `target_groups`(청년·신혼 …)는 v1에서 빼요.**
 - 공고 쪽 대상 계층(`notice-common.v1.json`의 `targetGroups`)이 정해진 값이 아니라 원문 글자예요. 그래서 "청년"을 골라도 공고와 맞춰 볼 수 없어요.
-- "나는 청년이다"로 쓰이면 나이를 대신 저장하는 셈이라 CLAUDE.md 규칙에도 걸릴 수 있어요.
+- "나는 청년이다"로 쓰이면 나이를 대신 저장하는 셈이라 DEVELOPMENT.md 규칙에도 걸릴 수 있어요.
 - 자격은 사용자가 공고를 열 때 eligibility로 판정해요.
 
 ### 2-3. `business_interests` (사업공간·창업지원 관심 조건)
@@ -167,7 +167,7 @@ account.users (있음)
 
 ```sql
 -- V<yyyyMMddHHmm>__user_preferences.sql
--- 관심 공고·관심 조건·약관 동의 (user 모듈, 스키마 account). 소득·자산·나이는 저장하지 않아요 (CLAUDE.md)
+-- 관심 공고·관심 조건·약관 동의 (user 모듈, 스키마 account). 소득·자산·나이는 저장하지 않아요 (DEVELOPMENT.md)
 
 create table account.favorites (
     user_id     uuid        not null references account.users (id) on delete cascade,
