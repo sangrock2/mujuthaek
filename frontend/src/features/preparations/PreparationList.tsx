@@ -28,10 +28,21 @@ export function PreparationList() {
   const [status, setStatus] = useState<PreparationStatus>("PREPARING");
   const query = usePreparations(status);
 
-  if (USE_MOCKS) return <p>신청 준비함은 실제 API 연결 후 사용할 수 있어요.</p>;
-  if (query.session.isPending) return <p role="status">로그인 확인 중…</p>;
-  if (query.session.isError) return <p role="alert">{preparationError(query.session.error)}</p>;
-  if (!query.session.data) return <Link href={routes.login}>로그인하고 신청 준비함 사용하기</Link>;
+  if (USE_MOCKS) {
+    return <p>신청 준비함은 실제 API 연결 후 사용할 수 있어요.</p>;
+  }
+
+  if (query.session.isPending) {
+    return <p role="status">로그인 확인 중…</p>;
+  }
+
+  if (query.session.isError) {
+    return <p role="alert">{preparationError(query.session.error)}</p>;
+  }
+
+  if (!query.session.data) {
+    return <Link href={routes.login}>로그인하고 신청 준비함 사용하기</Link>;
+  }
 
   return (
     <div className="flex flex-col gap-[18px]">

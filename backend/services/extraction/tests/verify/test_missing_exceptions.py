@@ -71,9 +71,11 @@ def test_household_tiers_written_as_separate_conditions_are_flagged():
     tiers = [dict(condition(percent(v)), scope={"level": "NOTICE", "supplyGroupIds": [], "targetGroups": ["대학생"]}) for v in (120, 110, 100)]
     findings = [f for f in check(tiers, "") if f.code == "TIER_CONDITION_MISSING"]
     assert [f.target for f in findings] == ["/eligibility/0", "/eligibility/1", "/eligibility/2"] and "120, 110, 100" in findings[0].description
+
     # 대상(계층)이 다르면 서로 다른 기준이라 걸지 않음
     other = [dict(condition(percent(v)), scope={"level": "NOTICE", "supplyGroupIds": [], "targetGroups": [g]}) for v, g in ((120, "대학생"), (100, "청년"))]
     assert not [f for f in check(other, "") if f.code == "TIER_CONDITION_MISSING"]
+
     # 가구원 수 조건이 조건식에 있으면 의도한 구간
     two = {"kind": "ANY", "children": [{"kind": "NOT", "child": atom("HOUSEHOLD_MEMBER_COUNT", 2, unit="COUNT") | {"operator": "EQ"}}, percent(110)]}
     fixed = [dict(condition(two), scope=tiers[0]["scope"]), tiers[2]]
@@ -109,10 +111,12 @@ def test_tiers_joined_to_the_criterion_with_and_are_held_with_the_other_conditio
     findings = [f for f in check([*joined, base], "") if f.code.startswith("TIER_CONDITION")]
     assert [(f.code, f.target) for f in findings] == [("TIER_CONDITION_CONJOINED", f"/eligibility/{i}") for i in range(3)]
     assert "가구원 수 구간을 기준과 「그리고」로 묶은" in findings[0].description and "조건 3개" in findings[0].description
+
     # 구간 조건 누락으로 이미 걸린 조건(값만 다른 조건 둘)은 또 걸지 않음
     plain = [dict(condition(percent(v)), scope=scope) for v in (70, 60)]
     codes = {f.target: f.code for f in check([joined[0], *plain], "") if f.code.startswith("TIER_CONDITION")}
     assert codes == {"/eligibility/0": "TIER_CONDITION_CONJOINED", "/eligibility/1": "TIER_CONDITION_MISSING", "/eligibility/2": "TIER_CONDITION_MISSING"}
+
     # 그 대상에 그 기준 조건이 하나뿐인 그리고 묶음(다자녀 「미성년 자녀 3명 이상이고 소득 120% 이하」)·「그 구간이 아니거나 기준값 이하」(ANY)·
     # 기본 조건 + 구간 예외는 걸지 않음
     many = atom("CHILD_COUNT", 3, unit="COUNT") | {"operator": "GTE"}
@@ -120,6 +124,7 @@ def test_tiers_joined_to_the_criterion_with_and_are_held_with_the_other_conditio
     implied = [dict(condition({"kind": "ANY", "children": [{"kind": "NOT", "child": size(n)}, percent(v)]}), scope=scope) for n, v in ((1, 70), (2, 60))]
     replace = {"when": {"status": "STRUCTURED", "expression": size(1), "reason": None}, "effect": "REPLACE", "effectExpression": percent(70)}
     excepted = dict(condition(percent(50), [replace]), scope=scope)
+
     for eligibility in ([alone], [*implied, base], [excepted]):
         assert not [f for f in check(eligibility, "") if f.code.startswith("TIER_CONDITION")]
 
@@ -132,6 +137,7 @@ def test_renewal_income_criterion_in_eligibility_is_flagged():
         originalText="해당 세대의 월평균 소득이 105% 이하이고, 국민임대주택 자산기준을 충족한 경우 재계약이 가능합니다",
     )
     assert [f.target for f in check([renewal], "") if f.code == "RENEWAL_CRITERION_IN_ELIGIBILITY"] == ["/eligibility/0"]
+
     # 신청 자격 문장 안에서 재계약을 언급하는 것은 걸지 않음
     applying = dict(condition(atom("INCOME_BENCHMARK_PERCENT", 100, "PERCENT")), appliesTo="신청자", originalText="신청자는 소득 100% 이하(재계약 시에도 유지)")
     assert not [f for f in check([applying], "") if f.code == "RENEWAL_CRITERION_IN_ELIGIBILITY"]
@@ -145,6 +151,7 @@ def test_lower_bound_of_a_stage_band_in_eligibility_is_held():
     band = condition({"kind": "ALL", "children": [percent(130, "GT"), percent(200)]})
     [finding] = [f for f in check([condition(percent(120)), band], "") if f.code == "LOWER_BOUND_IN_ELIGIBILITY"]
     assert finding.target == "/eligibility/1" and "130% 초과" in finding.description and not is_note(finding.issue())
+
     # 범위(BETWEEN)의 아래 끝, NOT 안의 이하, 예외의 바뀐 기준에 있는 하한도 하한입니다
     between = condition(atom("TOTAL_ASSETS_KRW", [100_000_000, 200_000_000]) | {"operator": "BETWEEN"})
     negated = condition({"kind": "NOT", "child": percent(100)})  # 계약의 NOT은 child 하나
@@ -152,6 +159,7 @@ def test_lower_bound_of_a_stage_band_in_eligibility_is_held():
     flagged = [f for f in check([between, negated, replaced], "") if f.code == "LOWER_BOUND_IN_ELIGIBILITY"]
     assert [f.target for f in flagged] == ["/eligibility/0", "/eligibility/1", "/eligibility/2"]
     assert "100,000,000원 이상" in flagged[0].description and "100% 초과" in flagged[1].description and "120% 이상" in flagged[2].description
+
     # 상한만 있거나, 하한이 예외의 발동 조건(when)·다른 기준(나이)이면 걸지 않습니다
     trigger = condition(percent(100), [{"when": {"status": "STRUCTURED", "expression": percent(100, "GT")}, "effectExpression": percent(90)}])
     age = condition(atom("AGE_YEARS", 19, unit="YEAR") | {"operator": "GTE"})
@@ -166,6 +174,7 @@ def test_bracket_headers_payment_shares_and_rent_tier_rows_are_not_missing_tiers
     hundred = condition(atom("INCOME_BENCHMARK_PERCENT", 100, unit="PERCENT"))
     assert check([hundred], "월평균소득의 100%) | 표준임대조건 › 임대보증금(원) › 계약금(20%) | 표준임대조건 › 잔금(80%)") == []
     assert check([income], "130%초과 150%이하 19,882,000 3,976,400 147,200 140% 적용") == []
+
     # 기준값 뒤에 바로 붙은 가산 기준은 그대로 의심합니다
     [finding] = check([income], "월평균소득 150% 이하(맞벌이 180%)")
     assert "180%" in finding.description
@@ -178,6 +187,7 @@ def test_values_used_by_selection_rules_are_not_missing_tiers():
     assert check([income], text)
     scoring = {"kind": "SCORING", "originalText": "가구 소득 월평균 소득의 80% 이하인 경우 : 1점", "rule": {"status": "UNSTRUCTURED", "expression": None}}
     assert check_missing_exceptions({"eligibility": [income], "selectionRules": [scoring]}, SourceBundle(texts={"text": text})) == []
+
     # 띄어쓰기가 원문과 달라도 가점 글의 자리를 찾음
     spaced = {**scoring, "originalText": "가구소득 월평균소득의 80%이하인 경우:1점"}
     assert check_missing_exceptions({"eligibility": [income], "selectionRules": [spaced]}, SourceBundle(texts={"text": text})) == []

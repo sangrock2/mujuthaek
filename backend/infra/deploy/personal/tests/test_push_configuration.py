@@ -26,7 +26,9 @@ class PushConfiguration(unittest.TestCase):
         private = base64.urlsafe_b64encode(b'\x02' * 32).decode().rstrip('=')
         text = f'{push.PUBLIC}={public}\n{push.PRIVATE}={private}\n{push.SUBJECT}=mailto:contact@mujuthaek.store\n'
         self.assertEqual(push.credentials(text)[push.PUBLIC], public)
+
         for invalid in (text + f'{push.PRIVATE}={private}\n', text.replace(private, 'bad-secret'), text.replace('contact@', 'unexpected@')):
             with self.assertRaises(ValueError) as failure:
                 push.credentials(invalid)
+
             self.assertNotIn(private, str(failure.exception))

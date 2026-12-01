@@ -25,18 +25,23 @@ SECTIONS = ("notice", *LIST_SECTIONS)
 
 def sparse(value):
     """에이전트가 넘길 모양: null 칸과 빈 목록, 인용 ref(quoteRefs, 모든 깊이)를 뺌."""
+
     if isinstance(value, dict):
         return {k: sparse(v) for k, v in value.items() if v is not None and v != [] and k != "quoteRefs"}
+
     if isinstance(value, list):
         return [sparse(v) for v in value]
+
     return value
 
 
 def drop_refs(value):
     if isinstance(value, dict):
         return {k: drop_refs(v) for k, v in value.items() if k != "quoteRefs"}
+
     if isinstance(value, list):
         return [drop_refs(v) for v in value]
+
     return value
 
 
@@ -44,10 +49,13 @@ def test_quote_comes_from_the_id_or_a_part_of_it():
     doc = parse(TEXT)
     assert quote_text(doc, "p1.3") == "■ 소득 : 150% 이하"
     assert quote_text(doc, {"id": "t1-1.r0", "part": "14,202,000"}) == "14,202,000"
+
     with pytest.raises(EvidenceError):
         quote_text(doc, "p9.9")
+
     with pytest.raises(EvidenceError):
         quote_text(doc, {"id": "p1.3", "part": "200%"})
+
     # 합쳐진 빈 칸은 근거가 아님: 빈 인용이 되면 결합기가 그 담당 응답 전체를 버림(2026-11-06 선정 규칙 21개 → 0개)
     with pytest.raises(EvidenceError, match="빈 칸"):
         quote_text(doc, "t1-1.r1.c2")
@@ -83,8 +91,10 @@ def test_missing_nullable_fields_and_lists_are_filled_back_exactly_for_every_sec
     data = example("housing")
     part = ai_part(data)
     documents = tuple(document_ids(source_for("housing", data).material))
+
     for section in SECTIONS:
         items = [part[section]] if section == "notice" else part[section]
+
         for item in items:
             original = {k: v for k, v in item.items() if k != "quoteRefs"}
             filled = complete(section, sparse(original), documents)
@@ -102,7 +112,7 @@ def test_wrong_fields_are_reported_as_location_and_reason():
 
 
 def test_missing_and_misplaced_fields_and_condition_kinds_are_told_how_to_fix():
-    # 2026-11-09 저장 기록 401개 담당이 받은 영어 원문 오류: 필수 칸 없음 65번, 칸 위치 틀림 40여 번, 조건 하나(ATOMIC)에 children 12번.
+    # 2026-11-09 저장 기록 401개 담당이 받은 영어 원문 오류: 필수 칸 없음 65번, 칸 위치 틀림 40여 번, 조건 하나(ATOMIC)에 children 12번
     # 유료 확인 jbdc-16011 자격 담당은 「{'kind': 'ATOMIC', 'children': …」로 시작해 240자에서 잘린 오류를 두 번 받고 그 항목을 뺌
     data = example("housing")
     documents = tuple(document_ids(source_for("housing", data).material))
@@ -112,6 +122,7 @@ def test_missing_and_misplaced_fields_and_condition_kinds_are_told_how_to_fix():
     def found(change):
         item = copy.deepcopy(base)
         change(item)
+
         return errors("eligibility", item, documents)
 
     joined = found(lambda item: item["rule"].update(expression={"kind": "ATOMIC", "children": [expression, expression]}))
@@ -124,6 +135,7 @@ def test_missing_and_misplaced_fields_and_condition_kinds_are_told_how_to_fix():
         "/exceptions/0: 'originalText' 칸이 필요합니다(이 예외에 evidence를 붙이면 비워 둬도 그 근거의 원문으로 채움)"
     ]
     assert found(lambda item: item["scope"].update(supplyGroups=["a"])) == ["/scope: 이 자리에 없는 칸입니다: supplyGroups(형식에 없는 칸이라 적지 않음)"]
+
     # 예외가 없다고 한 항목에 넣은 예외(2026-11-09 유료 확인 jbdc-16011·23건 측정 gh-808): 목록 값 전체 대신 비우거나 조건 칸을 바꾸라고
     assert found(lambda item: item.update(exceptionsStatus="NONE_IN_SOURCE")) == [
         "/exceptions: exceptionsStatus가 NONE_IN_SOURCE·NOT_REVIEWED 중 하나이면 이 목록은 비워야 합니다(지금 1개): "
@@ -142,6 +154,7 @@ def test_quotes_handed_to_the_assembler_are_widened_until_they_occur_once_in_the
     assert located_text(doc, "p1.1") == "배점은 아래 표와 같다"
     built = to_part("selectionRules", [{"id": "s", "kind": "SCORING", "evidence": ["t1-1.r0.c0", "t1-1.r0.c1"]}], doc, ("text",))
     assert [q["text"] for q in built["quotes"]] == ["소득 50% 이하", "| 소득 50% 이하 | 50점 |"]
+
     # 칸 글자가 V1이 표 행 아래 붙인 읽기 도움 줄(↳)에도 있으면 결합기는 두 곳을 찾으므로 그 행으로 넓힘
     # (2026-11-06 5건 재측정 sh-310672: 입주가능일 칸만 근거로 단 일정이 「위치를 정하지 못함」으로 빠짐)
     aided = parse("\n".join(["--- 1쪽 ---", "[표 1-1]", "| 505 호 | 2026년 11월 27일 부터 |", "  ↳ 2026년 11월 27일 부터 — 공실호수 505 호"]))
@@ -149,7 +162,7 @@ def test_quotes_handed_to_the_assembler_are_widened_until_they_occur_once_in_the
 
 
 def test_a_row_that_repeats_in_the_source_gets_a_unique_neighbor_row_to_place_it():
-    # 2026-11-10 23건 유료 확인 jbdc-16011: 공고 수량의 근거 합계 행이 원문 두 표에 똑같이 있어 결합기가 그 수량을 빼고 공고 전체가 사람 확인으로 감.
+    # 2026-11-10 23건 유료 확인 jbdc-16011: 공고 수량의 근거 합계 행이 원문 두 표에 똑같이 있어 결합기가 그 수량을 빼고 공고 전체가 사람 확인으로 감
     # 같은 표에서 한 곳뿐인 행(위 행부터)을 함께 붙이면 결합기가 그 근처를 고름(구조 단계만, anchors=True)
     lines = ["--- 1쪽 ---", "[표 1-1]", "| 기관추천 | 국가유공자 | 30 |", "| 합 계 | | 30 |", "[표 1-2]", "| 다자녀 | 신혼부부 | 30 |", "| 합 계 | | 30 |"]
     doc = parse("\n".join(lines))
@@ -173,9 +186,11 @@ def test_items_with_evidence_ids_become_the_same_v1_part():
 
     def evidence(refs):
         found = []
+
         for ref in refs:
             hit = next(h for h in doc.search(texts[ref]) if texts[ref] in h["text"])
             found.append(hit["id"] if hit["text"] == texts[ref] else {"id": hit["id"], "part": texts[ref]})
+
         return found
 
     for section in ("schedules", "eligibility", "requiredDocuments"):
@@ -189,7 +204,7 @@ def test_items_with_evidence_ids_become_the_same_v1_part():
 
 
 def test_inner_ids_that_collide_get_their_item_id_in_front():
-    # 청년·고령자 소득 조건의 자녀 가산 예외에 같은 id → 계약 DUPLICATE_ID로 한쪽 조건이 격리됨(2026-11-06).
+    # 청년·고령자 소득 조건의 자녀 가산 예외에 같은 id → 계약 DUPLICATE_ID로 한쪽 조건이 격리됨(2026-11-06)
     # 겹치는 하위 id만 앞에 항목 id를 붙임
     doc = parse(TEXT)
     child = {"id": "child-uplift", "evidence": ["p1.3"]}

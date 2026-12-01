@@ -27,6 +27,7 @@ import { routes } from "@/shared/lib/routes";
 /** 내 정보의 세부 화면 (모바일) */
 export function MMeSection({ section }: { section: MeTab }) {
   const params = useSearchParams();
+
   return (
     <MPage className="stitch-surface">
       <MBackHeader

@@ -54,8 +54,10 @@ def test_activation_validates_before_atomic_pair_switch(tmp_path, monkeypatch):
     lineage = tmp_path / "letsencrypt/live/mujuthaek-prod"
     lineage.mkdir(parents=True)
     (tmp_path / "tls").mkdir()
+
     for name in ["cert.pem", "chain.pem", "fullchain.pem", "privkey.pem"]:
         (lineage / name).write_text("first-" + name)
+
     calls = []
 
     def openssl(*args, **kwargs):
@@ -75,7 +77,9 @@ def test_activation_validates_before_atomic_pair_switch(tmp_path, monkeypatch):
 
     monkeypatch.setattr(certificates, "run", invalid)
     (lineage / "fullchain.pem").write_text("second-fullchain.pem")
+
     with pytest.raises(subprocess.CalledProcessError):
         certificates.activate(tmp_path, settings)
+
     assert (tmp_path / "tls/current").resolve() == original
     assert (tmp_path / "tls/fullchain.pem").read_text() == "first-fullchain.pem"

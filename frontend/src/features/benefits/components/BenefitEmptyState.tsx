@@ -12,6 +12,7 @@ export function BenefitEmptyState({
   onReset: () => void;
 }) {
   const hasInput = useHasHousingInput();
+
   return (
     <div className="rounded-card bg-surface flex flex-col items-center gap-[12px] px-[20px] py-[28px] text-center">
       <p className="text-text m-0 text-[16px] font-bold">

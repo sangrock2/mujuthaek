@@ -39,9 +39,11 @@ from mujuthaek_collector.errors import BlockedError
 )
 def test_unsafe_url_is_rejected_without_any_request(url):
     seen = []
+
     with PoliteClient(transport=httpx.MockTransport(lambda request: seen.append(request))) as client:
         with pytest.raises(BlockedError):
             client.download(url)
+
     assert not seen
 
 
@@ -51,13 +53,16 @@ def test_redirect_to_internal_network_is_blocked_before_request(robots_redirect)
 
     def handler(request):
         seen.append(str(request.url))
+
         if request.url.path == "/robots.txt" and not robots_redirect:
             return httpx.Response(404)
+
         return httpx.Response(302, headers={"Location": "http://169.254.169.254/secret"})
 
     with PoliteClient(delay_seconds=0, transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(BlockedError):
             client.download("https://public.example/file.pdf")
+
     assert seen and all(url.startswith("https://public.example/") for url in seen)
 
 
@@ -82,6 +87,7 @@ class RecordingStream(httpcore.NetworkStream):
     def start_tls(self, ssl_context, server_hostname=None, timeout=None):
         assert ssl_context.check_hostname
         self.sni = server_hostname
+
         return self
 
     def close(self):
@@ -102,8 +108,10 @@ class RecordingBackend(httpcore.NetworkBackend):
 def test_dns_private_mixed_and_empty_answers_are_blocked(addresses):
     network = RecordingBackend()
     backend = PublicNetworkBackend(network, lambda *args, **kwargs: [answer(ip) for ip in addresses])
+
     with pytest.raises(BlockedError):
         backend.connect_tcp("public.example", 443)
+
     assert network.hosts == []
 
 
@@ -111,8 +119,10 @@ def test_dns_private_mixed_and_empty_answers_are_blocked(addresses):
 def test_noncanonical_or_named_private_target_never_connects(host):
     network = RecordingBackend()
     transport = PublicHTTPTransport(network_backend=PublicNetworkBackend(network, lambda *args, **kwargs: [answer("127.0.0.1")]))
+
     with httpx.Client(transport=transport, trust_env=False) as client, pytest.raises((BlockedError, httpx.InvalidURL)):
         client.get(f"http://{host}/not-sent")
+
     assert network.hosts == []
 
 
@@ -125,8 +135,10 @@ def test_connection_uses_checked_numeric_ip_and_preserves_tls_name_and_host():
         return [answer("93.184.216.34")] if len(resolutions) == 1 else [answer("127.0.0.1")]
 
     transport = PublicHTTPTransport(network_backend=PublicNetworkBackend(network, resolver))
+
     with httpx.Client(transport=transport, trust_env=False) as client:
         assert client.get("https://public.example/file.pdf").text == "ok"
+
     assert resolutions == ["public.example"]
     assert network.hosts == ["93.184.216.34"]
     assert network.stream.sni == "public.example"
@@ -143,26 +155,33 @@ class DrippingStream(RecordingStream):
     def read(self, max_bytes, timeout=None):
         self.timeouts.append(timeout)
         time.sleep(0.05)
+
         return b"H"
 
 
 def test_deadline_budget_is_exact_at_large_clock_values(monkeypatch):
     now = [10**18]
     monkeypatch.setattr(public_http.time, "monotonic_ns", lambda: now[0])
+
     with request_deadline(0.3):
         assert remaining(None) == 0.3
         now[0] += 50_000_000
         assert remaining(None) == 0.25
         assert remaining(0.1) == 0.1
+
         with request_deadline(10):
             assert remaining(None) == 0.25
+
         with request_deadline(0.1):
             assert remaining(None) == 0.1
+
         assert remaining(None) == 0.25
         now[0] += 250_000_000
         assert deadline_passed()
+
         with pytest.raises(httpcore.ReadTimeout):
             remaining(None)
+
     assert not deadline_passed()
     assert remaining(2) == 2
 
@@ -173,9 +192,11 @@ def test_a_server_dripping_bytes_cannot_outlive_the_request_deadline():
     network.stream = DrippingStream()
     transport = PublicHTTPTransport(network_backend=PublicNetworkBackend(network, lambda *args, **kwargs: [answer("93.184.216.34")]))
     started = time.monotonic()
+
     with httpx.Client(transport=transport, trust_env=False) as client, request_deadline(0.3):
         with pytest.raises(httpx.ReadTimeout):
             client.get("http://public.example/slow")
+
     assert time.monotonic() - started < 2
     assert network.stream.timeouts and all(t is not None and t <= 0.3 for t in network.stream.timeouts)
 
@@ -190,8 +211,10 @@ def test_only_the_first_dns_answers_are_tried():
 
     addresses = [f"93.184.216.{n}" for n in range(1, 21)]
     backend = PublicNetworkBackend(Unreachable(), lambda *args, **kwargs: [answer(ip) for ip in addresses])
+
     with pytest.raises(httpcore.ConnectError):
         backend.connect_tcp("public.example", 443)
+
     assert attempts == addresses[:MAX_CONNECT_ADDRESSES]
 
 
@@ -200,8 +223,10 @@ def test_dns_rebinding_is_rechecked_for_new_connections():
     network = RecordingBackend()
     backend = PublicNetworkBackend(network, lambda *args, **kwargs: next(replies))
     backend.connect_tcp("public.example", 443)
+
     with pytest.raises(BlockedError):
         backend.connect_tcp("public.example", 443)
+
     assert network.hosts == ["93.184.216.34"]
 
 
@@ -211,8 +236,10 @@ def test_public_url_and_cross_domain_robots_redirect_still_work():
     def handler(request):
         if request.url.path == "/robots.txt" and request.url.host == "public.example":
             return httpx.Response(302, headers={"Location": "https://cdn.example/robots.txt"})
+
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+
         return httpx.Response(200, content=b"%PDF-public")
 
     with PoliteClient(delay_seconds=0, transport=httpx.MockTransport(handler)) as client:

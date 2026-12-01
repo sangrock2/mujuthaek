@@ -33,12 +33,14 @@ def test_inverted_ai_ranges_become_review_questions_instead_of_inverted_criteria
         condition("NO_RECENT_CLOSURE", AGE_QUOTE, closedFrom="2026-10-07", closedTo="2023-10-07"),
         condition("CLOSURE_REQUIRED", AGE_QUOTE, closedFrom="2026-10-07", closedTo="2023-10-07"),
     )
+
     for made in cases:
         frame = startup([made])
         assert frame_errors(frame) == [], made["kind"]
         [question] = asked(frame)
         assert question["inReview"] and INVERTED in question["reviewReason"], made["kind"]
         assert not [c for c in frame["common"] if c["kind"] != "ASK"], made["kind"]  # 거꾸로 된 값은 내보내지 않음
+
     # 신청 제외(최근 폐업 없음)는 질문 방향도 「해당하면 안 됨」
     assert asked(startup([cases[3]]))[0]["metWhen"] == "NO"
 
@@ -63,6 +65,7 @@ def test_blank_ai_strings_are_dropped_or_replaced():
         notes=[{"kind": "OTHER", "group": None, "text": "  ", "quote": "  "}],
         preferences=[{"label": " ", "group": None, "effect": "PRIORITY", "points": None, "question": "  ", "quote": " "}],
     )
+
     for frame in (startup_frame(tour() | {"field": "STARTUP_SUPPORT"}, reading(made), REGIONS), space_frame(tour(), reading(made), REGIONS)):
         assert frame_errors(frame) == []
         assert all(g["name"].strip() for g in frame["groups"]) and frame["notes"] == []
@@ -75,11 +78,13 @@ def test_housing_inverted_age_span_and_contradicting_ages_become_review_question
     older, younger = atom("AGE_YEARS", "GTE", 40, subject="APPLICANT", unit="YEAR"), atom("AGE_YEARS", "LTE", 39, subject="APPLICANT", unit="YEAR")
     both = {"kind": "ALL", "children": [older, younger]}
     clash = item("age", "AGE", "만 40세 이상, 만 39세 이하인 자", both)
+
     for made in (flipped, clash):
         frame = build_judgment(candidate([made]))
         assert frame is not None and frame_errors(frame) == []
         [criterion] = frame["common"]
         assert criterion["kind"] == "ASK" and criterion["inReview"] and INVERTED in criterion["reviewReason"]
+
     ages = [
         {"id": "a", "kind": "AGE", "quote": "q", "page": None, "inReview": False, "reviewReason": None, "minAge": 19, "maxAge": None},
         {"id": "b", "kind": "AGE", "quote": "q", "page": None, "inReview": False, "reviewReason": None, "minAge": None, "maxAge": 39},
@@ -90,6 +95,7 @@ def test_housing_inverted_age_span_and_contradicting_ages_become_review_question
 def valid_startup():
     frame = startup([condition("AGE", "만 19세 이상 39세 이하", minAge=19, maxAge=39), condition("REGISTERED", AGE_QUOTE)])
     assert frame_errors(frame) == []
+
     return frame
 
 
@@ -105,10 +111,12 @@ def test_frame_errors_catches_what_the_frame_reader_rejects():
         "없는 대상군": lambda f: f["notes"].append({"kind": "OTHER", "groupId": "nope", "text": "안내", "quote": None, "page": None}),
         "공백 안내": lambda f: f["notes"].append({"kind": "OTHER", "groupId": None, "text": " ", "quote": None, "page": None}),
     }
+
     for name, mutate in cases.items():
         frame = valid_startup()
         mutate(frame)
         assert frame_errors(frame), name
+
     rules = [
         ({"kind": "REVENUE", "year": 2025, "minWon": 2, "maxWon": 1}, "minWon"),
         ({"kind": "BUSINESS_AGE", "openedFrom": "2026-01-02", "openedTo": "2026-01-01"}, "openedFrom"),
@@ -125,6 +133,7 @@ def test_frame_errors_catches_what_the_frame_reader_rejects():
         ({"kind": "REGION", "basis": "RESIDENCE", "regionCodes": ["1100000000", "1100000000"]}, "regionCodes"),
         ({"kind": "ANY_OF", "options": [{"label": " ", "criteria": []}]}, "options"),
     ]
+
     for fields, word in rules:
         frame = {"schema": "x", "groups": [{"id": "g", "name": "전체", "criteria": [{"id": "c"} | fields]}], "notes": []}
         assert any(word in e for e in semantic_errors(frame)), fields["kind"]

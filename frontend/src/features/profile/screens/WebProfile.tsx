@@ -36,7 +36,7 @@ const steps = [
 
 const help = "text-text-sub text-[13px] font-medium";
 
-/** 받기 전·실패면 「–」 */
+// 받기 전·실패면 「–」
 const count = (n: number | null) => (n === null ? "–" : n);
 const headerLink =
   "text-text-sub hover:text-text-sub inline-flex min-h-[44px] items-center gap-[4px] px-[12px] text-[15px] font-semibold no-underline";
@@ -143,6 +143,7 @@ function Step2({ form }: { form: ProfileForm }) {
 
 function Step3({ form }: { form: ProfileForm }) {
   const { options } = form.data;
+
   return (
     <div className="flex flex-col gap-[20px]">
       <label className={pLabel}>
@@ -240,6 +241,7 @@ export function WebProfile() {
             {steps.map((s) => {
               const done = s.n < form.step;
               const cur = s.n === form.step;
+
               return (
                 <button
                   key={s.n}

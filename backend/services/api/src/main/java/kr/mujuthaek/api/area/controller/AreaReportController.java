@@ -4,31 +4,22 @@ import jakarta.validation.Valid;
 import java.security.Principal;
 import java.util.UUID;
 import kr.mujuthaek.api.area.controller.spec.AreaReportApiSpec;
-import kr.mujuthaek.api.area.dto.request.AreaReportRequest;
-import kr.mujuthaek.api.area.dto.request.AreaReportResolveRequest;
+import kr.mujuthaek.api.area.dto.request.*;
 import kr.mujuthaek.api.area.dto.response.AreaReportResponse;
 import kr.mujuthaek.api.area.service.AreaReportService;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import lombok.*;
+import org.springframework.web.bind.annotation.*;
 
-/** 생활권 제보 (설명은 {@link AreaReportApiSpec}). 회원·관리자는 로그인 계정 ID(Principal 이름)로만 남겨요. */
+// 생활권 제보 (설명은 {@link AreaReportApiSpec}). 회원·관리자는 로그인 계정 ID(Principal 이름)로만 남겨요
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 class AreaReportController implements AreaReportApiSpec {
 
   private final AreaReportService reports;
 
-  AreaReportController(AreaReportService reports) {
-    this.reports = reports;
-  }
-
   @Override
   @PostMapping("/api/v1/notices/{id}/area-reports")
-  public AreaReportResponse.Created report(
-      @PathVariable UUID id, @Valid @RequestBody AreaReportRequest request, Principal principal) {
+  public AreaReportResponse.Created report(@PathVariable UUID id, @Valid @RequestBody AreaReportRequest request, Principal principal) {
     return reports.report(id, request, name(principal));
   }
 
@@ -58,10 +49,7 @@ class AreaReportController implements AreaReportApiSpec {
 
   @Override
   @PostMapping("/api/admin/area-reports/{id}/resolve")
-  public AreaReportResponse.Detail resolve(
-      @PathVariable UUID id,
-      @Valid @RequestBody AreaReportResolveRequest request,
-      Principal principal) {
+  public AreaReportResponse.Detail resolve(@PathVariable UUID id, @Valid @RequestBody AreaReportResolveRequest request, Principal principal) {
     return reports.resolve(id, request, name(principal));
   }
 

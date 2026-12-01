@@ -27,8 +27,10 @@ from mujuthaek_extraction.verify.model import Finding
 
 DIRECTIONS = ("LT", "LTE", "GT", "GTE")
 WORDS = {"이하": "LTE", "이내": "LTE", "까지": "LTE", "미만": "LT", "미달": "LT", "이상": "GTE", "부터": "GTE", "초과": "GT", "넘": "GT"}
+
 # 숫자+단위 바로 뒤의 방향 말. 「넘」만 조사(을·를·이·가)를 사이에 둘 수 있습니다(「70%를 넘는」「39세가 넘으면」)
 DIRECTION = re.compile(r"\s*(?:(이하|이내|까지|미만|미달|이상|부터|초과)|[을를이가]?\s*(넘)(?!지))")
+
 # 방향 말 뒤 같은 마디(쉼표·마침표 전, 15자 안)에 부정·제외 말이 있으면 뜻이 뒤집혀 판단하지 않습니다
 NEGATED = re.compile(r"[^.,;\n]{0,15}?(?:않|아니|아닌|제외|불가|없|못|탈락|부적격|배제|금지)")
 UNITS = {
@@ -43,13 +45,16 @@ TABLE_MIN = 1_000  # 단위 없는 표 칸 금액(「345,000」(단위: 천원))
 def _occurrences(text: str, unit: str) -> list[tuple[set[float], int]]:
     """(그 자리에서 읽을 수 있는 값들, 숫자+단위가 끝나는 위치). text는 _clean을 거친 문자열."""
     out: list[tuple[set[float], int]] = []
+
     if unit == "KRW":
         out += [({value}, pos + len(raw)) for pos, value, raw in amounts_in(text, "KRW")]
+
     for m in NUMBER.finditer(text):
         try:
             number = float(m[0].replace(",", ""))
         except ValueError:
             continue
+
         if unit == "KRW":
             if number >= TABLE_MIN:  # 「원」이 붙은 금액은 위에서 읽었습니다. 여기서는 단위 없는 표 칸만
                 out.append(({number * scale for scale in TABLE_SCALES}, m.end()))
@@ -57,6 +62,7 @@ def _occurrences(text: str, unit: str) -> list[tuple[set[float], int]]:
             out += [({number * factor}, u.end()) for pattern, factor in MONTH_UNITS if (u := pattern.match(text, m.end()))]
         elif unit in UNITS and (u := re.compile(r"\s*" + UNITS[unit]).match(text, m.end())):
             out.append(({number}, u.end()))
+
     return out
 
 
@@ -64,14 +70,19 @@ def _directions(texts: list[str], value: float, unit: str) -> list[str]:
     """인용문에서 value가 나오는 곳마다 바로 뒤에 붙은 방향(LT·LTE·GT·GTE). 방향 말이 없거나 부정된 곳은 뺍니다."""
     found = []
     tolerance = 0.5 if unit == "KRW" else 0.005
+
     for raw in texts:
         text = _clean(raw)
+
         for values, end in _occurrences(text, unit):
             if not any(abs(v - value) < tolerance for v in values):
                 continue
+
             word = DIRECTION.match(text, end)
+
             if word and not NEGATED.match(text, word.end()):
                 found.append(WORDS[word[1] or word[2]])
+
     return found
 
 
@@ -79,10 +90,13 @@ def _expected(atom: dict[str, Any]) -> list[tuple[float, set[str]]]:
     """(값, 맞는 방향들). 방향을 볼 수 없는 조건이면 빈 목록."""
     operator, value = atom.get("operator"), atom.get("value")
     numeric = isinstance(value, int | float) and not isinstance(value, bool)
+
     if operator in DIRECTIONS and numeric:
         return [(float(value), {operator})]
+
     if operator == "BETWEEN" and isinstance(value, list) and len(value) == 2 and all(isinstance(v, int | float) and not isinstance(v, bool) for v in value):
         return [(float(value[0]), {"GTE", "GT"}), (float(value[1]), {"LTE", "LT"})]
+
     return []
 
 
@@ -96,18 +110,24 @@ def check_directions(candidate: dict[str, Any]) -> list[Finding]:
 
     for e, item in enumerate(candidate["eligibility"]):
         expressions = [(item["rule"]["expression"], f"/eligibility/{e}/rule/expression", item["evidenceIds"])]
+
         for x, exception in enumerate(item.get("exceptions") or []):
             base = f"/eligibility/{e}/exceptions/{x}"
             expressions.append(((exception.get("when") or {}).get("expression"), f"{base}/when/expression", exception.get("evidenceIds")))
             expressions.append((exception.get("effectExpression"), f"{base}/effectExpression", exception.get("evidenceIds")))
+
         for expression, root, evidence_ids in expressions:
             for path, atom in _atoms(expression, root):
                 unit = atom.get("unit")
+
                 if unit not in ("YEAR", "KRW", "PERCENT", "MONTH", "COUNT"):
                     continue
+
                 cited = texts(atom.get("evidenceIds"), evidence_ids, item["evidenceIds"])
+
                 for value, allowed in _expected(atom):
                     seen = _directions(cited, value, unit)
+
                     if seen and not set(seen) & allowed:
                         shown = ", ".join(sorted(set(seen)))
                         findings.append(
@@ -119,4 +139,5 @@ def check_directions(candidate: dict[str, Any]) -> list[Finding]:
                             )
                         )
                         break
+
     return findings

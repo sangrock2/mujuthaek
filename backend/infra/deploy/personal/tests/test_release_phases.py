@@ -1,5 +1,4 @@
 """Release phases use mocked providers only; uncertain outcomes never publish rival requests."""
-import json
 import os
 import re
 import sys
@@ -72,6 +71,7 @@ class ReleasePhases(unittest.TestCase):
             with self.subTest(variable=name), patch.dict(os.environ, {name: 'synthetic-only'}):
                 with self.assertRaisesRegex(RuntimeError, 'without AWS or OIDC'):
                     phases.prepare_frontend()
+
         self.remember.assert_not_called()
         self.candidate_command.assert_not_called()
 
@@ -79,6 +79,7 @@ class ReleasePhases(unittest.TestCase):
         with patch.dict(os.environ, {'VERCEL_TOKEN': 'synthetic-only'}):
             with self.assertRaisesRegex(RuntimeError, 'must not receive'):
                 phases.apply_backend()
+
         self.publish.assert_not_called()
         self.request.assert_not_called()
 
@@ -87,6 +88,7 @@ class ReleasePhases(unittest.TestCase):
             with self.subTest(change=change), patch.dict(os.environ, change):
                 with self.assertRaises(RuntimeError):
                     phases.finalize_release()
+
         self.complete.assert_not_called()
         self.request.assert_not_called()
 
@@ -95,18 +97,21 @@ class ReleasePhases(unittest.TestCase):
         def job(name):
             return re.search(r'^  ' + re.escape(name) + r':\n(.*?)(?=^  [a-z][a-z-]*:|\Z)',
                              workflow, re.M | re.S).group(1)
+
         for name in ('frontend-prepare', 'frontend-promote'):
             with self.subTest(job=name):
                 body = job(name)
                 self.assertNotIn('id-token: write', body)
                 self.assertNotIn('configure-aws-credentials', body)
                 self.assertNotIn('npm ', body)
+
         for name in ('backend-apply', 'finalize'):
             with self.subTest(job=name):
                 body = job(name)
                 self.assertIn('id-token: write', body)
                 self.assertNotIn('VERCEL_TOKEN:', body)
                 self.assertNotIn('npm ci', body)
+
         self.assertIn('role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}', job('plan'))
         self.assertNotIn('AWS_DEPLOY_ROLE_ARN', job('plan'))
 
@@ -122,9 +127,11 @@ class ReleasePhases(unittest.TestCase):
                    {'id': 'dpl_ok', 'url': 'x' * 64 + '.vercel.app'},
                    {'id': 'dpl_ok', 'url': 'safe.vercel.app', 'commit': 'main'},
                    {'id': 'dpl_ok', 'url': 'safe.vercel.app', 'extra': 'unexpected'}]
+
         for value in invalid:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 phases.deployment(value)
+
         with self.assertRaisesRegex(ValueError, 'source disagrees'):
             phases.deployment(self.candidate, 'd' * 40)
 
@@ -132,12 +139,16 @@ class ReleasePhases(unittest.TestCase):
         for value in (None, 'false', 0, 1):
             self.plan['rollback'] = value
             self.save_plan()
+
             with self.subTest(value=value), self.assertRaises(ValueError):
                 phases.context()
+
         self.plan['rollback'] = False
+
         for value in (None, ['api', 'api'], ['worker'], [{}]):
             self.plan['components'] = value
             self.save_plan()
+
             with self.subTest(value=value), self.assertRaises(ValueError):
                 phases.context()
 
@@ -146,9 +157,12 @@ class ReleasePhases(unittest.TestCase):
             old = self.plan[field]
             self.plan[field] = value
             self.save_plan()
+
             with self.subTest(field=field), self.assertRaises(ValueError):
                 phases.apply_backend()
+
             self.plan[field] = old
+
         self.publish.assert_not_called()
         self.request.assert_not_called()
 
@@ -194,9 +208,11 @@ class ReleasePhases(unittest.TestCase):
 
     def test_frontend_drift_blocks_candidate_and_backend_changes(self):
         phases.write('frontend-before.json', dict(self.base['frontend'], id='dpl_outside'))
+
         for phase in (phases.prepare_frontend, phases.apply_backend):
             with self.subTest(phase=phase.__name__), self.assertRaisesRegex(RuntimeError, 'reconcile'):
                 phase()
+
         self.candidate_command.assert_not_called()
         self.publish.assert_not_called()
         self.request.assert_not_called()
@@ -205,8 +221,10 @@ class ReleasePhases(unittest.TestCase):
         self.plan.update(rollback=True, release='release-target')
         self.save_plan()
         phases.write('target-release.json', snapshot('release-other'))
+
         with self.assertRaisesRegex(ValueError, 'identity mismatch'):
             phases.prepare_frontend()
+
         self.restore_candidate.assert_not_called()
 
     def test_apply_preserves_untouched_service_and_frontend_sources(self):
@@ -220,8 +238,10 @@ class ReleasePhases(unittest.TestCase):
 
     def test_backend_timeout_never_publishes_competing_rollback_or_ack(self):
         self.request.side_effect = TimeoutError('uncertain acknowledgement')
+
         with self.assertRaises(TimeoutError):
             phases.apply_backend()
+
         self.assertEqual(self.request.call_count, 1)
         self.assertFalse(Path('backend-applied.json').exists())
         self.complete.assert_not_called()
@@ -231,13 +251,17 @@ class ReleasePhases(unittest.TestCase):
         for changed in ({'id': 'dpl_other'}, {'request': 'run-other-1'}, {'release': 'release-other'}):
             self.ack()
             data = phases.read('backend-applied.json')
+
             if 'id' in changed:
                 data['frontend'] = dict(data['frontend'], **changed)
             else:
                 data.update(changed)
+
             phases.write('backend-applied.json', data)
+
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 phases.promote_frontend()
+
         self.promote.assert_not_called()
         self.smoke.assert_not_called()
 
@@ -271,36 +295,48 @@ class ReleasePhases(unittest.TestCase):
     def test_known_frontend_failure_and_recovery_restores_both_then_base_pointer(self):
         self.ack()
         self.promote.side_effect = RuntimeError('known promotion failure')
+
         with self.assertRaisesRegex(RuntimeError, 'known promotion'):
             phases.promote_frontend()
+
         self.assertEqual(phases.read('frontend-outcome.json'),
                          {'release': 'release-new', 'ok': False, 'frontend_restored': True})
+
         with self.assertRaisesRegex(RuntimeError, 'previous frontend and backend restored'):
             phases.finalize_release()
+
         self.request.assert_called_once_with('release-old', 'rollback', 'run-123-1-recovery', expected_base='release-new')
         self.complete.assert_called_once_with('release-old', self.base['frontend'])
 
     def test_smoke_failure_after_promotion_restores_known_previous_frontend_before_backend_recovery(self):
         self.ack()
         self.smoke.side_effect = TimeoutError('public smoke timed out')
+
         with self.assertRaises(TimeoutError):
             phases.promote_frontend()
+
         self.promote.assert_called_once_with()
         self.restore.assert_called_once_with()
         self.assertTrue(phases.read('frontend-outcome.json')['frontend_restored'])
+
         with self.assertRaisesRegex(RuntimeError, 'previous frontend and backend restored'):
             phases.finalize_release()
+
         self.request.assert_called_once_with('release-old', 'rollback', 'run-123-1-recovery', expected_base='release-new')
 
     def test_uncertain_frontend_recovery_leaves_release_mismatch_to_block_next_plan(self):
         self.ack()
         self.promote.side_effect = RuntimeError('promotion failed')
         self.restore.side_effect = TimeoutError('restore uncertain')
+
         with self.assertRaises(TimeoutError):
             phases.promote_frontend()
+
         self.assertFalse(phases.read('frontend-outcome.json')['frontend_restored'])
+
         with self.assertRaisesRegex(RuntimeError, 'backend remains applied; reconcile'):
             phases.finalize_release()
+
         self.request.assert_not_called()
         self.complete.assert_not_called()
 
@@ -308,8 +344,10 @@ class ReleasePhases(unittest.TestCase):
         self.ack()
         self.outcome()
         self.request.side_effect = TimeoutError('recovery uncertain')
+
         with self.assertRaises(TimeoutError):
             phases.finalize_release()
+
         self.assertEqual(self.request.call_count, 1)
         self.complete.assert_not_called()
 
@@ -317,20 +355,25 @@ class ReleasePhases(unittest.TestCase):
         self.ack()
         self.outcome(ok=True, restored=False)
         self.complete.side_effect = TimeoutError('completion pointer write uncertain')
+
         with self.assertRaises(TimeoutError):
             phases.finalize_release()
+
         self.complete.assert_called_once_with('release-new', self.candidate)
         self.request.assert_not_called()
 
     def test_invalid_outcome_is_data_error_not_a_rollback_instruction(self):
         self.ack()
+
         for changed in ({'ok': 'false'}, {'ok': None}, {'frontend_restored': 1}, {'release': 'release-other'}, {'extra': True}):
             self.outcome()
             outcome = phases.read('frontend-outcome.json')
             outcome.update(changed)
             phases.write('frontend-outcome.json', outcome)
+
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 phases.finalize_release()
+
         self.request.assert_not_called()
         self.complete.assert_not_called()
 

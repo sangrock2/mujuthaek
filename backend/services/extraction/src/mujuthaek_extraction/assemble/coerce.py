@@ -52,8 +52,10 @@ def _definition(section: str) -> dict[str, Any]:
 def _bad_fields(item: dict[str, Any], errors: list[Any], allowed: set[str]) -> set[str] | None:
     """오류가 난 칸 이름들. 항목 자체가 틀렸으면(객체가 아님 등) None."""
     fields: set[str] = set()
+
     for error in errors:
         path = list(error.absolute_path)
+
         if len(path) >= 3 and isinstance(path[2], str):
             fields.add(path[2])
         elif error.validator == "required":
@@ -62,14 +64,17 @@ def _bad_fields(item: dict[str, Any], errors: list[Any], allowed: set[str]) -> s
             fields |= {name for name in item if name not in allowed}
         else:
             return None
+
     return fields
 
 
 def _new_id(part: dict[str, Any], section: str) -> str:
     used = {x.get("id") for x in part.get(section) or [] if isinstance(x, dict)}
     number = 1
+
     while f"{section}-unchecked-{number}" in used:
         number += 1
+
     return f"{section}-unchecked-{number}"
 
 
@@ -78,10 +83,13 @@ def coerce_item(section: str, item: dict[str, Any], errors: list[Any], part: dic
     definition = _definition(section)
     allowed = set(definition["properties"])
     fields = _bad_fields(item, errors, allowed)
+
     if not fields or fields & UNFIXABLE:
         return None
+
     extras = SCHEDULE_EXTRAS if section == "schedules" else DOCUMENT_EXTRAS
     meaningful = False
+
     for name in sorted(fields):
         if name not in allowed:
             item.pop(name, None)
@@ -94,6 +102,7 @@ def coerce_item(section: str, item: dict[str, Any], errors: list[Any], part: dic
             return None  # 서류의 이름·대상·범위는 바꾸지 않습니다
         else:
             meaningful = True
+
             if name == "kinds":
                 enum = set(definition["properties"]["kinds"]["items"]["enum"])
                 kinds = item.get("kinds") if isinstance(item.get("kinds"), list) else []
@@ -108,9 +117,12 @@ def coerce_item(section: str, item: dict[str, Any], errors: list[Any], part: dic
                 item["priorityRank"] = None
             elif name != "applicationMode":
                 return None
+
     if section == "schedules" and ({"kinds", "applicationMode"} & fields):
         applying = "APPLICATION" in item["kinds"]
         mode = item.get("applicationMode")
+
         if "applicationMode" in fields or applying == (mode == "NOT_APPLICABLE"):
             item["applicationMode"] = "UNKNOWN" if applying else "NOT_APPLICABLE"
+
     return sorted(fields), meaningful

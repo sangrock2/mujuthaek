@@ -22,14 +22,18 @@ class ComposeRuntimeTests(unittest.TestCase):
 
             def root_owned_fixture(path, *args, **kwargs):
                 info = original_stat(path, *args, **kwargs)
+
                 if path == activation:
                     fields = list(info)
                     fields[4] = 0
+
                     return os.stat_result(fields)
+
                 return info
 
             with patch.object(Path, 'stat', root_owned_fixture):
                 command = compose_command(base, 'pending.env', profiles=('workers',))
+
             self.assertIn('pending.env', command)
             self.assertIn(str(activation), command)
             self.assertEqual(command[-2:], ['-f', str(base / 'compose.isolated.yml')])
@@ -42,10 +46,13 @@ class ComposeRuntimeTests(unittest.TestCase):
             activation = folder / 'activation.env'
             activation.write_text('SERVICE_ISOLATION_READY=\n')
             activation.chmod(0o600)
+
             with self.assertRaises(RuntimeError):
                 compose_command(base)
+
             if os.name == 'posix':
                 activation.write_text('SERVICE_ISOLATION_READY=verified-v1\n')
                 activation.chmod(0o644)
+
                 with self.assertRaises(RuntimeError):
                     compose_command(base)

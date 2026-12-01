@@ -8,19 +8,20 @@ import type { NoticeLifeSite, StandardNotice } from "@/features/notice/mocks/not
 type Props = {
   life: NonNullable<StandardNotice["life"]>;
   variant: "web" | "mobile";
-  /** 보여줄 단지 (sites[].id). 없으면 직접 고른 단지, 그것도 없으면 점수가 가장 높은 단지 */
+  // 보여줄 단지 (sites[].id). 없으면 직접 고른 단지, 그것도 없으면 점수가 가장 높은 단지
   siteId?: string;
   onSiteChange?: (siteId: string) => void;
 };
 
-/** "82점" · 단지마다 다르면 "52~82점" */
+// "82점" · 단지마다 다르면 "52~82점"
 export function lifeScoreText(life: NonNullable<StandardNotice["life"]>) {
   return life.min === life.score ? `${life.score}점` : `${life.min}~${life.score}점`;
 }
 
-/** 고른 단지의 항목 점수 · 가까운 시설 */
+// 고른 단지의 항목 점수 · 가까운 시설
 function SiteDetail({ site, web }: { site: NoticeLifeSite; web: boolean }) {
   const { data, loading, error } = useSiteLife(site.areaId);
+
   if (!site.areaId || error) {
     return (
       <p className="text-text-sub m-0 text-[14px]">
@@ -28,9 +29,11 @@ function SiteDetail({ site, web }: { site: NoticeLifeSite; web: boolean }) {
       </p>
     );
   }
+
   if (loading || !data) {
     return <p className="text-text-sub m-0 text-[14px]">항목별 점수를 불러오는 중이에요</p>;
   }
+
   return (
     <div className="flex flex-col gap-[14px]">
       {data.categories.length > 0 && (
@@ -78,10 +81,14 @@ function SiteDetail({ site, web }: { site: NoticeLifeSite; web: boolean }) {
   );
 }
 
-/** 점수를 어떻게 매겼는지와 데이터 출처 (병원 정보는 공공누리 제1유형이라 출처를 꼭 적어요). 기준표를 못 받으면 숨겨요 */
+// 점수를 어떻게 매겼는지와 데이터 출처 (병원 정보는 공공누리 제1유형이라 출처를 꼭 적어요). 기준표를 못 받으면 숨겨요
 function CriteriaDetails({ web }: { web: boolean }) {
   const criteria = useAreaCriteria();
-  if (!criteria) return null;
+
+  if (!criteria) {
+    return null;
+  }
+
   return (
     <details className="border-line-soft border-t border-solid pt-[12px]">
       <summary className="text-text-sub flex min-h-[36px] cursor-pointer items-center text-[14px] font-bold">
@@ -137,7 +144,7 @@ function CriteriaDetails({ web }: { web: boolean }) {
   );
 }
 
-/** 공고 생활권: 단지마다 점수가 있어요. 단지가 여럿이면 골라서 항목을 봐요 */
+// 공고 생활권: 단지마다 점수가 있어요. 단지가 여럿이면 골라서 항목을 봐요
 export function LifeCard({ life, variant, siteId, onSiteChange }: Props) {
   const web = variant === "web";
   const [picked, setPicked] = useState<string | null>(null);
@@ -178,6 +185,7 @@ export function LifeCard({ life, variant, siteId, onSiteChange }: Props) {
         <div role="radiogroup" aria-label="단지" className="flex flex-col gap-[8px]">
           {life.sites.map((s) => {
             const on = s.id === site.id;
+
             return (
               <div
                 key={s.id}

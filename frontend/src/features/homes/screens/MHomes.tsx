@@ -24,7 +24,7 @@ import { routes } from "@/shared/lib/routes";
 
 /** 지도 모드에서 목록에 남기는 개수 */
 
-/** 아래에서 올라오는 필터 시트 (입주 방식 · 정렬 · 유형 · 내 판정). 바깥을 누르거나 Esc로 닫아요 */
+// 아래에서 올라오는 필터 시트 (입주 방식 · 정렬 · 유형 · 내 판정). 바깥을 누르거나 Esc로 닫아요
 function FilterSheet({
   filters,
   onReset,
@@ -41,8 +41,14 @@ function FilterSheet({
     document.documentElement.style.overflow = "hidden";
     panel.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key !== "Tab") return;
+      if (e.key === "Escape") {
+        onClose();
+      }
+
+      if (e.key !== "Tab") {
+        return;
+      }
+
       const items = [
         ...(panel.current?.querySelectorAll<HTMLElement>(
           "button:not(:disabled), select:not(:disabled), input:not(:disabled), [href]",
@@ -50,6 +56,7 @@ function FilterSheet({
       ];
       const first = items[0];
       const last = items.at(-1);
+
       if (
         e.shiftKey &&
         (document.activeElement === first || document.activeElement === panel.current)
@@ -65,12 +72,17 @@ function FilterSheet({
       }
     };
     document.addEventListener("keydown", onKey);
+
     return () => {
       document.removeEventListener("keydown", onKey);
       document.documentElement.style.overflow = previousOverflow;
-      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+
+      if (opener instanceof HTMLElement) {
+        opener.focus({ preventScroll: true });
+      }
     };
   }, [onClose]);
+
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-[rgba(25,31,40,0.4)]" onClick={onClose}>
       <div
@@ -119,6 +131,7 @@ export function MHomes() {
     filters.reset();
     region.reset();
   };
+
   // 관심 등록은 하트가 서버에 저장해요. 여기서는 GA 기록만 (웹 목록과 같은 값)
   const trackLike = (id: string) => {
     const org = list.listings.find((l) => l.id === id)?.org.split(" · ")[0];

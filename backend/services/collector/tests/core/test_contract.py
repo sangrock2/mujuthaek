@@ -35,6 +35,7 @@ def make(**overrides):
         ],
     )
     values.update(overrides)
+
     return build_collected_event(**values)
 
 
@@ -75,6 +76,7 @@ def test_s3_key_may_be_null_after_retention():
 def test_wrong_file_fields_fail_contract(field, value):
     event = make()
     event["payload"]["files"][0][field] = value
+
     with pytest.raises(ValidationError):
         validate_event(event)
 
@@ -83,5 +85,6 @@ def test_wrong_file_fields_fail_contract(field, value):
 def test_file_fields_are_required(field):
     event = make()
     del event["payload"]["files"][0][field]
+
     with pytest.raises(ValidationError):
         validate_event(event)

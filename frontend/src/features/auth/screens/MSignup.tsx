@@ -10,7 +10,7 @@ import {
 } from "@/features/auth/components/SignupParts";
 import { useSignupForm, useSignupLeave, type ConsentVersions } from "@/features/auth/useSignupForm";
 
-/** 가입 마무리: 간편 로그인한 뒤 약관 동의 (동의 기록이 없는 계정은 다른 화면에서도 여기로 와요) */
+// 가입 마무리: 간편 로그인한 뒤 약관 동의 (동의 기록이 없는 계정은 다른 화면에서도 여기로 와요)
 export function MSignup({ versions }: { versions: ConsentVersions }) {
   const form = useSignupForm(versions);
   const leave = useSignupLeave();

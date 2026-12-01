@@ -50,10 +50,12 @@ log = logging.getLogger(__name__)
 PRODUCER = "extraction"
 EVENT_TYPE = "extraction.completed"
 EVENT_SCHEMA = f"events/{EVENT_TYPE}.v1.json"
+
 # 분야별 규칙은 rules/ 하위 폴더에서 자동으로 모읍니다(FIELD·RULES를 내놓은 폴더만, 요구 2-02). 지금은 HOUSING만 있고
 # BUSINESS_SPACE·STARTUP_SUPPORT는 폴더에 규칙을 넣기 전까지 UNSUPPORTED입니다
 _CURRENT_RULES, _LEGACY_RULES = discover()
 RULES_BY_FIELD: dict[str, FieldRules] = _CURRENT_RULES
+
 # 추출 방식별 규칙(method.py). legacy는 2026-10-17 이전 방식(표 행 글자만 + 이전 프롬프트, 폴더의 RULES_LEGACY)
 RULES_BY_METHOD: dict[str, dict[str, FieldRules]] = {STRUCTURED: RULES_BY_FIELD, LEGACY: _LEGACY_RULES}
 INTAKE_STATUS = {IntakeStatus.REJECTED: "REJECTED", IntakeStatus.WAITING_SOURCE: "WAITING_SOURCE", IntakeStatus.REVIEW_REQUIRED: "INTAKE_REVIEW"}
@@ -100,12 +102,16 @@ def degraded_payload(payload: dict[str, Any], errors: list[str], regions: Any = 
     판정 틀도 같은 조건을 원문 질문(ASK)·확인 필요로 다시 만듭니다(2026-10-21: 깨진 조건식으로 만든 틀이 확정으로 나갔음)."""
     broken = {int(m[1]) for e in errors if (m := ELIGIBILITY_ERROR.search(e))}
     conditions = []
+
     for index, condition in enumerate(payload["conditions"]):
         if index in broken:
             reasons = sorted({*condition["reviewReasons"], "CONTRACT_RULE_INVALID"})
             condition = {**condition, "rule": dict(UNVERIFIED_RULE), "exceptions": [], "inReview": True, "reviewReasons": reasons}
+
         conditions.append(condition)
+
     rest = {k: v for k, v in payload.items() if k != "notice"}
+
     return {**rest, "conditions": conditions, "reviewStatus": "IN_REVIEW", "judgment": _degraded_judgment(payload, broken, errors, regions, pages)}
 
 
@@ -114,19 +120,24 @@ def _degraded_judgment(
 ) -> dict[str, Any] | None:
     """문제가 난 자격 조건을 조건식 없이(원문만)·검수 이슈를 붙여 판정 틀을 다시 만듭니다. 틀 자체가 계약 오류면 None."""
     candidate = payload.get("notice")
+
     if not isinstance(candidate, dict) or any("/payload/judgment" in e for e in errors):
         return None
+
     flagged = copy.deepcopy(candidate)
+
     for index in broken:
         if index < len(flagged.get("eligibility") or []):
             flagged["eligibility"][index]["rule"] = dict(UNVERIFIED_RULE)
             flagged["eligibility"][index]["exceptions"] = []
             issue = {"code": "CONTRACT_RULE_INVALID", "target": f"/eligibility/{index}", "description": UNVERIFIED_RULE["reason"]}
             flagged["quality"]["reviewIssues"].append(issue)
+
     try:
         return build_judgment(flagged, regions, pages=pages)
     except Exception:  # noqa: BLE001 — 계약을 통과하지 못한 후보라 틀을 못 만들면 틀 없이 보냅니다
         log.warning("검수 전환 판정 틀을 만들지 못해 null로 보냅니다", exc_info=True)
+
         return None
 
 
@@ -164,11 +175,12 @@ def process(
 
     outcome = run_graph(raw_event, rt, method)
     outcome.usage = usage.summary()
+
     return outcome
 
 
 # ── 처리 단계 ──────────────────────────────────────────────────────────────────────────────────────────────
-# 아래 함수들은 추출 그래프(v2/graph.py)의 노드가 부르는 단계입니다. 순서·분기는 그래프가 정합니다.
+# 아래 함수들은 추출 그래프(v2/graph.py)의 노드가 부르는 단계입니다. 순서·분기는 그래프가 정합니다
 
 
 def call_gate(parallel_calls: int) -> threading.BoundedSemaphore:
@@ -190,6 +202,7 @@ class Runtime:
     require_pdf: bool = True
     parallel_calls: int = 1
     parallel_stagger: float = 0.0
+
     # 공고 하나에서 동시에 나가는 모델 호출 수(parallel_calls). 담당 노드가 아니라 호출마다 잡아요: 담당 노드에만 걸면 구조 단계·캐시 데우기와
     # 담당 안의 기준표·해결 담당 호출이 빠져, 1로 두어도 여러 호출이 함께 나갔어요(2026-11-10 재검토). V1 방식 호출은 MeteredModel이,
     # V2 담당 호출은 BudgetMiddleware가 이 세마포어를 잡습니다(서로 안에서 부르지 않아 겹쳐 잡지 않음)
@@ -241,6 +254,7 @@ def read_images(material: ExtractionMaterial, context: TrustedContext, rt: Runti
     """글자로 읽히지 않는 그림 표가 있으면 먼저 그림 판독 글자를 원문에 붙입니다(image_reading). 실패해도 추출은 계속합니다."""
     models = rt.models
     reader_model = FallbackOnErrorModel(models.primary, models.fallback) if models.fallback is not None else models.primary
+
     with rt.usage.stage("image_reading"):
         return read_image_tables(material, context, reader_model)
 
@@ -248,6 +262,7 @@ def read_images(material: ExtractionMaterial, context: TrustedContext, rt: Runti
 def extract_parts(rules: FieldRules, material: ExtractionMaterial, rt: Runtime, source: str | None = None) -> Extracted:
     """source: 공고 출처(기관) 코드. 기관 기억 그림자 모드가 이 기관의 앞선 열 해석과 이번 것을 맞춰 봅니다(format_memory, 설정이 있을 때만)."""
     models = rt.models
+
     if models.fallback is not None:
         result = extract_with_fallback(
             rules, material, models.primary, models.fallback, usage=rt.usage, parallel=rt.parallel_calls, stagger=rt.parallel_stagger
@@ -258,11 +273,15 @@ def extract_parts(rules: FieldRules, material: ExtractionMaterial, rt: Runtime, 
     else:
         run, first_run = run_extraction(rules, material, models.primary, usage=rt.usage, parallel=rt.parallel_calls, stagger=rt.parallel_stagger), None
         model_used, recheck_model = models.names.get("primary", "primary"), models.primary
+
     if run.notes:  # 잘림 뒤 나눠 부르기·항목 살리기(extract, 2026-10-24): 작업 기록에 남겨 평가에서 볼 수 있게
         rt.usage.record("extractionNotes", list(run.notes))
+
     remembered = format_memory.observe(source, run.table_mapping)  # 기억한 해석을 쓰지는 않고 맞춰 보기만
+
     if remembered is not None:
         rt.usage.record("formatMemory", remembered)
+
     return Extracted(run, first_run, model_used, recheck_model)
 
 
@@ -271,9 +290,11 @@ def assemble_candidate(parts: list[dict[str, Any]], material: ExtractionMaterial
     default_sido = SOURCE_SIDO.get(source_code)  # SH 공고의 "강동구"처럼 시도가 생략된 지역을 위해
     parts = fill_contacts(parts, material.text, material.text_document_id)  # 담당이 빠뜨린 문의처 번호(assemble/contacts.py)
     candidate = assemble(parts, AssemblyInput(context, material, regions=rt.regions, default_sido=default_sido)).candidate
+
     if candidate is not None:  # 입력 단계에서 정한 사람 확인 강제 (예: 공고 PDF 없이 수집 글자로 추출)
         for code, description in context.forced_review:
             candidate["quality"]["reviewIssues"].append({"code": code, "target": "/documents", "description": description})
+
     return candidate
 
 
@@ -295,6 +316,7 @@ def extraction_failed_outcome(extracted: Extracted, image_run: ExtractionRun | N
     run = extracted.run
     failed = "; ".join(f"{name}: {reason}" for name, reason in run.failed_calls) or "공고 기본 정보를 추출하지 못했습니다."
     attempts, responses = _attempts(image_run, extracted.first_run, run), _responses(image_run, extracted.first_run, run)
+
     return Outcome(
         "FAILED",
         model_used=extracted.model_used,
@@ -320,15 +342,21 @@ def recheck_step(
     항목마다 도구를 쓰던 재확인 에이전트(EXTRACTION_RECHECK_STRATEGY=agent·hybrid)는 2026-11-10 걷어냄: 담당이 검증 결과로 스스로 고치는
     V2에서는 구조 섹션만 재확인하고, 비교 측정(11/05)에서 묶음보다 비용이 약 6배였음."""
     evaluate = lambda parts: evaluate_parts(parts, material, context, rt) or first  # noqa: E731
+
     with rt.usage.stage("recheck"):
         recheck = recheck_problems(rules, material, extracted.recheck_model, extracted.run.parts, evaluate, scope=scope)
+
     repairs = [f"재확인 {'채택' if recheck.accepted else '미채택'}: {', '.join(recheck.rechecked)}"] if recheck.rechecked else []
+
     # 섹션별 채택·거절 이유를 작업 기록(usage.recheck)과 로그에 남깁니다(2026-10-24: 평가에서 어느 섹션을 왜 버렸는지 볼 수 있게)
     if recheck.adopted_sections:
         repairs.append(f"재확인 섹션별 채택: {', '.join(recheck.adopted_sections)}")
+
     repairs += [f"재확인 미채택({scope}): {reason}" for scope, reason in recheck.rejected]
+
     if (summary := recheck.summary()) is not None:
         rt.usage.record("recheck", summary)
+
     return recheck, repairs
 
 
@@ -336,11 +364,14 @@ def quarantine_step(
     report: VerificationReport, recheck: RecheckResult, material: ExtractionMaterial, context: TrustedContext, rt: Runtime
 ) -> tuple[VerificationReport, list[str]]:
     """그래도 남은 계약 오류는 위치만 보고 그 항목만 낮춥니다(검증 전 후보에 적용하고 다시 검증). 오류가 없으면 그대로 돌려줍니다."""
+
     if not report.contract_errors:
         return report, []
+
     with rt.usage.stage("quarantine"):
         cleaned, actions = quarantine(assemble_candidate(recheck.parts, material, context, rt) or report.candidate, report.contract_errors)
         report = verify_candidate(cleaned, material, context, rt)
+
     return report, list(actions)
 
 
@@ -350,6 +381,7 @@ def note_changes(report: VerificationReport, extracted: Extracted, recheck: Rech
     candidate = report.candidate
     changed = [*lost_by_recheck(run.parts, recheck.parts if recheck.accepted else run.parts), *((_action_section(a, candidate), a) for a in quarantine_actions)]
     notes = candidate["quality"].setdefault("notes", [])
+
     for target, description in changed:
         notes.append({"code": "AI_OUTPUT_VALUE_CHANGED", "target": target, "description": description})
 
@@ -360,15 +392,18 @@ def _action_section(action: str, candidate: dict[str, Any]) -> str:
     head = action.split(":", 1)[0].split()
     pointer = next((t for t in head if t.startswith("/")), head[0] if len(head) == 1 else "")
     section = pointer.strip("/").split("/", 1)[0]
+
     return f"/{section}" if section in candidate else "/quality"
 
 
 def publish_step(report: VerificationReport, raw_event: dict[str, Any], material: ExtractionMaterial, rt: Runtime) -> Publication:
     raw = raw_event["payload"]
+
     with rt.usage.stage("publish"):
         # 판정 틀의 page: 근거 위치를 PDF 원문의 쪽 표시로 쪽 번호로 바꿉니다
         texts = SourceBundle.from_material(material).texts
         pages = evidence_pages(report.candidate, texts)
+
         # 공고 상세 API의 근거 쪽수: PDF 글자 원문 근거의 글자 범위에 같은 쪽 번호와 그 쪽의 첨부 PDF를 싣습니다(저장 후보에도 남아 승인 발행에도 쓰임)
         pdfs = [(str(p.get("documentId")), str(p.get("name"))) for p in material.pdf_pages]
         documents = page_documents(report.candidate, pages, texts.get(PDF_TEXT_DOCUMENT_ID) or "", PDF_TEXT_DOCUMENT_ID, pdfs)
@@ -376,6 +411,7 @@ def publish_step(report: VerificationReport, raw_event: dict[str, Any], material
         payload = completed_payload(report.candidate, provider=raw.get("provider"), regions=rt.regions, pages=pages, files=source_files(raw, report.candidate))
         event = {**rt.new_event(EVENT_TYPE, PRODUCER, payload), "traceId": raw_event.get("traceId")}
         errors = tools().validate(event, EVENT_SCHEMA)
+
     return Publication(payload, event, errors, pages)
 
 
@@ -397,18 +433,26 @@ def finish(
     attempts, responses = _attempts(*runs), _responses(*runs)
     reasons = [f"{i['code']} {i['target']}" for i in report.candidate["quality"]["reviewIssues"]]
     payload, event, errors = publication.payload, publication.event, publication.errors
+
     if errors:
         event = {**event, "payload": degraded_payload(payload, errors, rt.regions, publication.pages)}
         retry_errors = tools().validate(event, EVENT_SCHEMA)
+
         if retry_errors:  # 우리 쪽 결함: 발행하지 않고 실패로 남깁니다
             failed = "; ".join(retry_errors[:5])
+
             return Outcome("FAILED", None, report.candidate, [], model_used, rt.cost(), attempts, failed, responses, repairs, pdf_pages)
+
         log.warning("상세 notice 없이 검수로 발행", extra={"rawPostId": raw.get("rawPostId"), "errors": errors[:5]})
         reasons.append("EVENT_DETAIL_OMITTED: 상세 공고가 계약을 통과하지 못해 조건만 보냈습니다")
+
         return Outcome("IN_REVIEW", event, report.candidate, reasons, model_used, rt.cost(), attempts, "; ".join(errors[:5]), responses, repairs, pdf_pages)
+
     # PARTIAL: 공고는 게시하고 보류 항목만 '원문 확인 필요'(검수 대기열에 넣지 않음, store.REVIEW_STATUSES 밖)
     status = {"AUTO_PASSED": "COMPLETED", "PARTIALLY_PASSED": "PARTIAL"}.get(payload["reviewStatus"], "IN_REVIEW")
     log.info("추출 완료", extra={"rawPostId": raw.get("rawPostId"), "status": status, "model": model_used, "recheckAccepted": recheck.accepted})
+
     if repairs:
         log.info("자동 수정", extra={"rawPostId": raw.get("rawPostId"), "repairs": repairs[:20]})
+
     return Outcome(status, event, report.candidate, reasons, model_used, rt.cost(), attempts, responses=responses, repairs=repairs, pdf_pages=pdf_pages)

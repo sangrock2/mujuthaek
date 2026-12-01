@@ -96,35 +96,46 @@ def region_of(agency_type: str | None, agency: str | None) -> tuple[str, list[st
     """소관기관유형 → 지역 범위. 실제 값: 시군구, 광역시도, 교육청, 중앙행정기관, 공공기관, 지방공기업, 지방출자_출연기관.
     지방공기업·출연기관은 이름(천안도시공사, 재단법인안산인재육성재단)에 지역이 섞여 있어서 여기서는 모름으로 두고 정제 단계에서 정해요."""
     kind, name = (agency_type or "").strip(), (agency or "").strip()
+
     if kind in ("중앙행정기관", "공공기관"):
         return NATIONWIDE, []
+
     if kind == "시군구" and name:
         return SIGUNGU, [name]  # '경상북도 성주군'
+
     if kind == "광역시도" and name:
         return SIDO, [name]  # '부산광역시'
+
     if kind == "교육청" and name.endswith("교육청"):
         return SIDO, [name.removesuffix("교육청").strip()]  # '경상북도교육청' → '경상북도'
+
     return UNKNOWN, []
 
 
 def age_or_none(value: Any) -> int | None:
     """지원조건의 나이. 120처럼 사람 나이를 넘는 값은 '제한 없음'이라 비워요."""
+
     try:
         age = int(value)
     except (TypeError, ValueError):
         return None
+
     return age if 0 <= age < 100 else None
 
 
 def read_data(body: str, what: str) -> dict[str, Any]:
     data = load_json(body, what)
+
     if not isinstance(data, dict) or "data" not in data:
         code = data.get("code") if isinstance(data, dict) else None
         message = f"{code} {data.get('msg', '')}" if isinstance(data, dict) else str(data)[:120]
         raise_if_blocking(message)
+
         if isinstance(code, int) and -500 < code <= -400:  # -401 인증키 없음·틀림 등
             raise BlockedError(f"보조금24 API가 요청을 거부했어요: {message}")
+
         raise ParseError(f"보조금24 {what} 응답에 data가 없어요: {message}")
+
     return data
 
 
@@ -132,11 +143,15 @@ def conditions(row: dict[str, Any]) -> dict[str, Any]:
     """supportConditions 한 건 → {"대상": [...], "대상연령": "19~39"}. Y로 표시된 항목만 남겨요."""
     picked = [label for code, label in SUPPORT_CONDITIONS.items() if str(row.get(code) or "").upper() == "Y"]
     out: dict[str, Any] = {}
+
     if picked:
         out["대상"] = picked
+
     low, high = row.get(AGE_FROM), row.get(AGE_TO)
+
     if low not in (None, "") or high not in (None, ""):
         out["대상연령"] = f"{low if low not in (None, '') else ''}~{high if high not in (None, '') else ''}"
+
     return out
 
 
@@ -149,6 +164,7 @@ class Gov24Source(PolicySource):
     attachments = "NEVER"  # 원문(www.gov.kr)은 robots.txt 금지, API에는 첨부가 없어요
     volatile_keys = frozenset({"조회수", "수정일시"})
     listed_keys = ("등록일시",)  # 등록일 (처음 수집 개수 제한)
+
     # 지원조건(체크 목록)은 규칙으로 옮기고, 구비서류·문의처·주소·법령은 화면에 원본 그대로 써서 AI 입력에서 빼요
     ai_keys = ("서비스명", "서비스분야", "서비스목적요약", "지원유형", "사용자구분", "지원대상", "선정기준", "지원내용", "신청기한", "신청방법")
 
@@ -163,13 +179,17 @@ class Gov24Source(PolicySource):
     def parse_list(self, body: str) -> PolicyPage:
         data = read_data(body, "목록")
         items = []
+
         for row in data.get("data") or []:
             record = {k: clean(v) for k, v in row.items()}
             policy_id = record.get("서비스ID")
+
             if not policy_id:
                 continue
+
             marker = str(record.get("수정일시") or "") or self.record_marker(record)
             items.append(PolicyItem(str(policy_id), record.get("서비스명") or str(policy_id), marker, record))
+
         return PolicyPage(items, data.get("totalCount"), len(data.get("data") or []))
 
     def wanted(self, item: PolicyItem) -> bool:
@@ -177,8 +197,10 @@ class Gov24Source(PolicySource):
 
     def prefetch(self, client: Fetcher, policy_ids: list[str]) -> None:
         self.details, self.conditions = {}, {}
+
         if len(policy_ids) < BULK_MIN:
             return
+
         wanted = set(policy_ids)
         details = self.bulk(client, "serviceDetail", "상세", wanted)
         self.conditions = self.bulk(client, "supportConditions", "지원조건", wanted)
@@ -187,21 +209,28 @@ class Gov24Source(PolicySource):
     def bulk(self, client: Fetcher, endpoint: str, what: str, wanted: set[str]) -> dict[str, dict[str, Any]]:
         rows: dict[str, dict[str, Any]] = {}
         fetched = 0
+
         for page in range(1, 100):
             data = read_data(client.text(build_url(f"{BASE}/{endpoint}", {"page": page, "perPage": BULK_PAGE, "serviceKey": self.api_key})), what)
             batch = data.get("data") or []
+
             for row in batch:
                 if str(row.get("서비스ID")) in wanted:
                     rows[str(row["서비스ID"])] = row
+
             fetched += len(batch)
+
             if len(batch) < BULK_PAGE or fetched >= (data.get("totalCount") or 0):
                 break
+
         return rows
 
     def detail_requests(self, item: PolicyItem) -> list[Request]:
         if item.policy_id in self.details:
             return []  # prefetch로 받아 둠
+
         params = {"page": 1, "perPage": 1, "cond[서비스ID::EQ]": item.policy_id, "serviceKey": self.api_key}
+
         return [Request(build_url(f"{BASE}/serviceDetail", params)), Request(build_url(f"{BASE}/supportConditions", params))]
 
     def parse_detail(self, item: PolicyItem, bodies: list[str]) -> PolicyDetail:
@@ -211,14 +240,19 @@ class Gov24Source(PolicySource):
         else:
             detail_rows = [self.details[item.policy_id]] if item.policy_id in self.details else []
             condition_rows = [self.conditions[item.policy_id]] if item.policy_id in self.conditions else []
+
         if not detail_rows:
             raise ParseError(f"보조금24 상세가 비어 있어요: {item.policy_id}")
+
         record = {**item.record, **{k: clean(v) for k, v in detail_rows[0].items()}}
+
         if condition_rows:
             record["지원조건"] = conditions(condition_rows[0])
+
         detail_url = record.get("상세조회URL")
         agency = record.get("소관기관명")
         scope, names = region_of(record.get("소관기관유형"), agency)
+
         return PolicyDetail(
             record=record,
             detail_url=detail_url,  # 사람이 볼 링크로만. 원문은 열지 않아요 (robots.txt 금지)

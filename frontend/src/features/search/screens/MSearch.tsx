@@ -100,6 +100,7 @@ export function MSearch() {
           {tabs.map((t) => {
             const on = t === tab;
             const count = t === "전체" ? searchTypes.reduce((n, k) => n + totals[k], 0) : totals[t];
+
             return (
               <button
                 key={t}

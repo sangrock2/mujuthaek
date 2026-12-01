@@ -45,6 +45,7 @@ class FakeConn:
             self.retained.append(params[0])
         elif sql.startswith("update"):
             self.updated.append(params[0])
+
         return self
 
     def fetchone(self):
@@ -70,6 +71,7 @@ class FakeChannel:
     def basic_publish(self, exchange, routing_key, body, properties, mandatory=False):
         if properties.message_id == self.fail_on:
             raise self.failure
+
         self.sent.append((exchange, routing_key, json.loads(body), properties.message_id, mandatory))
 
 
@@ -101,8 +103,10 @@ def test_relay_once_publishes_envelope_with_routing_key():
 def test_relay_once_stops_without_marking_when_publish_fails():
     first, second = (new_event("raw.notice.collected", "collector", {"n": n}) for n in (1, 2))
     conn = FakeConn([(e["eventId"], e["eventType"], e) for e in (first, second)])
+
     with pytest.raises(RuntimeError):
         outbox.relay_once(conn, FakeChannel(fail_on=second["eventId"]))
+
     assert conn.updated == [first["eventId"]]  # 실패한 이벤트는 표시하지 않아요 (실제 DB에서는 첫 번째도 되돌려져요)
 
 
@@ -143,6 +147,7 @@ def sample_event(**payload):
         "reprocess": False,
     }
     data.update(payload)
+
     return new_event("raw.notice.collected", "collector", data)
 
 
@@ -178,6 +183,7 @@ def test_contract_resolves_references_to_other_schema_files():
 def test_contract_checks_values_inside_referenced_schemas():
     event = completed_example()
     event["payload"]["conditions"][0]["category"] = "NOT_A_CATEGORY"  # eligibility.v1.json의 category 목록에 없음
+
     with pytest.raises(ValidationError):
         validate_event(event)
 
@@ -205,6 +211,7 @@ def test_area_source_ready_example_passes():
 def test_area_source_ready_rejects_invalid_payload(payload):
     event = area_ready_example()
     event["payload"].update(payload)
+
     with pytest.raises(ValidationError):
         validate_event(event)
 
@@ -221,6 +228,7 @@ def test_area_source_ready_rejects_invalid_payload(payload):
 def test_area_source_ready_rejects_invalid_address_payload(payload):
     event = area_ready_example("area.source.ready.address.json")
     event["payload"].update(payload)
+
     with pytest.raises(ValidationError):
         validate_event(event)
 

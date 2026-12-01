@@ -5,6 +5,7 @@ const linkClass = "text-brand-strong underline underline-offset-4";
 
 export function LegalHelp({ privacy }: { privacy: boolean }) {
   const requestHref = `mailto:${LEGAL_CONTACT}?subject=${encodeURIComponent(privacy ? "[개인정보 권리 행사 요청]" : "[이용 제한 이의 신청·서비스 문의]")}`;
+
   return (
     <section
       id={privacy ? "privacy-rights" : undefined}

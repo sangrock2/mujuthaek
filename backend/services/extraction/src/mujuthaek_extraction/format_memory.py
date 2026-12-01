@@ -27,12 +27,14 @@ _LOCK = threading.Lock()
 def signature(table: supply_tables.Table) -> str:
     """표 모양 열쇠: 열 해석 지시 버전 + 공백을 뺀 열 제목들."""
     columns = ["".join((title or "").split()) for title in table.columns]
+
     return hashlib.sha256(json.dumps([supply_tables.PROMPT_VERSION, columns], ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
 def answer(entry: dict[str, Any]) -> dict[str, Any]:
     """비교할 해석: 표 번호·단지 이름(공고마다 다름)을 빼고, 열은 번호 순으로 값이 있는 칸만."""
     columns = [{k: v for k, v in column.items() if v is not None} for column in entry.get("columns") or [] if isinstance(column, dict)]
+
     return {
         "role": entry.get("role"),
         "rowUnit": entry.get("rowUnit"),
@@ -44,30 +46,41 @@ def observe(source: str | None, mapping: tuple[list[supply_tables.Table], dict[s
     """이번 공고의 열 해석을 기관 기억과 맞춰 보고(쓰지 않음) 기억을 이번 해석으로 갱신합니다. 꺼져 있거나 표가 없으면 None.
     돌려주는 것: 표 수, 기억에 있던 표 수(적중), 그중 해석이 같았던 표 수(일치), 달랐던 표 번호."""
     folder = os.getenv(ENV)
+
     if not folder or not source or mapping is None:
         return None
+
     tables, answered = mapping
     by_label = {str(entry.get("table")): entry for entry in answered.get("tables") or [] if isinstance(entry, dict)}
     path = Path(folder) / f"{re.sub(r'[^0-9A-Za-z_-]', '_', source)}.json"
     seen, same, changed, count = 0, 0, [], 0
+
     with _LOCK:
         memory = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
         for table in tables:
             entry = by_label.get(table.label)
+
             if table.continues or entry is None:
                 continue
+
             count += 1
             key, now = signature(table), answer(entry)
             before = memory.get(key)
+
             if before is not None:
                 seen += 1
+
                 if before["answer"] == now:
                     same += 1
                 else:
                     changed.append(table.label)
+
             memory[key] = {"answer": now, "columns": list(table.columns), "seen": (before or {}).get("seen", 0) + 1}
+
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(memory, ensure_ascii=False), encoding="utf-8")
         temporary.replace(path)
+
     return {"tables": count, "remembered": seen, "same": same, "changed": changed}

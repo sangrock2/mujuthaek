@@ -38,6 +38,7 @@ def test_after_needs_both_time_and_id_in_valid_format():
         "2026-10-29T11:52:16.012345+09:00",
         "01a182de-860a-7000-9aac-e9b588fe59df",
     )
+
     # 파이썬 str(datetime)처럼 띄어쓰기로 나눈 시각도 받아요(목록 응답의 queuedAt 그대로)
     assert _list_after("2026-10-29 11:52:16+09:00", "01a182de-860a-7000-9aac-e9b588fe59df")[0] == "2026-10-29T11:52:16+09:00"
     assert isinstance(_list_after("2026-10-29T11:52:16+09:00", None), str)

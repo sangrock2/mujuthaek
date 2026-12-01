@@ -1,11 +1,11 @@
 package kr.mujuthaek.api.area.domain;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.LocalDate;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
+import kr.mujuthaek.api.area.domain.enums.*;
+import kr.mujuthaek.api.area.domain.model.*;
 import org.junit.jupiter.api.Test;
 
 class AreaLoadRequestTest {
@@ -20,17 +20,13 @@ class AreaLoadRequestTest {
 
   @Test
   void storesNeedSidoScope() {
-    assertThatThrownBy(() -> request(AreaSource.STORES, null))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("scope");
+    assertThatThrownBy(() -> request(AreaSource.STORES, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("scope");
     assertThat(request(AreaSource.STORES, " 강원 ").scope()).isEqualTo("강원");
   }
 
   @Test
   void addressEntranceNeedsSidoCodeScope() {
-    assertThatThrownBy(() -> request(AreaSource.ADDRESS_ENTRANCE, null))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("scope");
+    assertThatThrownBy(() -> request(AreaSource.ADDRESS_ENTRANCE, null)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("scope");
     assertThat(request(AreaSource.ADDRESS_ENTRANCE, "26").scope()).isEqualTo("26");
   }
 
@@ -46,11 +42,9 @@ class AreaLoadRequestTest {
 
   @Test
   void fileKeyAndFingerprintAreRequired() {
-    assertThatThrownBy(() -> new AreaLoadRequest(AreaSource.PARK, "ALL", null, "ab", DAY, false))
-        .isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(
-            () -> new AreaLoadRequest(AreaSource.PARK, "ALL", "area/PARK/x.csv", null, DAY, false))
-        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> new AreaLoadRequest(AreaSource.PARK, "ALL", null, "ab", DAY, false)).isInstanceOf(NullPointerException.class);
+
+    assertThatThrownBy(() -> new AreaLoadRequest(AreaSource.PARK, "ALL", "area/PARK/x.csv", null, DAY, false)).isInstanceOf(NullPointerException.class);
   }
 
   @Test
@@ -65,20 +59,20 @@ class AreaLoadRequestTest {
   @Test
   void onlyFacilitySourcesHaveFacilityKind() {
     for (AreaSource source : AreaSource.values()) {
-      assertThat(source.facilityKind() != null)
-          .isEqualTo(source.target() == AreaSource.Target.FACILITIES);
+      assertThat(source.facilityKind() != null).isEqualTo(source.target() == AreaSourceTarget.FACILITIES);
     }
   }
 
   private static AreaLoadRequest request(AreaSource source, String scope) {
     return new AreaLoadRequest(
-        source, scope, "area/" + source + "/2026-10-21/a.csv", "ab", DAY, false);
+        source, scope, "area/" + source + "/2026-10-21/a.csv", "ab", DAY, false
+    );
   }
 
   private static AreaLoadReport report(int inserted, int updated, int deleted) {
     return new AreaLoadReport(
         UUID.randomUUID(),
-        AreaLoadReport.Status.SUCCEEDED,
+        AreaLoadStatus.SUCCEEDED,
         10,
         0,
         0,
@@ -88,6 +82,7 @@ class AreaLoadRequestTest {
         10 - inserted - updated,
         deleted,
         Map.of(),
-        null);
+        null
+    );
   }
 }

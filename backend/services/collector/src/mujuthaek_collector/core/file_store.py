@@ -50,8 +50,10 @@ class S3FileStore:
     def put_file(self, key: str, path: Path, content_type: str, metadata: dict[str, str]) -> str:
         """큰 파일(상가 시도 파일 수십 MB)을 메모리에 올리지 않고 올려요. 일정 크기를 넘으면 여러 조각(multipart)으로 나눠 보내요.
         메타데이터 값은 ASCII만 돼요 (S3 규칙)."""
+
         with path.open("rb") as f:
             self._s3.upload_fileobj(f, self._bucket, key, ExtraArgs={"ContentType": content_type, "Metadata": metadata})
+
         return key
 
     def metadata(self, key: str) -> dict[str, str] | None:
@@ -63,6 +65,7 @@ class S3FileStore:
         except ClientError as e:
             if e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 return None
+
             raise
 
 
@@ -80,14 +83,18 @@ def safe_part(text: str, limit: int = 80) -> str:
     정리할 것이 없는 값은 예전과 같은 키이고, `~`는 정리한 글자에 나오지 않아 두 모양이 겹치지 않아요.
     이미 저장한 키는 DB(raw_files.s3_key)에 적힌 그대로 읽고 지우므로, 규칙이 바뀌어도 예전 키를 다시 계산하지 않아요.
     """
+
     # `..`는 경로 이동으로 읽힐 수 있고 api도 `..`가 든 키를 거절해서(NoticeFileStore.allowed) 점 하나로 줄여요
     cleaned = DOT_RUNS.sub(".", UNSAFE_KEY_CHARS.sub("_", text)).strip("_")
+
     if text and cleaned == text and len(text) <= limit and text != ".":  # `.`만인 조각도 경로로 읽혀서 해시를 붙여요
         return text
+
     digest = "~" + hashlib.sha256(text.encode("utf-8", errors="surrogatepass")).hexdigest()[:DIGEST_CHARS]
     found = KEY_EXTENSION.search(cleaned)
     extension = found.group(0) if found else ""
     stem = cleaned[: len(cleaned) - len(extension)]
+
     return (stem[: limit - len(digest) - len(extension)] or "file") + digest + extension
 
 
@@ -108,10 +115,12 @@ def add_months(day: date, months: int) -> date:
     month = day.month - 1 + months
     year, month = day.year + month // 12, month % 12 + 1
     last_day = [31, 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+
     return date(year, month, min(day.day, last_day))
 
 
 def stored_until(title: str, deadline_on: date | None, posted_on: date | None, today: date) -> date:
     """파일 보관 기한: 마감일(없으면 게시일, 둘 다 없으면 오늘) + 6개월. 예비입주자 모집은 1년."""
     base = deadline_on or posted_on or today
+
     return add_months(base, 12 if re.search(r"예비\s*입주자", title) else 6)

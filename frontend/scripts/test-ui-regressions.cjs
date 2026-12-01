@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- isolated CommonJS TypeScript test loader */
-/* Run with node scripts/test-ui-regressions.cjs. Uses the existing TypeScript compiler. */
+// Run with node scripts/test-ui-regressions.cjs. Uses the existing TypeScript compiler
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -14,6 +14,7 @@ Module._resolveFilename = function (name, parent, ...args) {
     ...args,
   );
 };
+
 for (const ext of [".ts", ".tsx"]) {
   require.extensions[ext] = (module, filename) => {
     const { outputText } = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
@@ -44,6 +45,7 @@ assert.throws(() => browserApiOrigin("https://old.vercel.app", "https://api.exam
 assert.equal(secureApiOrigin("https://api.example.com/", true), "https://api.example.com");
 assert.equal(secureApiOrigin("http://127.0.0.1:18080"), "http://127.0.0.1:18080");
 assert.equal(secureApiOrigin(undefined, true), "");
+
 for (const origin of [
   "http://api.example.com",
   "http://3.37.131.73",
@@ -54,16 +56,20 @@ for (const origin of [
 ]) {
   assert.throws(() => secureApiOrigin(origin));
 }
+
 assert.throws(() => secureApiOrigin("http://localhost:8080", true));
 assert.throws(() => secureApiOrigin("https://localhost", true));
 const empty = defaultDevice({ defaultPriorities: [] });
 const request = (device, session = null) =>
   JSON.parse(JSON.stringify(toApplicant(device, session)));
 
-for (const key of ["head", "marry", "homelessPeriod", "bankbookPeriod", "householdSize"])
+for (const key of ["head", "marry", "homelessPeriod", "bankbookPeriod", "householdSize"]) {
   assert.equal(empty[key], "");
+}
+
 assert.equal(empty.kids, null);
 const untouched = request(empty);
+
 for (const key of [
   "householdHead",
   "marital",
@@ -72,8 +78,10 @@ for (const key of [
   "householdSize",
   "children",
   "subscription",
-])
+]) {
   assert.equal(key in untouched, false, `미입력 ${key}는 요청에서 제외`);
+}
+
 assert.equal("targetGroups" in untouched, false);
 const emptySession = {
   income: "3200",
@@ -92,8 +100,11 @@ const withoutSize = JSON.parse(
     }),
   ),
 );
-for (const key of ["income", "welfareStatuses", "rankChecks"])
+
+for (const key of ["income", "welfareStatuses", "rankChecks"]) {
   assert.equal(key in withoutSize, false);
+}
+
 const explicit = request({
   ...empty,
   head: "member",
@@ -122,8 +133,11 @@ const legacy = {
 };
 const migrated = migrateDevice(legacy);
 assert.equal(migrated.needsReconfirmation, true);
-for (const key of ["head", "marry", "householdSize", "homelessPeriod"])
+
+for (const key of ["head", "marry", "householdSize", "homelessPeriod"]) {
   assert.equal(migrated[key], "");
+}
+
 assert.equal(request(migrated).homeOwner, undefined);
 const confirmed = { ...empty, head: "head", kids: 0, householdSize: "2명" };
 assert.deepEqual(migrateDevice(confirmed), confirmed);
@@ -132,6 +146,7 @@ assert.equal(birthProblem("2000.02.29"), null);
 assert.ok(birthProblem("2001.02.29"));
 assert.ok(birthProblem("1997.."));
 assert.ok(birthProblem("2999.01.01"));
+
 for (const [won, text] of [
   [0, "0원"],
   [240_000_000, "2억 4,000만 원"],
@@ -139,8 +154,10 @@ for (const [won, text] of [
   [100_000_000, "1억 원"],
   [-15_000, "−1만 5,000원"],
   [999, "999원"],
-])
+]) {
   assert.equal(formatWon(won), text);
+}
+
 const {
   koreaDay,
   sortedTasks,
@@ -187,6 +204,7 @@ assert.equal(taskRows[0].id, "no-date", "정렬은 입력 배열을 변경하지
 const { safeExternalUrl, safeAppPath } = require("../src/shared/lib/safeUrl.ts");
 const ch = (code) => String.fromCharCode(code);
 const backslash = ch(92);
+
 for (const [input, output] of [
   [
     "https://www.myhome.go.kr/hws/portal/sch/a.do?pblancId=1",
@@ -196,8 +214,10 @@ for (const [input, output] of [
   ["http://www.lh.or.kr", "http://www.lh.or.kr/"],
   ["  https://www.gov.kr/portal  ", "https://www.gov.kr/portal"],
   ["HTTPS://WWW.BOKJIRO.GO.KR/x", "https://www.bokjiro.go.kr/x"],
-])
+]) {
   assert.equal(safeExternalUrl(input), output, `허용: ${input}`);
+}
+
 for (const bad of [
   "javascript:alert(1)",
   "JaVaScRiPt:alert(1)",
@@ -229,10 +249,14 @@ for (const bad of [
   undefined,
   42,
   {},
-])
+]) {
   assert.equal(safeExternalUrl(bad), null, `거부: ${String(bad).slice(0, 40)}`);
-for (const ok of ["/notices/abc", "/me?tab=reports", "/api/v1/notices/1/files/2"])
+}
+
+for (const ok of ["/notices/abc", "/me?tab=reports", "/api/v1/notices/1/files/2"]) {
   assert.equal(safeAppPath(ok), ok);
+}
+
 for (const bad of [
   "//evil.example",
   `/${backslash}evil.example`,
@@ -242,11 +266,13 @@ for (const bad of [
   "/a b",
   "",
   null,
-])
+]) {
   assert.equal(safeAppPath(bad), null, `앱 경로 거부: ${String(bad)}`);
+}
 
 const { safeNext, routes } = require("../src/shared/lib/routes.ts");
 assert.equal(safeNext("/homes?region=11#results"), "/homes?region=11#results");
+
 for (const next of [
   "/\t/attacker.invalid",
   "/\n/attacker.invalid",
@@ -255,18 +281,25 @@ for (const next of [
   "/\\attacker.invalid",
   "https://attacker.invalid",
   "/x\u0000",
-])
+]) {
   assert.equal(safeNext(next), null, "돌아갈 경로도 URL 정규화 전에 제어 문자를 거절");
+}
+
 for (const encoded of [
   "%2F%09%2Fattacker.invalid",
   "%2F%0A%2Fattacker.invalid",
   "%2F%0D%2Fattacker.invalid",
-])
+]) {
   assert.equal(safeNext(new URLSearchParams(`next=${encoded}`).get("next")), null);
+}
+
 assert.equal(routes.notice("a/b?c"), "/notices/a%2Fb%3Fc");
 assert.equal(routes.benefit("a#b"), "/benefits/a%23b");
 assert.equal(routes.space("a/b"), "/business/spaces/a%2Fb");
-for (const id of [".", "..", ""]) assert.throws(() => routes.preparation(id));
+
+for (const id of [".", "..", ""]) {
+  assert.throws(() => routes.preparation(id));
+}
 
 // ── API 경로 조립 (2026-11-16 보안 감사 L-6) ─────────────────────────────
 const { apiPath, isUuid, pathSegment } = require("../src/shared/lib/api/path.ts");
@@ -274,6 +307,7 @@ const traversal = decodeURIComponent("..%2Fusers%3Fsize%3D1%26q%3D");
 assert.equal(isUuid(traversal), false, "감사 PoC의 job 값은 UUID가 아님");
 assert.equal(isUuid("0190f3c4-8d5e-7a6b-9c1d-2e3f4a5b6c7d"), true);
 assert.equal(isUuid("0190F3C4-8D5E-7A6B-9C1D-2E3F4A5B6C7D"), true);
+
 for (const bad of [
   null,
   undefined,
@@ -281,12 +315,18 @@ for (const bad of [
   "r2",
   "demo-job-n1",
   " 0190f3c4-8d5e-7a6b-9c1d-2e3f4a5b6c7d",
-])
+]) {
   assert.equal(isUuid(bad), false);
+}
+
 const tracePath = apiPath`/api/admin/reviews/${traversal}/trace`;
 assert.equal(tracePath, "/api/admin/reviews/..%2Fusers%3Fsize%3D1%26q%3D/trace");
 assert.equal(new URL(tracePath, "https://api.test").pathname, tracePath, "다른 API로 새지 않음");
-for (const bad of ["", ".", ".."]) assert.throws(() => pathSegment(bad));
+
+for (const bad of ["", ".", ".."]) {
+  assert.throws(() => pathSegment(bad));
+}
+
 assert.equal(
   new URL(apiPath`/api/admin/users/${"%2e%2e"}/role`, "https://api.test").pathname,
   "/api/admin/users/%252e%252e/role",
@@ -328,7 +368,7 @@ global.window = {
 const local = window.localStorage;
 const tab = window.sessionStorage;
 
-// 주거·사업 정보의 삭제·저장 방식·보관 기간 경계는 함께 적용해요.
+// 주거·사업 정보의 삭제·저장 방식·보관 기간 경계는 함께 적용해요
 const conditionStore = require("../src/features/conditions/store.ts");
 const bizProfile = require("../src/features/business/profile.ts");
 const retention = require("../src/shared/lib/deviceRetention.ts");
@@ -350,6 +390,7 @@ conditionStore.setSaveOnDevice(true);
 assert.equal(tab.getItem("mujuthaek:business:device-session"), null);
 assert.equal(JSON.parse(local.getItem("mujuthaek:business:v1")).data.industry, "SOFTWARE");
 conditionStore.clearConditions();
+
 for (const [storage, key] of [
   [local, "mujuthaek:conditions:v1"],
   [local, "mujuthaek:business:v1"],
@@ -357,8 +398,10 @@ for (const [storage, key] of [
   [tab, "mujuthaek:business:device-session"],
   [tab, "mujuthaek:business:revenue"],
   [tab, "mujuthaek:business:restrictions"],
-])
+]) {
   assert.equal(storage.getItem(key), null, `전체 조건 삭제: ${key}`);
+}
+
 for (const savedAt of [Date.now() - retention.DEVICE_DATA_TTL_MS, Date.now() + 60_000, "invalid"]) {
   local.setItem(
     "mujuthaek:business:v1",
@@ -372,6 +415,7 @@ for (const savedAt of [Date.now() - retention.DEVICE_DATA_TTL_MS, Date.now() + 6
     "만료/미래 저장값은 옮기지 않음",
   );
 }
+
 local.setItem("mujuthaek:business:v1", JSON.stringify(bizProfile.emptyBizProfile));
 bizProfile.moveBizProfileStorage(false);
 assert.equal(local.getItem("mujuthaek:business:v1"), null, "저장 시각 없는 예전 사업 값도 제거");
@@ -399,7 +443,11 @@ assert.deepEqual(
   "30일 지난 검색어는 버림",
 );
 let entries = [];
-for (let i = 0; i < 12; i++) entries = recent.addRecent(entries, `검색 ${i}`, at + i);
+
+for (let i = 0; i < 12; i++) {
+  entries = recent.addRecent(entries, `검색 ${i}`, at + i);
+}
+
 assert.equal(entries.length, recent.RECENT_MAX);
 assert.equal(entries[0].q, "검색 11");
 entries = recent.addRecent(entries, "검색 5", at + 20);
@@ -438,17 +486,30 @@ const personalTab = [
   "mujuthaek:business:device-session",
 ];
 const seedDevice = () => {
-  for (const key of personalLocal) local.setItem(key, "{}");
+  for (const key of personalLocal) {
+    local.setItem(key, "{}");
+  }
+
   local.setItem("mujuthaek.search.recent", JSON.stringify([{ q: "청년 월세", at: Date.now() }]));
-  for (const key of personalTab) tab.setItem(key, "{}");
+
+  for (const key of personalTab) {
+    tab.setItem(key, "{}");
+  }
+
   local.setItem("mujuthaek:analytics-consent", "denied");
   local.setItem("mujuthaek:save-on-device", "false");
   tab.setItem("mujuthaek:demo-notice-hidden", "1");
   local.setItem("other-site-key", "keep");
 };
 const expectWiped = (why) => {
-  for (const key of personalLocal) assert.equal(local.getItem(key), null, `${why}: ${key}`);
-  for (const key of personalTab) assert.equal(tab.getItem(key), null, `${why}: ${key}`);
+  for (const key of personalLocal) {
+    assert.equal(local.getItem(key), null, `${why}: ${key}`);
+  }
+
+  for (const key of personalTab) {
+    assert.equal(tab.getItem(key), null, `${why}: ${key}`);
+  }
+
   assert.equal(local.getItem("mujuthaek:analytics-consent"), "denied", `${why}: 통계 동의는 둠`);
   assert.equal(local.getItem("mujuthaek:save-on-device"), "false", `${why}: 저장 방식 설정은 둠`);
   assert.equal(tab.getItem("mujuthaek:demo-notice-hidden"), "1", `${why}: 시연 안내 닫음은 둠`);
@@ -499,6 +560,7 @@ assert.equal(
 );
 assert.equal(session.isMember({ id: "a", termsAgreed: true }), true);
 assert.equal(session.isMember({ id: "a" }), true, "동의 칸이 없는 예전 응답은 막지 않음");
+
 for (const path of [
   "/signup",
   "/terms",
@@ -510,10 +572,11 @@ for (const path of [
   "/email/verify",
   "/email/unsubscribe",
   "/offline",
-])
+]) {
   assert.equal(session.isTermsFreePath(path), true, `동의 전에도 머무름: ${path}`);
 for (const path of ["/", "/home", "/me", "/alerts", "/signupx", "/termsx", "/admin"])
   assert.equal(session.isTermsFreePath(path), false, `동의 화면으로 보냄: ${path}`);
+}
 
 // ── 보안 헤더·CSP (2026-11-16 보안 감사 4장) ──────────────────────────────
 const headersLib = require("../src/shared/lib/securityHeaders.ts");
@@ -562,8 +625,11 @@ assert.ok(withThirdParties["connect-src"].includes("https://*.google-analytics.c
 assert.ok(new Set(withThirdParties["script-src"]).has("dapi.kakao.com"));
 assert.ok(withThirdParties["img-src"].includes("*.daumcdn.net"));
 assert.equal(withThirdParties["script-src"].includes("'unsafe-eval'"), false);
-for (const source of [...base["script-src"], ...base["connect-src"]])
+
+for (const source of [...base["script-src"], ...base["connect-src"]]) {
   assert.equal(/google|kakao|daum/.test(source), false, "GA·카카오를 끄면 호스트도 넣지 않음");
+}
+
 const headerMap = Object.fromEntries(
   headersLib
     .securityHeaders({ dev: false, apiOrigin: "", analytics: false, kakaoMap: false })
@@ -571,16 +637,21 @@ const headerMap = Object.fromEntries(
 );
 assert.equal(headerMap["Cross-Origin-Opener-Policy"], "same-origin");
 assert.equal(headerMap["Cross-Origin-Resource-Policy"], "same-origin");
-for (const feature of ["camera=()", "microphone=()", "geolocation=()", "payment=()"])
+
+for (const feature of ["camera=()", "microphone=()", "geolocation=()", "payment=()"]) {
   assert.ok(headerMap["Permissions-Policy"].includes(feature), feature);
+}
+
 assert.equal(
   headersLib.serviceWorkerPolicy(""),
   "default-src 'self'; script-src 'self'; connect-src 'self'",
 );
 assert.equal(require("../next.config.ts").default.experimental.sri.algorithm, "sha384");
 assert.equal(headersLib.safeGaId("G-ABC123XYZ"), "G-ABC123XYZ");
-for (const bad of ["", undefined, "UA-1234-1", "G-ABC');alert(1);//", "g-abc123", "G-ABC 123"])
+
+for (const bad of ["", undefined, "UA-1234-1", "G-ABC');alert(1);//", "g-abc123", "G-ABC 123"]) {
   assert.equal(headersLib.safeGaId(bad), "", `GA ID 거부: ${String(bad)}`);
+}
 
 // ── 서비스 워커 API 주소 (2026-11-16 보안 감사 4장) ──────────────────────
 const vm = require("node:vm");
@@ -590,6 +661,7 @@ const workerApiBase = (href) => {
     self: { location: new URL(href), addEventListener() {} },
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../public/sw.js"), "utf8"), context);
+
   return context.API_BASE ?? vm.runInContext("API_BASE", context);
 };
 assert.equal(workerApiBase("https://app.test/sw.js?api="), "https://app.test", "운영: 같은 주소");
@@ -617,7 +689,7 @@ assert.equal(
 assert.equal(workerApiBase("https://app.test/sw.js?api=javascript:alert(1)"), "https://app.test");
 
 // ── 경로의 ID (2026-11-16 보안 감사 4장) ─────────────────────────────────
-const { endpoints } = require("../src/shared/lib/api/endpoints.ts");
+const { endpoints } = require("../src/shared/lib/api/constants/endpoints.ts");
 assert.throws(() => endpoints.noticeDetail(".."), "「..」은 경로에 넣지 않음");
 assert.throws(() => endpoints.chatMessage("."));
 assert.equal(endpoints.favorite("notice", "a/b?c"), "/api/users/me/favorites/notice/a%2Fb%3Fc");
@@ -629,8 +701,11 @@ assert.equal(tabs.reportScreenParam("검색"), "검색");
 assert.equal(tabs.reportScreenParam("관리자 승인 요청"), undefined, "목록에 없는 화면 이름은 버림");
 assert.equal(tabs.reportScreenParam(null), undefined);
 assert.equal(tabs.reportCodeParam("E-503"), "E-503");
-for (const bad of ["", null, "a".repeat(41), "E 503", "<b>x</b>", "-E"])
+
+for (const bad of ["", null, "a".repeat(41), "E 503", "<b>x</b>", "-E"]) {
   assert.equal(tabs.reportCodeParam(bad), undefined, `오류 코드 거부: ${String(bad)}`);
+}
+
 for (const from of tabs.reportScreens) {
   const href = new URL(tabs.reportHref({ from, code: "E-1" }), "https://app.test");
   assert.equal(
@@ -655,10 +730,13 @@ global.document = {
   set cookie(value) {
     const [pair, ...attrs] = value.split(";").map((s) => s.trim());
     const [name] = pair.split("=");
-    if (attrs.some((a) => a.toLowerCase().startsWith("expires=thu, 01 jan 1970")))
+
+    if (attrs.some((a) => a.toLowerCase().startsWith("expires=thu, 01 jan 1970"))) {
       cookieJar.delete(name);
+    }
   },
 };
+
 // analytics.ts는 전역 localStorage를 읽어요 (브라우저와 같게)
 const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 Object.defineProperty(globalThis, "localStorage", {
@@ -666,6 +744,7 @@ Object.defineProperty(globalThis, "localStorage", {
   configurable: true,
   writable: true,
 });
+
 // 앞에서 GA ID 없이 불러온 모듈이 있으면 지우고 GA ID가 있는 상태로 다시 불러요
 delete require.cache[require.resolve("../src/shared/lib/analytics.ts")];
 const analytics = require("../src/shared/lib/analytics.ts");
@@ -684,8 +763,12 @@ delete window.gtag;
 delete global.document;
 delete global.location;
 local.removeItem("mujuthaek:analytics-consent");
-if (storageDescriptor) Object.defineProperty(globalThis, "localStorage", storageDescriptor);
-else delete globalThis.localStorage;
+
+if (storageDescriptor) {
+  Object.defineProperty(globalThis, "localStorage", storageDescriptor);
+} else {
+  delete globalThis.localStorage;
+}
 
 const client = require("../src/shared/lib/api/client.ts");
 (async () => {
@@ -708,7 +791,7 @@ const client = require("../src/shared/lib/api/client.ts");
   assert.equal(termsRequired, 1, "다른 오류는 알리지 않음");
   stopTerms();
 
-  // 브라우저 푸시의 등록·해제·로그아웃 순서를 합성 구독으로 확인해요. 실제 푸시 서버는 부르지 않아요.
+  // 브라우저 푸시의 등록·해제·로그아웃 순서를 합성 구독으로 확인해요. 실제 푸시 서버는 부르지 않아요
   const push = require("../src/shared/lib/push.ts");
   const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   let subscription = null;
@@ -719,6 +802,7 @@ const client = require("../src/shared/lib/api/client.ts");
     async unsubscribe() {
       pushEvents.push("browser-unsubscribe");
       subscription = null;
+
       return true;
     },
   });
@@ -809,12 +893,17 @@ const client = require("../src/shared/lib/api/client.ts");
   assert.equal(subscription, null, "비로그인 상태의 이전 브라우저 구독도 해제 가능");
   client.api.put = originalPut;
   client.api.delete = originalDelete;
-  if (navigatorDescriptor) Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
-  else delete globalThis.navigator;
+
+  if (navigatorDescriptor) {
+    Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+  } else {
+    delete globalThis.navigator;
+  }
+
   delete window.PushManager;
   delete window.Notification;
 
-  // 검수 PDF는 인증 정보를 신뢰하는 원문 경로에만 붙이고 브라우저 캐시를 남기지 않아요.
+  // 검수 PDF는 인증 정보를 신뢰하는 원문 경로에만 붙이고 브라우저 캐시를 남기지 않아요
   const { fetchAdminPdf } = require("../src/features/admin/trace.ts");
   window.location = new URL("https://app.test/admin/review/trace");
   let pdfRequests = 0;
@@ -822,16 +911,20 @@ const client = require("../src/shared/lib/api/client.ts");
     pdfRequests++;
     assert.equal(url, "https://app.test/api/admin/reviews/job-1/files/file-1");
     assert.equal(init.cache, "no-store");
+
     return new Response(new Uint8Array([1, 2, 3]));
   };
   assert.equal((await fetchAdminPdf("/api/admin/reviews/job-1/files/file-1")).byteLength, 3);
+
   for (const bad of [
     "https://attacker.invalid/api/admin/reviews/job-1/files/file-1",
     "//attacker.invalid/api/admin/reviews/job-1/files/file-1",
     "/api/users/me",
     "/api/admin/reviews/job-1/files/file-1?token=synthetic",
-  ])
+  ]) {
     await assert.rejects(fetchAdminPdf(bad));
+  }
+
   assert.equal(pdfRequests, 1, "의도한 원문 경로 밖에는 요청하지 않음");
   console.log(
     "UI regression checks passed: unknown inputs, explicit false/zero, legacy conditions, optional birth, money formatting, safe links and return paths, API paths, device data retention and clearing, push/logout sequencing, admin PDF boundary, terms gate, security headers, service worker origin, report links, analytics opt-out.",

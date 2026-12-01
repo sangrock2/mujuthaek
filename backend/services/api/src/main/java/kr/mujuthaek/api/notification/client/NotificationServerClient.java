@@ -2,17 +2,14 @@ package kr.mujuthaek.api.notification.client;
 
 import java.time.Duration;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.*;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.*;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -46,10 +43,10 @@ public class NotificationServerClient
    */
   public Optional<JsonNode> deliveryStats(int days) {
     try {
-      return Optional.ofNullable(
-          http.get().uri("/internal/stats?days={days}", days).retrieve().body(JsonNode.class));
+      return Optional.ofNullable(http.get().uri("/internal/stats?days={days}", days).retrieve().body(JsonNode.class));
     } catch (RestClientException e) {
       log.warn("알림 서버 발송 통계를 받지 못했어요 ({})", e.getClass().getSimpleName());
+
       return Optional.empty();
     }
   }

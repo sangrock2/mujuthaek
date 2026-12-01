@@ -1,9 +1,0 @@
-package kr.mujuthaek.api.notice.service;
-
-/** 공고 분야. */
-public enum NoticeField {
-  /** 주거 */
-  HOUSING,
-  /** 사업공간 */
-  BUSINESS_SPACE
-}

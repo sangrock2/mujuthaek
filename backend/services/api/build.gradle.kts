@@ -20,10 +20,13 @@ repositories {
     mavenCentral()
 }
 
-// GHSA-cqgh-8p3p-mx4m 등: Boot BOM의 5.30.0에는 AMQP 파서·JSON-RPC 수정이 빠져 있어요.
+// GHSA-cqgh-8p3p-mx4m 등: Boot BOM의 5.30.0에는 AMQP 파서·JSON-RPC 수정이 빠져 있어요
 extra["rabbit-amqp-client.version"] = "5.37.1"
 
 dependencies {
+    compileOnly("org.projectlombok:lombok")
+    annotationProcessor("org.projectlombok:lombok")
+
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
@@ -67,9 +70,9 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
-// 저장소의 계약을 그대로 패키징해요. 실행 중 네트워크나 Python 프로세스로 검증하지 않아요.
-// 법정동코드표는 AI(extraction)와 같은 저장소 원본 하나를 써요. 빌드 때 api 리소스(common/regions/)로 복사해요.
-// 저장소 전체가 보여야 해서(CI는 전체 checkout), services/api만 보이는 곳에서 빌드하면 여기서 멈춰요.
+// 저장소의 계약을 그대로 패키징해요. 실행 중 네트워크나 Python 프로세스로 검증하지 않아요
+// 법정동코드표는 AI(extraction)와 같은 저장소 원본 하나를 써요. 빌드 때 api 리소스(common/regions/)로 복사해요
+// 저장소 전체가 보여야 해서(CI는 전체 checkout), services/api만 보이는 곳에서 빌드하면 여기서 멈춰요
 val legalDongCodes = layout.projectDirectory.dir("../extraction/data/legal-dong-codes")
 tasks.processResources {
     from("../../contracts") {
@@ -143,13 +146,15 @@ tasks.check {
     dependsOn(tasks.jacocoTestCoverageVerification)
 }
 
-// E2E 보조 서버는 별도 소스 세트. 운영 bootJar에는 로그인·fixture 제어 코드가 들어가지 않는다.
+// E2E 보조 서버는 별도 소스 세트. 운영 bootJar에는 로그인·fixture 제어 코드가 들어가지 않는다
 val e2e = sourceSets.create("e2e") {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
 }
 configurations[e2e.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 configurations[e2e.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+configurations[e2e.compileOnlyConfigurationName].extendsFrom(configurations.compileOnly.get())
+configurations[e2e.annotationProcessorConfigurationName].extendsFrom(configurations.annotationProcessor.get())
 tasks.named<ProcessResources>(e2e.processResourcesTaskName) {
     from("../../contracts") { include("examples/**"); into("contracts") }
 }

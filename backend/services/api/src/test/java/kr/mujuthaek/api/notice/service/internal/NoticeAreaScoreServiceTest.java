@@ -13,8 +13,7 @@ class NoticeAreaScoreServiceTest {
   @Test
   void 위치_종류_범위_계산정보가_모두_있어야_저장한다() {
     assertThat(NoticeAreaScoreService.valid(new Score("loc", "LIVING", 0, AT, "v1"))).isTrue();
-    assertThat(NoticeAreaScoreService.valid(new Score("loc", "COMMERCIAL", 100, AT, "v1")))
-        .isTrue();
+    assertThat(NoticeAreaScoreService.valid(new Score("loc", "COMMERCIAL", 100, AT, "v1"))).isTrue();
 
     assertThat(NoticeAreaScoreService.valid(new Score(null, "LIVING", 50, AT, "v1"))).isFalse();
     assertThat(NoticeAreaScoreService.valid(new Score(" ", "LIVING", 50, AT, "v1"))).isFalse();

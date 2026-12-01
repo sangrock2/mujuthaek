@@ -3,7 +3,7 @@ import { LEGAL_CONTACT, type LegalDocument } from "@/features/content/legal/docu
 import { LegalHelp } from "./LegalHelp";
 import { CustomerCenterHeader } from "./WebContentShell";
 
-/** Public legal text is rendered on the server, including when JavaScript is disabled. */
+// Public legal text is rendered on the server, including when JavaScript is disabled
 export function PublishedLegalDocument({
   document,
   archived = false,
@@ -12,6 +12,7 @@ export function PublishedLegalDocument({
   archived?: boolean;
 }) {
   const [year, month, day] = document.effectiveDate.split("-").map(Number);
+
   return (
     <div className="stitch-surface bg-bg text-text flex h-dvh min-h-0 flex-col overflow-hidden [&>header]:shrink-0">
       <CustomerCenterHeader current={document.path} />

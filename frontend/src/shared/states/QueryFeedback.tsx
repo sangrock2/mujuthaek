@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-/** 데이터를 기다리는 자리와 같은 크기로 오류·다시 시도를 보여줘요. */
+// 데이터를 기다리는 자리와 같은 크기로 오류·다시 시도를 보여줘요
 export function QueryFeedback({
   error,
   label = "내용",
@@ -17,12 +17,14 @@ export function QueryFeedback({
   const [retrying, setRetrying] = useState(false);
   const retry = async () => {
     setRetrying(true);
+
     try {
       await client.refetchQueries({ queryKey, type: "active" });
     } finally {
       setRetrying(false);
     }
   };
+
   return (
     <div
       role={error ? "alert" : "status"}

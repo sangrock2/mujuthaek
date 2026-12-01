@@ -41,6 +41,7 @@ export function MBenefits() {
           {cats.map((c) => {
             const count = c === "전체" ? data.total : data.counts[c];
             const on = c === cat;
+
             return (
               <button
                 key={c}

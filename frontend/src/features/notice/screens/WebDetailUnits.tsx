@@ -30,7 +30,7 @@ import { routes } from "@/shared/lib/routes";
 
 const sectionTitle = "tracking-title m-0 text-[21px] font-extrabold";
 
-/** 지도 그림 위 역 이름 */
+// 지도 그림 위 역 이름
 const stations = [
   { label: "망원역", pos: "left-[25%] top-[64%]" },
   { label: "합정역", pos: "left-[42%] top-[76%]" },
@@ -43,12 +43,18 @@ export function WebDetailUnits({ id }: { id: string }) {
   const units = n?.kind === "units" ? n.units : [];
   const { onlyOk, setOnlyOk, shown, selected, select, countAll, countOk } = useUnitPicker(units);
   const pdf = usePdfViewer();
+
   // 채팅 패널이 열린 동안은 본문 기본 폭을 줄여서 오른쪽 칸(관심 등록 · 이야기 닫기)이 본문 아래로 내려가지 않게 해요
   const chatOpen = useNoticeChatOpen(n?.id ?? id);
   useJudgmentViewed(id, n);
-  if (n?.kind !== "units") return null;
+
+  if (n?.kind !== "units") {
+    return null;
+  }
+
   const { doc } = n;
-  /** 원문 PDF가 있으면 근거의 PDF·쪽·문장을 옆에 열고, 없으면 기관 사이트로 */
+
+  // 원문 PDF가 있으면 근거의 PDF·쪽·문장을 옆에 열고, 없으면 기관 사이트로
   const original = noticeOriginal(doc, pdf, (via) =>
     track("notice_source_open", { ...noticeParams(n), via }),
   );
@@ -166,6 +172,7 @@ export function WebDetailUnits({ id }: { id: string }) {
                   >
                     {shown.map((u) => {
                       const on = u.id === selected?.id;
+
                       return (
                         <button
                           key={u.id}

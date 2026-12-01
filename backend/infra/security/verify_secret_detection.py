@@ -12,6 +12,7 @@ def main():
     parser.add_argument('binary', type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]
+
     with tempfile.TemporaryDirectory() as directory:
         fixture = Path(directory)
         shutil.copyfile(root / '.gitleaksignore', fixture / '.gitleaksignore')

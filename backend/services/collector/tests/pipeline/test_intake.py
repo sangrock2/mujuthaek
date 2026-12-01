@@ -105,9 +105,11 @@ DB_URL = os.getenv("COLLECTOR_TEST_DB_URL")
 def test_decide_keeps_latest_per_group_and_ignores_the_rest():
     store = PostgresStore(DB_URL)
     conn = store.conn
+
     try:
         conn.execute("truncate intake_decisions, outbox, raw_units, raw_texts, raw_files, raw_post_versions, raw_posts")
         conn.execute("truncate raw_policy_files, raw_policy_versions, raw_policies cascade")
+
         for n in range(5):  # LH 3건 + 다른 출처 2건
             code = "lh" if n < 3 else "sh"
             conn.execute(
@@ -115,12 +117,14 @@ def test_decide_keeps_latest_per_group_and_ignores_the_rest():
                 "values (gen_random_uuid(), %s, 'b', %s, 'NOTICE', %s, %s, '{}', 'HELD')",
                 (code, f"p{n}", f"공고 {n}", date(2026, 10, 1 + n)),
             )
+
         for n in range(4):  # 정책 4건 (하나는 등록일 모름)
             conn.execute(
                 "insert into raw_policies (id, source_code, policy_id, title, marker, list_raw, status, field, listed_on) "
                 "values (gen_random_uuid(), 'bizinfo', %s, %s, 'm', '{}', 'HELD', 'STARTUP_SUPPORT', %s)",
                 (f"q{n}", f"정책 {n}", date(2026, 9, 1 + n) if n else None),
             )
+
         decisions = {d.group: d for d in intake.decide(conn, {"HOUSING_LH": 2, "HOUSING_OTHER": 10, "SPACE": 10, "POLICY": 2})}
         assert decisions["HOUSING_LH"].kept == 2 and decisions["HOUSING_LH"].ignored == 1
         assert decisions["HOUSING_LH"].cutoff_on == date(2026, 10, 2)
@@ -143,13 +147,16 @@ def test_decide_keeps_latest_per_group_and_ignores_the_rest():
 def test_unlimited_intake_keeps_all_dates_without_a_cutoff():
     store = PostgresStore(DB_URL)
     conn = store.conn
+
     try:
         conn.execute("truncate intake_decisions, outbox, raw_units, raw_texts, raw_files, raw_post_versions, raw_posts")
+
         for number, posted in enumerate([date(2020, 1, 1), date(2026, 11, 14), None]):
             conn.execute(
                 "insert into raw_posts (id, source_code, board_key, post_key, kind, title, posted_on, list_item, status) "
                 "values (gen_random_uuid(), 'lh', 'b', %s, 'NOTICE', '모집', %s, '{}', 'HELD')", (f'all-{number}', posted),
             )
+
         decisions = intake.decide(conn, {"HOUSING_LH": -1})
         chosen = next(d for d in decisions if d.group == "HOUSING_LH")
         assert (chosen.kept, chosen.ignored, chosen.cutoff_on) == (3, 0, None)

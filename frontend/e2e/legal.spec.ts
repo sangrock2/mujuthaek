@@ -45,6 +45,7 @@ for (const [path, title] of [
       "href",
       "/legal",
     );
+
     if (path === "/privacy") {
       const help = page.getByRole("region", { name: "개인정보 권리 행사 안내" });
       await expect(help.getByRole("link", { name: "개인정보 설정 열기" })).toHaveAttribute(
@@ -90,6 +91,7 @@ test("legal history preserves the published text and rejects nonexistent version
   await expect(page.getByRole("region", { name: "변경 안내" })).toContainText(
     "v1.0 전문의 수집 항목·목적·보유기간·이용 조건은 변경하지 않았습니다",
   );
+
   for (const kind of ["privacy", "terms"]) {
     await expect(page.locator(`a[href="/legal/${kind}/1.0"]`)).toBeVisible();
   }
@@ -106,6 +108,7 @@ test("legal history preserves the published text and rejects nonexistent version
     );
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
   }
+
   expect((await page.goto("/legal/privacy/99.0"))?.status()).toBe(404);
   expect((await page.goto("/legal/unknown/1.0"))?.status()).toBe(404);
 });

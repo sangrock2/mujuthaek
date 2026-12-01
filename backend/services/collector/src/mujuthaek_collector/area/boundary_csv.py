@@ -49,56 +49,75 @@ class Summary:
 def convert(src: str, out: str, sido_count: int = SIDO_COUNT) -> dict[str, Summary]:
     os.makedirs(out, exist_ok=True)
     summaries = {}
+
     for layer in LAYERS:
         files = sorted(glob.glob(os.path.join(src, "[0-9]*", f"{layer.shp}.shp")))
+
         if len(files) != sido_count:
             raise ValueError(f"{layer.shp}.shp가 시도 폴더 {sido_count}개에 있어야 하는데 {len(files)}개예요")
+
         rows = list(_read(files, layer))
         summary = Summary(rows=len(rows))
         path = os.path.join(out, layer.out)
+
         with open(path, "w", newline="", encoding="utf-8") as fp:
             w = csv.writer(fp)
             w.writerow(["code", "name", "wkt"])
+
             for code, name, geom, points, fixed in rows:
                 w.writerow([code, name, geom.wkt])
                 summary.points += points
                 summary.fixed += int(fixed)
+
         summaries[layer.out] = summary
+
     return summaries
 
 
 def _read(files: list[str], layer: Layer):
     seen = set()
+
     for f in files:
         r = shapefile.Reader(f, encoding="cp949")
         fields = [fl[0] for fl in r.fields[1:]]
         ci, ni = fields.index(layer.code_col), fields.index(layer.name_col)
+
         for sr in r.iterShapeRecords():
             code = str(sr.record[ci]).strip()
+
             if len(code) != layer.code_len or not code.isdigit():
                 raise ValueError(f"{f}: 코드 '{code}'가 {layer.code_len}자리 숫자가 아니에요")
+
             if code in seen:
                 raise ValueError(f"{f}: 코드 {code}가 두 번 나와요")
+
             seen.add(code)
             geom = shape(sr.shape.__geo_interface__)
             fixed = not geom.is_valid
+
             if fixed:
                 geom = make_valid(geom)
+
             yield code, str(sr.record[ni]).strip(), geom, len(sr.shape.points), fixed
 
 
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__)
+
         return 2
+
     try:
         summaries = convert(argv[0], argv[1])
     except ValueError as e:
         print(f"실패: {e}", file=sys.stderr)
+
         return 1
+
     for name, s in summaries.items():
         size = os.path.getsize(os.path.join(argv[1], name)) / 1e6
         print(f"{name}: {s.rows}개, 점 {s.points:,}개, 고친 도형 {s.fixed}개, {size:.1f}MB")
+
     return 0
 
 

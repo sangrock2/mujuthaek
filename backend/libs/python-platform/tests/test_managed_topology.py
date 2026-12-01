@@ -15,5 +15,6 @@ def test_managed_publisher_only_checks_existing_exchange(monkeypatch):
 
 def test_invalid_topology_mode_fails_instead_of_acquiring_declaration_rights(monkeypatch):
     monkeypatch.setenv("MUJUTHAEK_MANAGED_TOPOLOGY", "typo")
+
     with pytest.raises(ValueError):
         broker.managed_topology()

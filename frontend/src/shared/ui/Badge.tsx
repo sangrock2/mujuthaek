@@ -28,10 +28,10 @@ export function Badge({ tone, size = "lg", className, children }: BadgeProps) {
   return <span className={cn("font-bold", tones[tone], sizes[size], className)}>{children}</span>;
 }
 
-/** 판정 배지는 두 가지: 지원 가능 / 확인 필요 */
+// 판정 배지는 두 가지: 지원 가능 / 확인 필요
 export type Verdict = "ok" | "check";
 
-/** 공고 목록은 '지원 불가까지 보기'를 켜면 지원 불가도 보여요 */
+// 공고 목록은 '지원 불가까지 보기'를 켜면 지원 불가도 보여요
 export type ListingVerdict = Verdict | "no";
 
 export const verdictLabel: Record<ListingVerdict, string> = {
@@ -53,7 +53,7 @@ export function VerdictBadge({
   );
 }
 
-/** 순위가 있는 공고에서만 판정 배지 오른쪽에 둬요 */
+// 순위가 있는 공고에서만 판정 배지 오른쪽에 둬요
 export function RankChip({
   rank,
   ...rest

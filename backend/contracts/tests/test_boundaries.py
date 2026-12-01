@@ -19,18 +19,23 @@ class SharedBoundaryTest(unittest.TestCase):
         for case in CASES["cases"]:
             with self.subTest(case=case["name"]):
                 value = copy.deepcopy(contract.load(ROOT / "examples" / CASES["base"]))
+
                 for op in case["operations"]:
                     parent, _, key = op["path"].rpartition("/")
                     node = contract.resolve(value, parent)
                     key = int(key) if isinstance(node, list) else key
+
                     if op.get("remove"):
                         del node[key]
                     else:
                         node[key] = op["value"]
+
                 errors = contract.validate(value, "events/extraction.completed.v1.json")
                 self.assertEqual(not errors, case["valid"], errors)
+
                 if case["errorCode"]:
                     self.assertTrue(any(error.startswith(case["errorCode"] + " ") for error in errors), errors)
+
                 self.assertNotIn("review-placeholder-not-a-real-key", json.dumps(errors))
 
 

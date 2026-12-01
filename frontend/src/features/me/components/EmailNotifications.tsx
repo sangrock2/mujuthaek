@@ -60,6 +60,7 @@ function emailError(error: unknown, action: Action) {
     if (error.code === "VALIDATION_FAILED" && action === "request")
       return "올바른 이메일 주소를 입력해 주세요.";
   }
+
   return "처리하지 못했어요. 잠시 뒤 다시 해 주세요.";
 }
 

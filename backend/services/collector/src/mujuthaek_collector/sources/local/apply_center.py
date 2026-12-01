@@ -47,7 +47,7 @@ STATUS = re.compile(r"접수|공고|마감|예정|진행")
 
 
 def page_soup(body: str):
-    # GH는 SSO 문서 뒤에 공고 HTML을 붙여 보내요. lxml은 첫 문서만 읽어 목록·상세가 사라져요.
+    # GH는 SSO 문서 뒤에 공고 HTML을 붙여 보내요. lxml은 첫 문서만 읽어 목록·상세가 사라져요
     return BeautifulSoup(body, "html.parser") if body.lower().count("<!doctype") > 1 else soup(body)
 
 
@@ -66,17 +66,24 @@ class ApplyCenterSource(Source):
 
     def parse_list(self, board: Board, body: str, page_url: str) -> list[ListItem]:
         doc = page_soup(body)
+
         if doc.find("tbody") is None:
             raise ParseError(f"{self.name} 목록 표(tbody)를 찾지 못했어요")
+
         items, seen = [], set()
+
         for tr in doc.select("tbody tr"):
             anchor = tr.select_one("a.text_cut")
+
             if anchor is None:
                 continue
+
             data = {k.lower(): v for k, v in anchor.attrs.items() if k.lower().startswith("data-")}
             pbanc_no = data.get("data-pbancno")
+
             if not pbanc_no or pbanc_no in seen:
                 continue
+
             seen.add(pbanc_no)
             cells = [text_of(td) for td in tr.find_all("td")]
             dates = [c for c in cells if DATE.fullmatch(c)]
@@ -99,12 +106,15 @@ class ApplyCenterSource(Source):
                     },
                 )
             )
+
         return items
 
     def pre_classify(self, item: ListItem) -> str | None:
         """목록에 정정 표시(data-pbancKndCd=02)가 있으면 제목과 상관없이 정정공고."""
+
         if item.meta.get("공고종류") == "정정" and cls.classify(item.title) in (cls.NOTICE, cls.CORRECTION):
             return cls.CORRECTION
+
         return None
 
     def parse_detail(self, item: ListItem, body: str) -> Detail:
@@ -113,6 +123,7 @@ class ApplyCenterSource(Source):
         districts: list[dict[str, str]] = []
         office: dict[str, str] = {}
         unit_tables: list[list[list[str]]] = []
+
         for table in doc.find_all("table"):
             caption = text_of(table.find("caption"))
             pairs = key_values(table)
@@ -120,6 +131,7 @@ class ApplyCenterSource(Source):
             rows = table.find_all("tr")
             first = rows[0].find_all(["th", "td"], recursive=False) if rows else []
             grid_table = len(rows) > 1 and first and all(c.name == "th" for c in first)
+
             if "공고상태" in labels or "청약공고 상세" in caption:
                 info.update(pairs)
             elif "지구명" in labels:
@@ -129,47 +141,63 @@ class ApplyCenterSource(Source):
                 unit_tables.append(table_grid(table))  # 모바일용(항목: 값) 표는 첫 행이 머리글이 아니라서 빠짐
             elif "접수처" in caption:
                 office.update(pairs)
+
         if not (info or districts or unit_tables):
             raise ParseError(f"{self.name} 상세의 공고 정보 표를 찾지 못했어요: {item.post_key}")
 
         rows: list[list[str]] = []  # 지구가 여러 개면 주택형 표를 지구와 순서대로 짝지어 '지구명' 칸을 붙여요
+
         for number, grid in enumerate(unit_tables):
             name = districts[number].get("지구명", "") if len(unit_tables) == len(districts) > 1 else ""
+
             if not rows:
                 rows.append((["지구명"] if name else []) + grid[0])
+
             rows += [([name] if name else []) + row for row in grid[1:]]
 
         title = info.get("공고명") or text_of(doc.select_one("h3.tit")) or item.title
         lines = [f"{k}: {v}" for k, v in info.items()]
+
         for district in districts:
             lines.append("[지구] " + ", ".join(f"{k}: {v}" for k, v in district.items()))
+
         if rows:
             lines += ["[주택형별 임대조건]"] + [" | ".join(r) for r in rows]
+
         if office:
             lines.append("[접수처] " + ", ".join(f"{k}: {v}" for k, v in office.items()))
+
         meta = {**info, **{f"접수처 {k}": v for k, v in office.items()}}
+
         return Detail(title=title, body_text="\n".join(lines), files=self.parse_files(doc), meta=meta, posted_on=parse_date(info.get("공고일")))
 
     def parse_files(self, doc) -> list[FileRef]:
         files, seen = [], set()
+
         for anchor in doc.select("a[href*=selectFileDown]"):
             url = abs_url(self.base, anchor["href"])
+
             if url in seen:
                 continue  # PC용·모바일용 화면에 같은 링크가 두 번
+
             seen.add(url)
             label = text_of(anchor)
             size = re.search(r"\((\d+)\s*Byte\)", label)
             name = re.sub(r"\s*\(\d+\s*Byte\)\s*$", "", label)
             files.append(FileRef(name, url, len(files), int(size.group(1)) if size else None))
+
         return files
 
 
 def key_values(table) -> dict[str, str]:
     """[항목 th][값 td] 짝을 모아요. 한 행에 짝이 여러 개여도 돼요."""
     pairs: dict[str, str] = {}
+
     for tr in table.find_all("tr"):
         cells = tr.find_all(["th", "td"], recursive=False)
+
         for left, right in zip(cells, cells[1:]):
             if left.name == "th" and right.name == "td":
                 pairs[text_of(left)] = text_of(right)
+
     return pairs

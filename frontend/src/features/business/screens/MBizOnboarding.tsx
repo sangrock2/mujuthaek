@@ -13,14 +13,14 @@ import {
 import { useBizOnboardingForm } from "@/features/business/state";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
-import { applicantTypes, stageOptions } from "./onboarding";
+import { applicantTypes, stageOptions } from "./constants/onboarding";
 
 const control =
   "rounded-control border-line text-text min-h-[54px] border border-solid text-[16px]";
 const pickTone = (on: boolean) =>
   on ? "border-brand bg-brand-soft text-brand-strong" : "border-line bg-surface text-text";
 
-/** 숫자 칸. 단위(개월 · 명 · 만 원)는 입력한 뒤에도 칸 오른쪽에 남아요 (웹 UnitField와 같아요) */
+// 숫자 칸. 단위(개월 · 명 · 만 원)는 입력한 뒤에도 칸 오른쪽에 남아요 (웹 UnitField와 같아요)
 function NumField({
   label,
   placeholder,
@@ -29,7 +29,7 @@ function NumField({
   onChange,
 }: {
   label: string;
-  /** 단위 */
+  // 단위
   placeholder: string;
   disabled: boolean;
   value: string;

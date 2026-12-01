@@ -27,6 +27,7 @@ class Price:
         """사용량 → 비용. input_tokens는 캐시 읽기(cached)·캐시 쓰기(writes)를 포함한 전체 입력입니다(V1 응답·V2 채팅 답이 같이 씀)."""
         plain = max(input_tokens - cached - writes, 0)
         input_factor, output_factor = (2.0, 1.5) if self.long_context_tokens is not None and input_tokens > self.long_context_tokens else (1.0, 1.0)
+
         return (
             (plain * self.input + cached * self.cached_input + writes * self.cache_write) * input_factor + output_tokens * self.output * output_factor
         ) / 1_000_000
@@ -36,6 +37,7 @@ class Price:
         장문 요율(long_context_tokens 초과)도 같은 상한으로 정해요."""
         long = self.long_context_tokens is not None and input_tokens > self.long_context_tokens
         input_factor, output_factor = (2.0, 1.5) if long else (1.0, 1.0)
+
         return (input_tokens * self.cache_write * input_factor + max_output_tokens * self.output * output_factor) / 1_000_000
 
 
@@ -44,12 +46,13 @@ def input_token_ceiling(text: str) -> int:
     UTF-8 바이트 수가 토큰 수를 넘지 않아요. 예전에는 글자 수를 썼는데(한국어는 대개 토큰 ≤ 글자), 드문 한자는 글자당 약 4토큰이라
     (CJK 확장 B 1,000자 = 3,982토큰, o200k 실측) 상한이 실제의 약 1/4로, 장문 요율 경계를 넘으면 최대 약 1/8로 잡혀 공고·하루·월 상한을 넘을 수 있었어요.
     보통 한국어 글은 바이트 수가 실제 토큰의 약 3배라 그만큼 넉넉히 잡아요(상한의 뜻은 같고 예약만 커져요). 짝 없는 서로게이트도 세요."""
+
     return len(text.encode("utf-8", "surrogatepass"))
 
 
 IMAGE_TOKENS = 3_000  # 그림 한 장의 입력 토큰 상한 추정(쪽 그림 120dpi 기준, 실제보다 넉넉하게)
 PRICES = {
-    # 공식 모델 문서(2026-11-14): 272K 초과는 전체 입력·캐시 2배, 출력 1.5배예요.
+    # 공식 모델 문서(2026-11-14): 272K 초과는 전체 입력·캐시 2배, 출력 1.5배예요
     "gpt-6-luna": Price(
         input=0.10,
         cached_input=0.01,
@@ -92,11 +95,13 @@ class Budget:
     _entries: dict[int, str] = field(default_factory=dict, init=False, repr=False, compare=False)  # 표 → 장부 ID
 
     def worst_case(self, request: ModelRequest) -> float:
-        # 토큰 수를 모르므로 UTF-8 바이트 수를 상한으로 씁니다(input_token_ceiling, 2026-11-16 보안 감사 L-21: 예전엔 글자 수).
+        # 토큰 수를 모르므로 UTF-8 바이트 수를 상한으로 씁니다(input_token_ceiling, 2026-11-16 보안 감사 L-21: 예전엔 글자 수)
         tokens = sum(input_token_ceiling(text) for text in (request.system, request.user, request.instructions)) + IMAGE_TOKENS * len(request.images)
+
         # 출력 형식(JSON 스키마)도 입력으로 함께 보냅니다. 공유 형식을 쓰면 더 큰 쪽이 가므로 둘 중 큰 것을 셉니다(검토 2026-10-20)
         tokens += max((input_token_ceiling(json.dumps(s, ensure_ascii=False)) for s in (request.output_schema, request.shared_schema) if s), default=0)
         tokens += sum(input_token_ceiling(text) for text in request.tool_texts())  # 도구 설명과 앞선 차례(도구 호출·결과)도 입력으로 갑니다
+
         return PRICES[self.model].worst_usd(tokens, request.max_output_tokens)
 
     def _fits(self, worst: float) -> bool:
@@ -113,19 +118,27 @@ class Budget:
 
     def reserve_usd(self, worst: float) -> int | None:
         """최악 비용(USD)을 직접 받아 잡아 둡니다(V2 LangChain 미들웨어가 요청 모양과 상관없이 씀)."""
+
         with self._lock:
             if not self._fits(worst):
                 return None
+
             entry = None
+
             if self.ledger is not None:
                 entry = self.ledger.reserve(self.model, worst)
+
                 if entry is None:
                     self.refusal = self.ledger.refused
+
                     return None
+
             ticket = next(self._tickets)
             self._held[ticket] = worst
+
             if entry is not None:
                 self._entries[ticket] = entry
+
             return ticket
 
     def settle(self, ticket: int, response: ModelResponse) -> float:
@@ -134,45 +147,56 @@ class Budget:
 
     def settle_usd(self, ticket: int, cost: float) -> float:
         """잡아 둔 비용을 풀고 실제 비용(USD)을 더합니다."""
+
         with self._lock:
             self._held.pop(ticket, None)
             self.spent_usd += cost
             self.calls.append(cost)
             entry = self._entries.pop(ticket, None)
+
         if entry is not None:
             self.ledger.settle(entry, cost)
+
         return cost
 
     def settle_worst(self, ticket: int) -> float:
         """청구됐을 수 있는 실패: 잡아 둔 최악 비용을 그대로 씁니다."""
+
         with self._lock:
             cost = self._held.pop(ticket, 0.0)
             self.spent_usd += cost
             self.calls.append(cost)
             entry = self._entries.pop(ticket, None)
+
         if entry is not None:
             self.ledger.settle(entry, cost)
+
         return cost
 
     def release(self, ticket: int) -> None:
         """청구되지 않은 실패: 잡아 둔 비용을 풉니다."""
+
         with self._lock:
             self._held.pop(ticket, None)
             entry = self._entries.pop(ticket, None)
+
         if entry is not None:
             self.ledger.release(entry)
 
     def charged_usd(self) -> float:
         """이번 처리에서 쓴 비용 + 아직 응답을 기다리는 호출의 최악 비용. 예외로 처리가 중단될 때 작업 기록에 남길 값입니다
         (끝나지 않은 호출은 청구됐을 수 있어 최악 비용으로 셉니다)."""
+
         with self._lock:
             return self.spent_usd + sum(self._held.values())
 
     def record(self, response: ModelResponse) -> float:
         cost = cost_usd(self.model, response)
+
         with self._lock:
             self.spent_usd += cost
             self.calls.append(cost)
+
         return cost
 
 
@@ -185,10 +209,13 @@ class BudgetedModel:
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         ticket = self.budget.reserve(request)
+
         if ticket is None and self.budget.refusal:
             raise ModelError(f"전체 {self.budget.refusal}을 넘을 수 있어 호출하지 않았습니다.", transient=False, code="GLOBAL_BUDGET")
+
         if ticket is None:
             raise ModelError(f"공고당 비용 상한(${self.budget.limit_usd:.2f})을 넘을 수 있어 호출하지 않았습니다.", transient=False, code="BUDGET")
+
         try:
             response = self.model.complete(request)
         except ModelError as error:
@@ -198,9 +225,12 @@ class BudgetedModel:
                 self.budget.settle_worst(ticket)
             else:
                 self.budget.release(ticket)
+
             raise
         except BaseException:
             self.budget.release(ticket)
             raise
+
         self.budget.settle(ticket, response)
+
         return response

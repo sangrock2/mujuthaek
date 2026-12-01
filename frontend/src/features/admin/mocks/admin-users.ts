@@ -1,12 +1,12 @@
 // 관리자 「회원」 화면 타입과 예시 데이터. 실제 값은 GET /api/admin/users (백엔드 user 모듈)
-import type { AdminPermission } from "@/features/admin/permissions";
+import type { AdminPermission } from "@/features/admin/constants/permissions";
 
-/** 일반 회원 · 일반 관리자 · 최상위 관리자(1명) */
+// 일반 회원 · 일반 관리자 · 최상위 관리자(1명)
 export type AdminUserRole = "USER" | "ADMIN" | "SUPER_ADMIN";
 
 export type Suspension = {
   reason: string;
-  /** 비어 있으면 해제할 때까지 */
+  // 비어 있으면 해제할 때까지
   until: string | null;
   at: string;
 };
@@ -15,19 +15,19 @@ export type AdminUser = {
   id: string;
   nickname: string | null;
   role: AdminUserRole;
-  /** 이어진 소셜 로그인 (KAKAO·NAVER·GOOGLE) */
+  // 이어진 소셜 로그인 (KAKAO·NAVER·GOOGLE)
   providers: string[];
   joinedAt: string;
   lastLoginAt: string | null;
-  /** 일반 관리자가 받은 권한 (최상위는 전부라 비어 있어요) */
+  // 일반 관리자가 받은 권한 (최상위는 전부라 비어 있어요)
   permissions: AdminPermission[];
-  /** 지금 이용 정지 중이면 그 내용 */
+  // 지금 이용 정지 중이면 그 내용
   suspension: Suspension | null;
 };
 
 export type AdminUsersPage = { items: AdminUser[]; total: number };
 
-/** 회원 찾기 거르기: 전체 · 관리자(일반·최상위) · 일반 회원 · 정지 중 */
+// 회원 찾기 거르기: 전체 · 관리자(일반·최상위) · 일반 회원 · 정지 중
 export type AdminUserFilter = "" | "ADMIN" | "USER" | "SUSPENDED";
 
 export type AdminUserName = { id: string; nickname: string | null; role: AdminUserRole };
@@ -43,16 +43,16 @@ export type AdminChangeKind =
   | "FREEZE"
   | "UNFREEZE";
 
-/** 관리자 변경 기록 한 줄 (GET /api/admin/users/changes) */
+// 관리자 변경 기록 한 줄 (GET /api/admin/users/changes)
 export type AdminChange = {
   id: number;
   changedAt: string;
   kind: AdminChangeKind;
-  /** GRANT·REVOKE의 권한 */
+  // GRANT·REVOKE의 권한
   permission: AdminPermission | null;
-  /** 해제 때 빠진 권한, 정지 이유, 긴급 정지 이유 */
+  // 해제 때 빠진 권한, 정지 이유, 긴급 정지 이유
   note: string | null;
-  /** 대상 회원 (긴급 정지는 null) */
+  // 대상 회원 (긴급 정지는 null)
   userId: string | null;
   nickname: string | null;
   changedBy: string | null;

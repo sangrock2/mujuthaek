@@ -7,19 +7,17 @@ import jakarta.validation.constraints.Size;
 import kr.mujuthaek.api.user.service.EmailNotificationService;
 import kr.mujuthaek.api.user.service.EmailNotificationService.Settings;
 import kr.mujuthaek.api.user.service.EmailNotificationService.Status;
-import kr.mujuthaek.api.user.service.LoginUser;
+import kr.mujuthaek.api.user.service.model.LoginUser;
+import lombok.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/users/me/email-notifications")
 public class EmailNotificationController
     implements kr.mujuthaek.api.user.controller.spec.EmailNotificationApiSpec {
   private final EmailNotificationService emails;
-
-  EmailNotificationController(EmailNotificationService emails) {
-    this.emails = emails;
-  }
 
   public record Address(@NotBlank @Size(max = 254) String email, boolean consent) {}
 

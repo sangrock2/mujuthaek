@@ -76,8 +76,10 @@ def test_missing_location_clears_reference_instead_of_deleting_supply():
 def test_two_errors_in_one_condition_downgrade_it_once_instead_of_deleting_it():
     # 검토 지적: 같은 회차에 한 조건의 오류가 두 개면 첫 오류로 조건식을 내리고, 두 번째 오류가 곧바로 조건을 통째로 지웠음
     c = candidate()
+
     for child in c["eligibility"][0]["rule"]["expression"]["children"]:
         child["attribute"] = "UNKNOWN_ATTRIBUTE"
+
     errors = tools().validate(c, SCHEMA)
     assert [e.split(" ", 1)[0] for e in errors] == ["ATTRIBUTE_UNKNOWN", "ATTRIBUTE_UNKNOWN"]
     fixed, _ = quarantine(c, errors)

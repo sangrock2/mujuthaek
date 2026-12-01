@@ -8,10 +8,10 @@ import { inputHrefOf } from "@/features/conditions/needs";
 import { useConditions } from "@/features/conditions/store";
 import { useCriteria } from "@/features/eligibility/criteria";
 import { formatWon } from "@/features/notice/format";
-import { prepareNoteLabel } from "@/features/notice/labels";
+import { prepareNoteLabel } from "@/features/notice/constants/labels";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import { routes } from "@/shared/lib/routes";
 import type { NoticeMoney, StandardNotice } from "@/features/notice/mocks/notice";
 import type { NoticeDoc } from "@/features/notice/mocks/notice-doc";
@@ -30,7 +30,7 @@ type ApiItem = {
   options: { label: string; status: ApiStatus; items: ApiItem[] }[] | null;
 };
 
-/** POST /api/v1/eligibility/notices/{id}/evaluate 응답 (백엔드 NoticeEvaluationResponse) */
+// POST /api/v1/eligibility/notices/{id}/evaluate 응답 (백엔드 NoticeEvaluationResponse)
 export type ApiEvaluation = {
   noticeId: string;
   overall: ApiOverall;
@@ -55,28 +55,28 @@ export type ApiEvaluation = {
   }[];
 };
 
-/** met: 충족 · notMet: 해당 안 됨 · unknown: 확인 필요 */
+// met: 충족 · notMet: 해당 안 됨 · unknown: 확인 필요
 export type CheckStatus = "met" | "notMet" | "unknown";
 
 export type JudgedItem = {
   id: string;
-  /** PC 문구 */
+  // PC 문구
   label: string;
-  /** 모바일 문구 (없으면 label) */
+  // 모바일 문구 (없으면 label)
   shortLabel?: string;
   status: CheckStatus;
-  /** 충족이 아닐 때 이유 (기준만, 내 값은 없어요) */
+  // 충족이 아닐 때 이유 (기준만, 내 값은 없어요)
   reason?: string;
-  /** 넣으면 판정되는 입력을 받는 화면. 없으면 원문 확인이에요 */
+  // 넣으면 판정되는 입력을 받는 화면. 없으면 원문 확인이에요
   inputHref?: string;
-  /** 근거 원문 쪽 */
+  // 근거 원문 쪽
   page?: number;
   quote?: string;
 };
 
 export type JudgedTarget = {
   id: string;
-  /** 공급 대상 이름 (한 대상뿐이면 빈 문자열) */
+  // 공급 대상 이름 (한 대상뿐이면 빈 문자열)
   name: string;
   verdict: ListingVerdict;
   counts: { met: number; notMet: number; unknown: number };
@@ -85,14 +85,14 @@ export type JudgedTarget = {
 
 export type NoticeJudgment = {
   verdict: ListingVerdict;
-  /** 판정할 수 없을 때 이유 (판정 틀이 아직 없음 등) */
+  // 판정할 수 없을 때 이유 (판정 틀이 아직 없음 등)
   reason?: string;
-  /** 유리한 대상부터 (지원 가능 → 확인 필요 → 지원 불가) */
+  // 유리한 대상부터 (지원 가능 → 확인 필요 → 지원 불가)
   targets: JudgedTarget[];
   money?: NoticeMoney;
-  /** 내 조건으로 신청할 수 있는 주택형 */
+  // 내 조건으로 신청할 수 있는 주택형
   mineTypes: string[];
-  /** 주택형별 준비할 돈 ("960만 원" · 모르면 이유) */
+  // 주택형별 준비할 돈 ("960만 원" · 모르면 이유)
   prepByType: Record<string, string>;
 };
 
@@ -113,6 +113,7 @@ const order: Record<ListingVerdict, number> = { ok: 0, check: 1, no: 2 };
 function itemOf(i: ApiItem): JudgedItem {
   // 직접 묻는 조건(ASK)은 이유가 질문 그대로라 한 번만 보여줘요
   const reason = i.reason && i.reason !== i.label ? i.reason : undefined;
+
   return {
     id: i.id,
     label: i.label,
@@ -124,27 +125,34 @@ function itemOf(i: ApiItem): JudgedItem {
   };
 }
 
-/** 준비할 돈: 신청할 수 있는 주택형 중 가장 적게 드는 것 (없으면 전체 중) */
+// 준비할 돈: 신청할 수 있는 주택형 중 가장 적게 드는 것 (없으면 전체 중)
 function moneyOf(
   e: ApiEvaluation,
   rentOf: (houseType: string) => number | null,
   cashWon: number | null,
 ): NoticeMoney | undefined {
-  if (!e.unitTypes.length) return undefined;
+  if (!e.unitTypes.length) {
+    return undefined;
+  }
+
   const mine = e.unitTypes.filter((u) => u.eligible);
   const pool = mine.length ? mine : e.unitTypes;
   const known = pool.filter((u) => u.prepareCost.prepareWon !== null);
+
   const pick = known.length
     ? known.reduce((a, b) => (b.prepareCost.prepareWon! < a.prepareCost.prepareWon! ? b : a))
     : pool[0];
+
   const { depositWon, loan, prepareWon, note } = pick.prepareCost;
   const rent = rentOf(pick.houseType);
+
   const cash =
     cashWon === null || prepareWon === null
       ? null
       : cashWon >= prepareWon
         ? "쓸 수 있는 돈으로 준비할 수 있어요"
         : `쓸 수 있는 돈보다 ${formatWon(prepareWon - cashWon)} 더 필요해요`;
+
   return {
     type: pick.houseType,
     deposit: depositWon === null ? "원문 확인" : formatWon(depositWon),
@@ -159,7 +167,7 @@ function moneyOf(
   };
 }
 
-/** 판정 응답 → 화면 값. cashWon은 브라우저에만 있는 쓸 수 있는 돈 (서버로 보내지 않아요) */
+// 판정 응답 → 화면 값. cashWon은 브라우저에만 있는 쓸 수 있는 돈 (서버로 보내지 않아요)
 export function toJudgment(
   e: ApiEvaluation,
   notice: StandardNotice,
@@ -177,6 +185,7 @@ export function toJudgment(
       items: t.items.map(itemOf),
     }))
     .sort((a, b) => order[a.verdict] - order[b.verdict]);
+
   return {
     verdict: verdictOf[e.overall],
     reason: e.reason ?? undefined,
@@ -194,7 +203,7 @@ export function toJudgment(
   };
 }
 
-/** 목업 공고의 판정 (대상 하나) */
+// 목업 공고의 판정 (대상 하나)
 export function mockJudgment(n: StandardNotice): NoticeJudgment {
   const items = n.eligibility.map((e): JudgedItem => ({
     id: e.label,
@@ -204,6 +213,7 @@ export function mockJudgment(n: StandardNotice): NoticeJudgment {
     inputHref: e.status === "input" ? routes.profile : undefined,
   }));
   const count = (s: CheckStatus) => items.filter((i) => i.status === s).length;
+
   return {
     verdict: n.verdict,
     targets: [
@@ -221,9 +231,12 @@ export function mockJudgment(n: StandardNotice): NoticeJudgment {
   };
 }
 
-/** 주택형 표에 내 조건으로 신청할 수 있는 주택형을 표시해요 */
+// 주택형 표에 내 조건으로 신청할 수 있는 주택형을 표시해요
 export function withMine(doc: NoticeDoc, mineTypes: string[]): NoticeDoc {
-  if (!mineTypes.length) return doc;
+  if (!mineTypes.length) {
+    return doc;
+  }
+
   return {
     ...doc,
     housing: doc.housing.map((h) => ({
@@ -235,10 +248,8 @@ export function withMine(doc: NoticeDoc, mineTypes: string[]): NoticeDoc {
 
 type JudgmentState = { judgment: NoticeJudgment | null; loading: boolean; error: boolean };
 
-/**
- * 공고 판정 · 준비할 돈에 보낼 판정 입력 (구간 값). 저장한 조건과 기준값을 다 읽은 뒤에 ready예요.
- * cashWon은 브라우저에만 있는 쓸 수 있는 돈이에요 (서버로 보내지 않아요)
- */
+// 공고 판정 · 준비할 돈에 보낼 판정 입력 (구간 값). 저장한 조건과 기준값을 다 읽은 뒤에 ready예요
+// cashWon은 브라우저에만 있는 쓸 수 있는 돈이에요 (서버로 보내지 않아요)
 export function useNoticeApplicant() {
   const stored = useConditions();
   const criteria = useCriteria();
@@ -249,10 +260,11 @@ export function useNoticeApplicant() {
     [stored, criteria.data],
   );
   const cashWon = stored.status === "ready" ? availableCashWon(stored.session) : null;
+
   return { ready, applicant, cashWon };
 }
 
-/** 실제 API: 내 조건(구간 값)으로 공고 하나를 판정해요. 조건이 든 결과라 짧게만 둬요 */
+// 실제 API: 내 조건(구간 값)으로 공고 하나를 판정해요. 조건이 든 결과라 짧게만 둬요
 function useApiJudgment(notice: StandardNotice | undefined): JudgmentState {
   const { ready, applicant, cashWon } = useNoticeApplicant();
   const id = notice?.id ?? "";
@@ -272,6 +284,7 @@ function useApiJudgment(notice: StandardNotice | undefined): JudgmentState {
     () => (q.data && notice ? toJudgment(q.data, notice, cashWon) : null),
     [q.data, notice, cashWon],
   );
+
   return { judgment, loading: !judgment && !q.isError, error: q.isError };
 }
 

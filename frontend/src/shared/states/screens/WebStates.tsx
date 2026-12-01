@@ -22,7 +22,7 @@ function Case({
   );
 }
 
-/** 빈 상태 · 오류 미리보기 (개발용, 디자인 WebStates 캔버스) */
+// 빈 상태 · 오류 미리보기 (개발용, 디자인 WebStates 캔버스)
 export function WebStates() {
   const { data } = useStatesPreview();
 

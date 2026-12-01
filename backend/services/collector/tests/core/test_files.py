@@ -85,6 +85,7 @@ def test_reviewed_supplementary_attachments_are_not_notice_fallbacks():
         "[별지1호] 성북구 연극인주택 입주지원서.pdf",
         "7_청년 매입임대주택 부모 범위 기준(2순위 전체 및 부모무주택 가점 선택자 필독).pdf",
     )
+
     for name in names:
         assert pick_notice_files(refs(name)) == [], name
 

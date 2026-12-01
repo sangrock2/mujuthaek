@@ -82,11 +82,15 @@ Context = GraphRuntime[pipeline.Runtime]
 
 def intake(state: V2State, runtime: Context) -> dict[str, Any]:
     result = pipeline.read_intake(state["raw_event"], state["method"], runtime.context)
+
     if not result.ready:
         return {"outcome": pipeline.not_ready_outcome(result)}
+
     rules = pipeline.RULES_BY_METHOD[state["method"]].get(result.raw.field)
+
     if rules is None:
         return {"outcome": pipeline.unsupported_outcome(result.raw.field)}
+
     return {"intake": result, "rules": rules}
 
 
@@ -98,8 +102,10 @@ def document(state: V2State, runtime: Context) -> dict[str, Any]:
 
 def plan(state: V2State, runtime: Context) -> dict[str, Any]:
     planned = planned_for(state["rules"])
+
     if _shared_structure(state, runtime.context):
         return {"plan": planned}  # 데우기는 구조가 열 의미 묻기 앞에 보냄
+
     from mujuthaek_extraction.v2.agents.section import prime  # 담당 공통 앞부분 캐시 데우기(LangChain)
 
     return {"plan": planned, "usage": prime({**state, "plan": planned}, runtime.context)}
@@ -108,27 +114,37 @@ def plan(state: V2State, runtime: Context) -> dict[str, Any]:
 def planned_for(rules: FieldRules) -> dict[str, Any]:
     """담당 목록과 담당들이 함께 쓰는 도구 섹션(구조 단계 섹션은 빼고). 구조 단계가 담당 앞부분을 쓸 때도 같은 도구 목록이어야 합니다."""
     named = workers(rules)
+
     return {"workers": list(named), "sections": [section for name, spec in named.items() if name != STRUCTURE for section in spec.sections]}
 
 
 def structure(state: V2State, runtime: Context) -> dict[str, Any]:
     spec = workers(state["rules"])[STRUCTURE]
+
     if STRUCTURE in AGENTS:
         parts, usage, trace = _unpack(AGENTS[STRUCTURE](spec, state, runtime.context))
+
         return {"parts": parts, "usage": usage, "traces": trace, "structure": structure_summary(parts[0]) if parts else None}
+
     if getattr(runtime.context.models, "chat", None) is None:  # 담당을 돌릴 수 없는 실행: V1 방식으로 모든 섹션을 뽑고 담당 없이 마무리로
         extracted = pipeline.extract_parts(state["rules"], state["material"], runtime.context, source=state["intake"].raw.source_code)
+
         return {**_v1_state(extracted), "extracted": extracted}
+
     shared: dict[str, Any] = {}
+
     if _shared_structure(state, runtime.context):
         from mujuthaek_extraction.v2.agents.structure import run_structure  # 담당 앞부분으로 부르는 구조 단계(LangChain)
 
         shared = run_structure(spec, {**state, "plan": planned_for(state["rules"])}, runtime.context)
+
         if "parts" in shared:
             return shared
+
     only = dataclasses.replace(state["rules"], calls=(spec,), split_calls=(), large_text_chars=None)
     extracted = pipeline.extract_parts(only, state["material"], runtime.context, source=state["intake"].raw.source_code)
     fallback = {"usage": shared.get("usage") or [], "traces": shared.get("traces") or []}  # 담당 앞부분으로 받지 못한 시도의 기록
+
     return {**_v1_state(extracted), **fallback}
 
 
@@ -136,6 +152,7 @@ def _v1_state(extracted: pipeline.Extracted) -> dict[str, Any]:
     """V1 방식 추출 결과 → 그래프 상태(조각·구조 요약·호출 기록·재확인 모델)."""
     run = extracted.run
     summary = run.structure or (structure_summary(run.parts[0]) if run.parts else None)
+
     return {
         "parts": list(run.parts),
         "structure": summary,
@@ -161,11 +178,14 @@ def dispatch(state: V2State, runtime: Context) -> dict[str, Any]:
 def fan_out(state: V2State) -> list[Send] | str:
     if state.get("extracted") is not None:
         return "conclude"  # 구조 노드가 V1 방식으로 모든 섹션을 뽑음(채팅 모델 없음)
+
     if not state.get("structure"):
         # 구조 단계가 실패하면(구조 요약이 없거나 실패 조각뿐) 결과가 어차피 FAILED라 담당을 보내지 않아요(V1과 같음: 「구조 호출이
         # 실패해 실행하지 않았습니다」). 예전엔 담당을 모두 돌려, 다시 처리할 때마다 공고 예산을 다 썼어요(2026-11-10 코드 검토)
         return "conclude"
+
     names = [name for name in state["plan"]["workers"] if name != STRUCTURE]
+
     return [
         Send("section", {**state, "worker": name, "order": order, "parts": state.get("parts") or [], "usage": [], "traces": []})
         for order, name in enumerate(names)
@@ -173,18 +193,21 @@ def fan_out(state: V2State) -> list[Send] | str:
 
 
 def section(state: V2State, runtime: Context) -> dict[str, Any]:
-    # 담당들이 한꺼번에 첫 호출을 보내면 하나는 데워 둔 캐시를 읽지 못합니다(V1 섹션 호출과 같은 현상, extract.py 병렬 간격).
+    # 담당들이 한꺼번에 첫 호출을 보내면 하나는 데워 둔 캐시를 읽지 못합니다(V1 섹션 호출과 같은 현상, extract.py 병렬 간격)
     # 그래서 V1과 같은 간격(설정 EXTRACTION_PARALLEL_STAGGER_SECONDS)을 두고 차례로 출발합니다. 응답은 기다리지 않습니다
     SLEEP(state.get("order", 0) * runtime.context.parallel_stagger)
     spec = workers(state["rules"])[state["worker"]]
     agent = AGENTS.get(spec.name)
+
     if agent is None:
         from mujuthaek_extraction.v2.agents.section import run_section  # 섹션 담당 에이전트(LangChain)
 
         agent = run_section
+
     # 동시 호출 수(EXTRACTION_PARALLEL_CALLS)는 담당 노드가 아니라 모델 호출마다 지켜요(pipeline.Runtime.gate). 노드에서도 잡으면 담당 안의
     # 호출이 같은 세마포어를 기다려 1일 때 멈춰요
     parts, usage, trace = _unpack(agent(spec, state, runtime.context))
+
     return {"parts": parts, "usage": usage, "traces": trace}
 
 
@@ -193,6 +216,7 @@ def conclude(state: V2State, runtime: Context) -> dict[str, Any]:
     material, context = state["material"], state["context"]
     extracted = state.get("extracted")
     scope: tuple[str, ...] | None = None  # V1 방식으로 모든 섹션을 뽑았으면 V1처럼 모든 섹션을 재확인
+
     if extracted is None:
         base = state.get("structure_run") or ExtractionRun()
         run = ExtractionRun(
@@ -202,7 +226,8 @@ def conclude(state: V2State, runtime: Context) -> dict[str, Any]:
             raw_responses=list(base.raw_responses),
             structure=state.get("structure"),
         )
-        # 담당(채팅 모델)이 돌았으면 유료 모델, 아니면 구조를 낸 모델로 적어요. 구조가 대체 모델로 넘어갔으면 처음 모델의 기록도 남겨요.
+
+        # 담당(채팅 모델)이 돌았으면 유료 모델, 아니면 구조를 낸 모델로 적어요. 구조가 대체 모델로 넘어갔으면 처음 모델의 기록도 남겨요
         # 예전엔 늘 primary(로컬 AI 설정이면 「local」)로 적고 처음 모델의 시도를 버려 작업 기록이 틀렸어요(2026-11-10 코드 검토)
         names = rt.models.names
         paid = names.get("fallback") or names.get("primary", "primary")
@@ -210,34 +235,43 @@ def conclude(state: V2State, runtime: Context) -> dict[str, Any]:
         recheck = state.get("recheck_model") or rt.models.primary
         extracted = pipeline.Extracted(run, state.get("structure_first_run"), model, recheck)
         traces = state.get("traces") or []
+
         # 근거 id → 원문 PDF 위치(관리자 「추출 과정 보기」에서 id를 누르면 그 쪽을 열어요, v2/sources.py)
         sources = cited_sources(state["document"], material, traces)
         rt.usage.record("v2", {"calls": state.get("usage") or [], "workers": state["plan"]["workers"], "traces": traces, "sources": sources})
         scope = workers(state["rules"])[STRUCTURE].sections
+
     report = pipeline.first_report(extracted, material, context, rt)
+
     if report is None:
         return {"outcome": pipeline.extraction_failed_outcome(extracted, state.get("image_run"), material, rt)}
+
     recheck, repairs = pipeline.recheck_step(state["rules"], material, context, extracted, report, rt, scope=scope)
     report = recheck.report
     actions: list[str] = []
+
     if report.contract_errors:
         report, actions = pipeline.quarantine_step(report, recheck, material, context, rt)
         repairs += actions
+
     pipeline.note_changes(report, extracted, recheck, actions)  # 재확인·계약 정리로 처음 값이 사라진 칸은 메모(V1 annotate와 같음)
     publication = pipeline.publish_step(report, state["raw_event"], material, rt)
     outcome = pipeline.finish(state["raw_event"], report, recheck, publication, extracted, state.get("image_run"), repairs, material, rt)
+
     return {"outcome": outcome}
 
 
 def workers(rules: FieldRules) -> dict[str, CallSpec]:
     """섹션 담당 = V1 섹션 호출(큰 공고용으로 나눈 호출을 늘 씀: 자격·선정·서류를 따로)."""
     split = dict(rules.split_calls)
+
     return {call.name: call for parent in rules.calls for call in split.get(parent.name, (parent,))}
 
 
 def _unpack(result: tuple[Any, ...]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     parts, usage = result[0], result[1]
     trace = [result[2]] if len(result) > 2 and result[2] else []
+
     return parts, usage, trace
 
 
@@ -250,8 +284,10 @@ def _done_or(next_node: str):
 
 def build() -> Any:
     graph = StateGraph(V2State)  # 실행 환경(pipeline.Runtime)은 문맥으로 넘기되 형식은 주지 않음(예산 장부의 잠금을 Pydantic 형식으로 만들지 않게)
+
     for node in (intake, document, plan, structure, dispatch, section, conclude):
         graph.add_node(node.__name__, node)
+
     graph.add_edge(START, "intake")
     graph.add_conditional_edges("intake", _done_or("document"), ["document", END])
     graph.add_edge("document", "plan")
@@ -260,6 +296,7 @@ def build() -> Any:
     graph.add_conditional_edges("dispatch", fan_out, ["section", "conclude"])
     graph.add_edge("section", "conclude")
     graph.add_edge("conclude", END)
+
     return graph.compile()
 
 

@@ -2,15 +2,12 @@ package kr.mujuthaek.api.common.region;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.BufferedReader;
-import java.io.StringReader;
-import java.util.List;
-import java.util.Map;
+import java.io.*;
+import java.util.*;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 
-/** 빌드에 들어간 실제 법정동코드표(2026-09-29)로 예전 → 지금 코드 대응을 확인해요. */
+// 빌드에 들어간 실제 법정동코드표(2026-09-29)로 예전 → 지금 코드 대응을 확인해요
 class RegionCodeChangesTest {
 
   private static Map<String, List<String>> changes;
@@ -18,20 +15,22 @@ class RegionCodeChangesTest {
   @BeforeAll
   static void compute() throws Exception {
     String text = RegionLoader.bundled().text();
-    List<RegionCodeFile.Entry> entries =
-        RegionCodeFile.entries(new BufferedReader(new StringReader(text)));
-    changes =
-        RegionCodeChanges.compute(entries).stream()
-            .collect(
-                Collectors.groupingBy(
-                    RegionCodeChanges.Change::oldCode,
-                    Collectors.mapping(RegionCodeChanges.Change::newCode, Collectors.toList())));
+    List<RegionCodeFile.Entry> entries = RegionCodeFile.entries(new BufferedReader(new StringReader(text)));
+
+    changes = RegionCodeChanges.compute(entries).stream()
+        .collect(
+            Collectors.groupingBy(
+                RegionCodeChanges.Change::oldCode,
+                Collectors.mapping(RegionCodeChanges.Change::newCode, Collectors.toList())
+            )
+        );
   }
 
   @Test
   void dongsFollowTheirNewSigunguWhenTheNameMatchesOnce() {
     assertThat(changes.get("2811014700")).containsExactly("2815510300"); // 중구 운서동 → 영종구 운서동
     assertThat(changes.get("2811012400")).containsExactly("2812513100"); // 중구 신포동 → 제물포구 신포동
+
     // 화성시·부천시는 시가 그대로 있고 아래 동만 일반구로
     assertThat(changes.get("4159011700")).containsExactly("4159510200"); // 병점동 → 병점구 병점동
     assertThat(changes.get("4159025325")).containsExactly("4159325025"); // 봉담읍 와우리 → 효행구 봉담읍 와우리
@@ -62,8 +61,6 @@ class RegionCodeChangesTest {
 
   @Test
   void eachDongGoesToOneCodeOnly() {
-    assertThat(changes.entrySet())
-        .filteredOn(e -> !e.getKey().endsWith("00000"))
-        .allSatisfy(e -> assertThat(e.getValue()).hasSize(1));
+    assertThat(changes.entrySet()).filteredOn(e -> !e.getKey().endsWith("00000")).allSatisfy(e -> assertThat(e.getValue()).hasSize(1));
   }
 }

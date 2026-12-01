@@ -3,29 +3,21 @@ package kr.mujuthaek.api.notification.controller;
 import java.util.UUID;
 import kr.mujuthaek.api.common.dto.response.CursorPageResponse;
 import kr.mujuthaek.api.notification.controller.spec.NotificationInboxApiSpec;
-import kr.mujuthaek.api.notification.dto.response.NotificationItemResponse;
-import kr.mujuthaek.api.notification.dto.response.UnreadCountResponse;
+import kr.mujuthaek.api.notification.dto.response.*;
 import kr.mujuthaek.api.notification.service.internal.InboxService;
-import kr.mujuthaek.api.user.service.LoginUser;
+import kr.mujuthaek.api.user.service.model.LoginUser;
+import lombok.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
-/** 알림함 (설명은 {@link NotificationInboxApiSpec}). */
+// 알림함 (설명은 {@link NotificationInboxApiSpec})
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/users/me/notifications")
 class NotificationInboxController implements NotificationInboxApiSpec {
 
   private final InboxService inbox;
-
-  NotificationInboxController(InboxService inbox) {
-    this.inbox = inbox;
-  }
 
   @Override
   @GetMapping
@@ -33,7 +25,8 @@ class NotificationInboxController implements NotificationInboxApiSpec {
       @AuthenticationPrincipal LoginUser user,
       @RequestParam(required = false) String cursor,
       @RequestParam(required = false) Integer size,
-      @RequestParam(defaultValue = "false") boolean unread) {
+      @RequestParam(defaultValue = "false") boolean unread
+  ) {
     return inbox.list(user.userId(), cursor, size, unread);
   }
 
@@ -45,9 +38,9 @@ class NotificationInboxController implements NotificationInboxApiSpec {
 
   @Override
   @PostMapping("/{id}/read")
-  public ResponseEntity<Void> markRead(
-      @AuthenticationPrincipal LoginUser user, @PathVariable UUID id) {
+  public ResponseEntity<Void> markRead(@AuthenticationPrincipal LoginUser user, @PathVariable UUID id) {
     inbox.markRead(user.userId(), id);
+
     return ResponseEntity.noContent().build();
   }
 
@@ -55,6 +48,7 @@ class NotificationInboxController implements NotificationInboxApiSpec {
   @PostMapping("/read-all")
   public ResponseEntity<Void> markAllRead(@AuthenticationPrincipal LoginUser user) {
     inbox.markAllRead(user.userId());
+
     return ResponseEntity.noContent().build();
   }
 }

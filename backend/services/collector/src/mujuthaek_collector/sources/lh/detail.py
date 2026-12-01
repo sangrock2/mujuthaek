@@ -23,6 +23,7 @@ SECTIONS = [  # (묶음, 제목) — 이 순서로 써요. 여기 없는 묶음�
     ("dsAhflInfo", "첨부"),
 ]
 EMPTY = {"", "~", "-"}
+
 # 첨부 다운로드 주소는 빼요: 파일 내용은 첨부 해시로 따로 비교하고, 같은 파일인데 번호만 다시 매겨도 새 버전이 되지 않게
 SKIP_KEYS = {"AHFL_URL"}
 
@@ -58,16 +59,20 @@ def split_blocks(body: Any) -> tuple[dict[str, list[dict[str, Any]]], dict[str, 
     merged = merge_blocks(body)
     data = {k: v for k, v in merged.items() if k not in META_BLOCKS and not k.endswith("Nm")}
     labels = {k[:-2]: v[0] for k, v in merged.items() if k.endswith("Nm") and v}
+
     return data, labels
 
 
 def _rows_text(rows: list[dict[str, Any]], labels: dict[str, str]) -> list[str]:
     lines = []
+
     for row in rows:
         keys = [k for k in labels if k in row and k not in SKIP_KEYS] + sorted(k for k in row if k not in labels and k not in SKIP_KEYS)
         parts = [f"{labels.get(k, k)}: {_text(row[k])}" for k in keys if _text(row[k]) not in EMPTY]
+
         if parts:
             lines.append(" | ".join(parts))
+
     return lines
 
 
@@ -77,36 +82,46 @@ def body_text(detail_body: Any, supply_body: Any, myhome_entries: list[dict[str,
     order += sorted(k for k in data if k not in order and k not in SKIP_BLOCKS)
     titles = dict(SECTIONS)
     lines: list[str] = []
+
     for name in order:
         rows = _rows_text(data[name], labels.get(name, {}))
+
         if rows:
             lines += [f"[{titles.get(name, name)}]", *rows]
 
     supply, supply_labels = split_blocks(supply_body)
+
     for name in sorted(supply):
         rows = _rows_text(supply[name], supply_labels.get(name, {}))
+
         if rows:
             lines += [f"[공급정보 {name}]", *rows]
 
     if myhome_entries:
         lines.append("[마이홈] 단지마다 한 줄 (금액은 단지의 주택형 하나 값이에요)")
+
         for entry in sorted(myhome_entries, key=lambda e: e["key"]):
             item = entry["item"]
             parts = [f"{label}: {_text(item.get(key))}" for key, label in MYHOME_FIELDS if _text(item.get(key)) not in EMPTY | {"0"}]
             lines.append(" | ".join(parts))
+
     return "\n".join(lines)
 
 
 def region_code(myhome_entries: list[dict[str, Any]]) -> str | None:
     """마이홈 필지번호(pnu, 19자리) 앞 5자리 = 시군구 코드. LH API에는 시군구 코드가 없어요."""
+
     for entry in sorted(myhome_entries, key=lambda e: e["key"]):
         pnu = _text(entry["item"].get("pnu"))
+
         if re.fullmatch(r"\d{19}", pnu):
             return pnu[:5]
+
     return None
 
 
 def lh_meta(row: dict[str, str]) -> dict[str, str]:
     """AI 추출 글자에 들어가는 목록 항목 (사람이 읽는 이름으로)."""
     fields = {"공고유형": "AIS_TP_CD_NM", "상위유형": "UPP_AIS_TP_NM", "지역": "CNP_CD_NM", "공고상태": "PAN_SS", "마감일": "CLSG_DT"}
+
     return {label: _text(row.get(code)) for label, code in fields.items() if _text(row.get(code))}

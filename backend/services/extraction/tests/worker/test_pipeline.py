@@ -16,6 +16,7 @@ from tests.support.helpers import REGIONS, ai_part, every_call, example
 def answers():
     """계약 예시를 섹션별 AI 응답으로. 예시의 문서 ID(text1)를 intake가 주는 ID(text)로 바꿉니다."""
     data = example("housing")
+
     return {call.name: [json.dumps(ai_part(data, call.sections), ensure_ascii=False).replace('"text1"', '"text"')] for call in every_call(RULES)}
 
 
@@ -32,6 +33,7 @@ def new_event(event_type, producer, payload):
 
 def run(event, models):
     clock = lambda: datetime(2026, 10, 15, tzinfo=UTC)  # noqa: E731
+
     # 계약 예시는 글자만 있는 가짜 공고라 PDF 필수 규칙을 끕니다 (PDF 규칙은 test_intake·test_pdf_reader에서 확인)
     return process(event, models=models, reader=InMemorySourceReader(), regions=REGIONS, clock=clock, new_event=new_event, require_pdf=False)
 
@@ -111,6 +113,7 @@ def test_new_rule_folder_is_picked_up_without_touching_the_pipeline(tmp_path, mo
 
     (root / "twin").mkdir()
     (root / "twin" / "__init__.py").write_text((root / "space" / "__init__.py").read_text(encoding="utf-8"), encoding="utf-8")
+
     with pytest.raises(ValueError, match="BUSINESS_SPACE"):  # 같은 분야 규칙이 두 폴더에 있으면 시작할 때 막음
         discover(importlib.import_module(name))
 
@@ -130,6 +133,7 @@ def test_degraded_payload_drops_detail_and_unverified_rules():
     assert broken["rule"]["status"] == "UNSTRUCTURED" and broken["inReview"] and "CONTRACT_RULE_INVALID" in broken["reviewReasons"]
     assert payload["conditions"][0]["rule"]["status"] == "STRUCTURED"  # 문제없는 조건은 그대로
     assert tools().validate({**outcome.event, "payload": payload}, "events/extraction.completed.v1.json") == []
+
     # 판정 틀도 그 조건을 원문 질문·확인 필요로 다시 만듭니다(깨진 조건식으로 만든 틀이 확정으로 나가지 않게)
     item_id = outcome.candidate["eligibility"][1]["id"]
     made = [c for c in _criteria(payload["judgment"]) if c["id"].startswith(item_id)]
@@ -138,10 +142,12 @@ def test_degraded_payload_drops_detail_and_unverified_rules():
 
 def _criteria(frame):
     out, stack = [], [*frame["common"], *(c for g in frame["groups"] for c in g["criteria"])]
+
     while stack:
         node = stack.pop()
         out.append(node)
         stack.extend(c for option in node.get("options") or [] for c in option["criteria"])
+
     return out
 
 
@@ -185,6 +191,7 @@ def test_extraction_method_switch_keeps_the_previous_way(monkeypatch):
     monkeypatch.setenv("EXTRACTION_METHOD", "legacy")
     assert extraction_method() == "legacy"
     monkeypatch.setenv("EXTRACTION_METHOD", "old")
+
     with pytest.raises(ValueError):
         extraction_method()
 
@@ -198,5 +205,6 @@ def test_quarantine_notes_point_at_an_existing_section():
     assert _action_section("A, B /eligibility/3/rule: 조건식을 내렸습니다", candidate) == "/eligibility"
     assert _action_section("schedules: 없는 근거 참조를 뺐습니다", candidate) == "/schedules"
     assert _action_section("알 수 없는 기록", candidate) == "/quality"
+
     for action in ("X /selectionRules/1: 항목을 뺐습니다", "알 수 없는 기록"):
         tools().resolve(candidate, _action_section(action, candidate))  # 계약 검사와 같은 방식으로 찾아짐

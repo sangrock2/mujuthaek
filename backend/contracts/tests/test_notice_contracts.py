@@ -16,9 +16,12 @@ EVENT = "events/extraction.completed.v1.json"
 def parse_error(error, with_keyword):
     """"SCHEMA <위치>: <키워드>: <메시지>" 또는 "<코드> <위치>" → (코드, 위치, 키워드)."""
     code, _, rest = error.partition(" ")
+
     if code == "SCHEMA":
         path, _, rest = rest.partition(": ")
+
         return code, path, rest.split(": ", 1)[0] if with_keyword else None
+
     return code, rest.split(" ", 1)[0], None
 
 
@@ -61,11 +64,13 @@ class NoticeContractTest(unittest.TestCase):
                 }
             ],
         )
+
         return comparison
 
     def test_schemas_examples_and_offline_references(self):
         self.assertEqual([], contract.check_all())
         ids = {s["$id"] for s in contract.SCHEMAS.values()}
+
         for schema in contract.SCHEMAS.values():
             for _, node in contract.walk(schema):
                 if "$ref" in node and not node["$ref"].startswith("#"):  # "#/..."는 같은 파일 안 참조 (collector 스키마)
@@ -77,9 +82,11 @@ class NoticeContractTest(unittest.TestCase):
             raw = (ROOT / "examples/sources" / f"{prefix}.synthetic.txt").read_bytes()
             text = raw.decode("utf-8")
             self.assertEqual(hashlib.sha256(raw).hexdigest(), data["documents"][0]["sha256"])
+
             for evidence in data["evidence"]:
                 locator = evidence["locator"]
                 self.assertIn(evidence["quote"], text[locator["start"] : locator["end"]])
+
             for _, node in contract.walk(data):
                 if "originalText" in node:
                     self.assertIn(node["originalText"], text)
@@ -111,6 +118,7 @@ class NoticeContractTest(unittest.TestCase):
             ],
         )
         schema = EVENT
+
         # AUTO_PASSED로는 보낼 수 없음: 검수 중 조건도, 통과하지 않은 검증도 안 됨
         self.assert_error("SCHEMA", "/payload/conditions/0/inReview", "const", self.event, schema)
         self.assert_error("SCHEMA", "/payload/notice/quality/verification/status", "const", self.event, schema)
@@ -264,8 +272,10 @@ class NoticeContractTest(unittest.TestCase):
 
     def test_age_integer_and_nonnegative_constraints(self):
         atom = self.notice["eligibility"][0]["rule"]["expression"]["children"][0]
-        # A boolean fails the operator's generic value shape in the schema; the rest fail the dictionary.
+
+        # A boolean fails the operator's generic value shape in the schema; the rest fail the dictionary
         path = "/eligibility/0/rule/expression"
+
         for value, expected in (
             (19.5, ("ATTRIBUTE_VALUE_INVALID", f"{path}/children/0/value", None)),
             (-1, ("ATTRIBUTE_VALUE_INVALID", f"{path}/children/0/value", None)),
@@ -282,6 +292,7 @@ class NoticeContractTest(unittest.TestCase):
 
     def test_code_attributes_use_dictionary_pattern_and_enum(self):
         atom = self.notice["eligibility"][0]["rule"]["expression"]["children"][0]
+
         for attribute, value in (
             ("RESIDENCE_REGION_CODE", "41110"),
             ("BUSINESS_REGION_CODE", "4100010100"),
@@ -352,7 +363,7 @@ class NoticeContractTest(unittest.TestCase):
         self.assert_valid()
         price["amountKrw"] = 0
         self.notice["quality"]["missingFields"] = []
-        self.assert_valid()  # Explicit zero is representable; source verification must establish that it is truly zero.
+        self.assert_valid()  # Explicit zero is representable; source verification must establish that it is truly zero
 
     def test_lease_initial_term_cannot_exceed_maximum(self):
         self.notice["supplyGroups"][0]["leaseTerm"]["maxMonths"] = 12
@@ -395,6 +406,7 @@ class NoticeContractTest(unittest.TestCase):
 
     def test_region_code_zero_fill_follows_hierarchy(self):
         location = self.notice["locations"][0]
+
         for code in ("0011000000", "1100010100", "1111000001"):
             with self.subTest(code=code):
                 location["regionCode"] = code
@@ -407,10 +419,12 @@ class NoticeContractTest(unittest.TestCase):
 
     def test_region_index_may_use_ancestor_code(self):
         self.notice["locations"][0]["regionCode"] = "1111010100"
+
         for index in (["1111010100"], ["1111000000"], ["1100000000"]):
             with self.subTest(index=index):
                 self.notice["regionCodes"] = index
                 self.assert_valid()
+
         self.notice["regionCodes"] = ["1111010200"]
         self.assert_invalid("LOCATION_REGION_NOT_INDEXED")
 
@@ -429,7 +443,7 @@ class NoticeContractTest(unittest.TestCase):
 
     def test_removed_value_pointer_is_allowed_in_changed_fields(self):
         self.notice.update(noticeVersion=2, previousNoticeVersion=1, changedFields=["/schedules/1"])
-        self.assert_valid()  # The previous persisted snapshot must resolve removals.
+        self.assert_valid()  # The previous persisted snapshot must resolve removals
 
     def test_personal_inputs_and_ai_cost_are_not_notice_fields(self):
         for key in ("userIncome", "userAge", "userWorkplace", "aiCalls", "costUsd"):
@@ -450,12 +464,14 @@ class NoticeContractTest(unittest.TestCase):
             self.assertNotIn(key, str(errors))
             self.assertNotIn('synthetic-secret', str(errors))
             self.assertIn('<이름 숨김>', str(errors))
+
         data = {'documents': [{'originalUrl': 'https://example.com/?serviceKey=synthetic-secret'}]}
         self.assertEqual(contract.secret_errors(data), ['PRIVATE_URL /documents/0/originalUrl'])
 
     def test_private_url_parameter_names_are_normalized(self):
         document = self.notice["documents"][0]
         base = document["originalUrl"]
+
         for suffix in (
             "?service_key=x",
             "?Service-Key=x",
@@ -469,6 +485,7 @@ class NoticeContractTest(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 document["originalUrl"] = base + suffix
                 self.assert_error("PRIVATE_URL", "/documents/0/originalUrl")
+
         for suffix in ("?page=2&keyword=x", "#section-2"):  # key로 시작할 뿐인 이름·일반 앵커는 공개 주소
             with self.subTest(suffix=suffix):
                 document["originalUrl"] = base + suffix
@@ -497,6 +514,7 @@ class NoticeContractTest(unittest.TestCase):
             ("/notice", lambda n: n["notice"].update(extra=secret)),  # 허용되지 않은 칸의 값
             ("/notice", lambda n: n["notice"].update({f"key-{secret}": 1})),  # 칸 이름에 섞인 값
         ]
+
         for path, change in cases:
             with self.subTest(path=path):
                 notice = copy.deepcopy(self.notice)
@@ -612,6 +630,7 @@ class NoticeContractTest(unittest.TestCase):
         self.assert_error("EVENT_REGION_CONFLICT", "/payload/regionCode", value=self.event, schema=schema)
         second = {**copy.deepcopy(locations[0]), "id": "building-b", "regionCode": "1114000000"}
         other_sido = {**copy.deepcopy(locations[0]), "id": "building-c", "regionCode": "4111000000"}
+
         for case, extra, code, expected in (
             ("같은 시도의 두 시군구", [second], "1111000000", "11000"),
             ("시도만 아는 위치", [], "1100000000", "11000"),
@@ -624,10 +643,12 @@ class NoticeContractTest(unittest.TestCase):
                 notice = event["payload"]["notice"]
                 notice["locations"][0]["regionCode"] = code
                 notice["locations"] += extra
+
                 if code is None:
                     notice["quality"]["missingFields"].append(
                         {"target": "/locations/0/regionCode", "reason": "NOT_IN_SOURCE", "description": "주소가 원문에 없습니다."}
                     )
+
                 event["payload"]["regionCode"] = "11110"
                 self.assert_error("EVENT_REGION_CONFLICT", "/payload/regionCode", value=event, schema=schema)
                 event["payload"]["regionCode"] = expected
@@ -651,10 +672,12 @@ class NoticeContractTest(unittest.TestCase):
         payload = self.event["payload"]
         del payload["notice"]
         self.assert_error("SCHEMA", "/payload", "required", self.event, EVENT)  # AUTO_PASSED
+
         for status in ("PARTIALLY_PASSED", "APPROVED"):
             with self.subTest(status=status):
                 payload["reviewStatus"] = status
                 self.assert_error("SCHEMA", "/payload", "required", self.event, EVENT)
+
         payload["reviewStatus"] = "IN_REVIEW"
         self.assert_valid(self.event, EVENT)
 
@@ -730,11 +753,13 @@ class NoticeContractTest(unittest.TestCase):
             notice["quality"].update(reviewIssues=[issue], heldItems=held)
             notice["quality"]["verification"]["status"] = "PARTIALLY_PASSED"
             payload.update(reviewStatus="PARTIALLY_PASSED", heldItems=held)
+
             return contract.validate(event, "events/extraction.completed.v1.json")
 
         for target in ("/notice/announcedOn", "/notice/supplyType", "/notice/description", "/notice/targetGroups", "/notice/counts/0"):
             with self.subTest(target=target):
                 self.assertEqual([], partial_with(target))
+
         for target in ("/notice", "/notice/title", "/notice/publisher", "/notice/field", "/notice/evidenceIds"):
             with self.subTest(target=target):
                 self.assertTrue([e for e in partial_with(target) if e.startswith("HELD_TARGET_NOT_ALLOWED")])
@@ -770,14 +795,17 @@ class NoticeContractTest(unittest.TestCase):
                 notice["quality"]["verification"]["status"] = "PARTIALLY_PASSED"
                 payload.update(reviewStatus="PARTIALLY_PASSED", heldItems=held)
                 self.assert_error("HELD_CONDITION_NOT_IN_REVIEW", "/payload/conditions/0", value=event, schema=EVENT)
+
                 for condition in payload["conditions"] if target == "/eligibility" else payload["conditions"][:1]:
                     condition.update(inReview=True, reviewReasons=["EXCEPTION_SUSPECTED"])
+
                 self.assertEqual([], contract.validate(event, EVENT))
 
     def count(self, count_id, value, role="COMPONENT", parent="total", complete=False, pool=None):
         base = copy.deepcopy(self.notice["notice"]["counts"][0])
         base.update(id=count_id, value=value, aggregationRole=role, aggregationComplete=complete, allocationPoolId=pool)
         base["parentCountId"] = parent if role == "COMPONENT" else None
+
         return base
 
     def test_count_sum_counts_shared_pool_once(self):
@@ -836,8 +864,10 @@ class NoticeContractTest(unittest.TestCase):
         """정책 판정 틀만 실은 이벤트(창업지원·사업공간 모집): 상세·조건·보류 없이 틀·지역·원문 주소·상시 모집 여부."""
         event = copy.deepcopy(self.event)
         payload = event["payload"]
+
         for key in ("notice", "heldItems"):
             payload.pop(key, None)
+
         startup = field == "STARTUP_SUPPORT"
         payload.update(
             field=field,
@@ -860,6 +890,7 @@ class NoticeContractTest(unittest.TestCase):
             "preferences": [],
             "notes": [],
         }
+
         return event
 
     def test_policy_event_carries_detail_url_and_apply_always_only_for_policies(self):
@@ -869,13 +900,16 @@ class NoticeContractTest(unittest.TestCase):
             self.assert_valid(event, EVENT)
             event["payload"]["detailUrl"] = None  # 원문 주소를 모르면 null
             self.assert_valid(event, EVENT)
+
             for key in ("detailUrl", "applyAlways"):
                 missing = self.policy_event(field)
                 del missing["payload"][key]
                 self.assert_error("EVENT_POLICY_FRAME_SHAPE", "/payload", value=missing, schema=EVENT)
+
         private = self.policy_event()
         private["payload"]["detailUrl"] = "https://example.go.kr/view?serviceKey=abc"
         self.assert_error("PRIVATE_URL", "/payload/detailUrl", value=private, schema=EVENT)
+
         for key, value in (("detailUrl", None), ("applyAlways", False)):
             housing = copy.deepcopy(self.event)
             housing["payload"][key] = value
@@ -897,16 +931,19 @@ class NoticeContractTest(unittest.TestCase):
         # 사용자 결정 2026-10-23: 일부 조건만 확인 필요면 PARTIALLY_PASSED(보류 목록 없이 조건마다 inReview), 틀 전체를 못 믿으면 IN_REVIEW
         criterion = {"kind": "BUSINESS_REGISTRATION", "id": "c1", "quote": "사업자등록을 한 자", "page": None, "inReview": True,
                      "reviewReason": "확인 필요", "asOf": None, "require": "REGISTERED"}
+
         for status in ("PARTIALLY_PASSED", "IN_REVIEW"):
             event = self.policy_event(status=status)
             event["payload"]["judgment"]["common"] = [criterion]
             self.assert_valid(event, EVENT)
+
         auto = self.policy_event()
         auto["payload"]["judgment"]["common"] = [criterion]
         self.assert_error("EVENT_POLICY_REVIEW_STATUS", "/payload/reviewStatus", value=auto, schema=EVENT)
         held = self.policy_event(status="PARTIALLY_PASSED")
         held["payload"]["heldItems"] = [{"target": "/schedules/0", "extent": "ITEM", "codes": ["X"], "description": "확인 필요"}]
         self.assert_error("EVENT_POLICY_FRAME_SHAPE", "/payload", value=held, schema=EVENT)
+
         # 공고는 그대로 PARTIALLY_PASSED에 보류 목록이 있어야 함
         notice = copy.deepcopy(self.event)
         notice["payload"]["reviewStatus"] = "PARTIALLY_PASSED"
@@ -958,11 +995,13 @@ class NoticeContractTest(unittest.TestCase):
     def test_notice_channels_follow_contract_schedules_when_there_is_no_application(self):
         # 별도 접수 없이 계약으로 바로 신청받는 선착순 공고: 신청 일정이 없으면 계약 일정의 방법을 공고 전체 신청 방법으로 셉니다
         notice = copy.deepcopy(self.notice)
+
         for schedule in notice["schedules"]:
             if "APPLICATION" in schedule["kinds"]:
                 schedule["kinds"] = ["CONTRACT"]
                 schedule["applicationMode"] = "NOT_APPLICABLE"
                 schedule["channels"] = ["ONSITE"]
+
         self.assertEqual(["ONSITE"], contract.application_channels(notice))
         notice["schedules"][0]["kinds"] = ["APPLICATION"]
         notice["schedules"][0]["channels"] = ["MAIL"]

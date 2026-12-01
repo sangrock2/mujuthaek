@@ -22,23 +22,30 @@ def make_xlsx(rows: list[list[str | float]], sheet: str = "주택목록") -> byt
     """글자는 공유 문자열, 숫자는 숫자 칸으로 쓴 1시트 xlsx."""
     shared: list[str] = []
     xml_rows = []
+
     for r, row in enumerate(rows, 1):
         cells = []
+
         for c, value in enumerate(row):
             ref = f"{chr(ord('A') + c)}{r}"
+
             if isinstance(value, str):
                 shared.append(value)
                 cells.append(f'<c r="{ref}" t="s"><v>{len(shared) - 1}</v></c>')
             else:
                 cells.append(f'<c r="{ref}"><v>{value}</v></c>')
+
         xml_rows.append(f'<row r="{r}">{"".join(cells)}</row>')
+
     out = io.BytesIO()
+
     with zipfile.ZipFile(out, "w") as archive:
         sheets = f'<sheets><sheet name="{sheet}" sheetId="1" r:id="rId1"/></sheets>'
         archive.writestr("xl/workbook.xml", f'<workbook xmlns="{MAIN}" xmlns:r="{REL}">{sheets}</workbook>')
         archive.writestr("xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')
         archive.writestr("xl/sharedStrings.xml", f'<sst xmlns="{MAIN}">' + "".join(f"<si><t>{s}</t></si>" for s in shared) + "</sst>")
         archive.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{MAIN}"><sheetData>{"".join(xml_rows)}</sheetData></worksheet>')
+
     return out.getvalue()
 
 
@@ -47,12 +54,16 @@ LISTING = [HEADER, [1, "대구광역시 남구 안지랑로3길 7", "105", "1234
 
 def merged_workbook(ref):
     output = io.BytesIO()
+
     with zipfile.ZipFile(io.BytesIO(make_xlsx([["단지", "주소"], ["", "서울"]]))) as source, zipfile.ZipFile(output, "w") as target:
         for entry in source.infolist():
             data = source.read(entry)
+
             if entry.filename == "xl/worksheets/sheet1.xml":
                 data = data.replace(b"</worksheet>", f'<mergeCells><mergeCell ref="{ref}"/></mergeCells></worksheet>'.encode())
+
             target.writestr(entry.filename, data)
+
     return output.getvalue()
 
 
@@ -62,6 +73,7 @@ def test_tall_merge_visits_only_present_rows(monkeypatch):
     def bounded_range(*args):
         result = builtins.range(*args)
         assert len(result) <= 10_000, "untrusted merge must not cause a loop over empty rows"
+
         return result
 
     monkeypatch.setattr(xlsx_reader, "range", bounded_range, raising=False)
@@ -107,7 +119,9 @@ def test_sparse_output_is_truncated_before_dense_allocation(monkeypatch):
 def test_xlsx_structure_rejects_dtd_and_node_overflow(monkeypatch):
     with pytest.raises(ValueError, match="DTD"):
         xlsx_reader._xml(b'<!DOCTYPE root [<!ENTITY private "synthetic">]><root>&private;</root>')
+
     monkeypatch.setattr(xlsx_reader, "MAX_XML_NODES", 2)
+
     with pytest.raises(ValueError, match="structure limit"):
         xlsx_reader._xml(b"<root><cell/><cell/></root>")
 
@@ -149,18 +163,24 @@ def raw_xlsx(sheet_xml: str, *, styles: str | None = None, extra_sheet: str | No
     """직접 쓴 시트 XML로 만든 xlsx. extra_sheet: 숨긴 두 번째 시트의 XML."""
     sheets = '<sheet name="목록" sheetId="1" r:id="rId1"/>'
     rels = '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/>'
+
     if extra_sheet:
         sheets += '<sheet name="옛 목록" sheetId="2" state="hidden" r:id="rId2"/>'
         rels += '<Relationship Id="rId2" Target="worksheets/sheet2.xml"/>'
+
     out = io.BytesIO()
+
     with zipfile.ZipFile(out, "w") as archive:
         archive.writestr("xl/workbook.xml", f'<workbook xmlns="{MAIN}" xmlns:r="{REL}"><sheets>{sheets}</sheets></workbook>')
         archive.writestr("xl/_rels/workbook.xml.rels", f"<Relationships>{rels}</Relationships>")
         archive.writestr("xl/worksheets/sheet1.xml", f'<worksheet xmlns="{MAIN}"><sheetData>{sheet_xml}</sheetData></worksheet>')
+
         if extra_sheet:
             archive.writestr("xl/worksheets/sheet2.xml", f'<worksheet xmlns="{MAIN}"><sheetData>{extra_sheet}</sheetData></worksheet>')
+
         if styles:
             archive.writestr("xl/styles.xml", f'<styleSheet xmlns="{MAIN}">{styles}</styleSheet>')
+
     return out.getvalue()
 
 
@@ -200,20 +220,25 @@ def test_encrypted_or_unsupported_zip_is_unreadable_not_crashing(monkeypatch):
 
 def recompress(data: bytes, compression: int) -> bytes:
     out = io.BytesIO()
+
     with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w", compression=compression) as target:
         for entry in source.infolist():
             target.writestr(entry.filename, source.read(entry))
+
     return out.getvalue()
 
 
 def declare_size(data: bytes, size: int) -> bytes:
     """zip의 지역 헤더·중앙 디렉터리에 적힌 압축 해제 크기를 바꿉니다. 파일을 만든 사람은 이 값을 마음대로 적을 수 있습니다."""
     out = bytearray(data)
+
     for signature, offset in ((b"PK\x03\x04", 22), (b"PK\x01\x02", 24)):
         start = out.find(signature)
+
         while start >= 0:
             struct.pack_into("<I", out, start + offset, size)
             start = out.find(signature, start + 4)
+
     return bytes(out)
 
 
@@ -228,6 +253,7 @@ def test_bzip2_or_lzma_members_are_refused_before_decompressing(monkeypatch, com
 
     archive = zipfile.ZipFile(io.BytesIO(data))
     monkeypatch.setattr(zipfile.ZipFile, "open", no_decompression)
+
     with pytest.raises(ValueError, match="compression"):
         xlsx_reader._Budget(xlsx_reader.MAX_UNCOMPRESSED_BYTES).read(archive, "xl/workbook.xml")
 
@@ -235,11 +261,14 @@ def test_bzip2_or_lzma_members_are_refused_before_decompressing(monkeypatch, com
 def test_budget_counts_the_bytes_actually_decompressed(monkeypatch):
     monkeypatch.setattr(xlsx_reader, "READ_CHUNK", 1024)
     data = make_xlsx([["주소"] + ["가" * 50] * 100])
+
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         size = len(xlsx_reader._Budget(10**9).read(archive, "xl/sharedStrings.xml"))
         assert size > 1024
+
         with pytest.raises(ValueError, match="limit exceeded"):
             xlsx_reader._Budget(size - 1).read(archive, "xl/sharedStrings.xml")
+
     assert read_xlsx(data) is not None
 
 
@@ -293,6 +322,7 @@ def test_hidden_rows_and_columns_are_not_handed_over_and_are_counted():
     assert "| 301 | 12000000 |" in listing.text and "302" not in listing.text and "이전 보증금" not in listing.text
     assert listing.hidden == 2 and listing.hidden_rows == 1 and "숨긴 행·열 2개" in listing.text
     assert read_xlsx(raw_xlsx(f'<row r="1">{inline("A1", "호")}</row>')).hidden == 0
+
     # 재검토: 병합 범위의 첫 행이 숨긴 행이면 보이는 행의 병합 값(단지명)까지 빠졌음
     rows = f'<row r="1">{inline("A1", "단지")}{inline("B1", "호")}</row>'
     rows += f'<row r="2" hidden="1">{inline("A2", "가람단지")}{inline("B2", "101")}</row>'

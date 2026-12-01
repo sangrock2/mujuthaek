@@ -30,6 +30,7 @@ export function WebHomes() {
   const results = useRef<HTMLElement>(null);
   const verdicts = useMemo(() => new Map(visible.map((l) => [l.id, l.verdict])), [visible]);
   const verdictOf = useCallback((id: string) => verdicts.get(id), [verdicts]);
+
   // 관심 등록은 카드의 하트가 서버에 저장해요 (features/favorites). 여기서는 GA 기록만
   const trackLike = (id: string) => {
     // 목록의 org는 「LH · 행복주택」처럼 유형이 붙어 있어요. 상세 화면과 같게 기관 이름만 보내요

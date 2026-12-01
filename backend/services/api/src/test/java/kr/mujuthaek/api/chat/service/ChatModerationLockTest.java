@@ -2,15 +2,11 @@ package kr.mujuthaek.api.chat.service;
 
 import static org.mockito.Mockito.*;
 
-import java.time.Clock;
-import java.time.OffsetDateTime;
-import java.util.Optional;
-import java.util.UUID;
-import kr.mujuthaek.api.chat.domain.MessageStatus;
-import kr.mujuthaek.api.chat.domain.ReviewAction;
-import kr.mujuthaek.api.chat.repository.ChatMessageRepository;
+import java.time.*;
+import java.util.*;
+import kr.mujuthaek.api.chat.domain.enums.*;
+import kr.mujuthaek.api.chat.repository.*;
 import kr.mujuthaek.api.chat.repository.ChatMessageRepository.MessageRow;
-import kr.mujuthaek.api.chat.repository.ChatReportRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -21,6 +17,7 @@ class ChatModerationLockTest {
     var reports = mock(ChatReportRepository.class);
     var events = mock(ApplicationEventPublisher.class);
     UUID id = UUID.randomUUID();
+
     when(messages.find(id, null))
         .thenReturn(
             Optional.of(
@@ -38,9 +35,13 @@ class ChatModerationLockTest {
                     null,
                     null,
                     null,
-                    false)));
-    new ChatAdminService(messages, reports, events, Clock.systemUTC())
-        .review(id, ReviewAction.RESTORE, UUID.randomUUID());
+                    false
+                )
+            )
+        );
+
+    new ChatAdminService(messages, reports, events, Clock.systemUTC()).review(id, ReviewAction.RESTORE, UUID.randomUUID());
+
     var order = inOrder(messages);
     order.verify(messages).lockMessage(id);
     order.verify(messages).find(id, null);

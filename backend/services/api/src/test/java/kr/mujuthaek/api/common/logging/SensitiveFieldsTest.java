@@ -2,8 +2,7 @@ package kr.mujuthaek.api.common.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
+import java.io.*;
 import org.junit.jupiter.api.Test;
 
 class SensitiveFieldsTest {
@@ -11,44 +10,37 @@ class SensitiveFieldsTest {
   @Test
   void masksEveryDeclaredSensitiveFieldInJsonAndRecords() {
     for (String name : SensitiveFields.NAMES) {
-      assertThat(SensitiveFields.mask("{\"" + name + "\":{\"value\":987654321}}"))
-          .as(name)
-          .doesNotContain("987654321");
-      assertThat(SensitiveFields.mask("Input[" + name + "=[987654321]]"))
-          .as(name)
-          .doesNotContain("987654321");
+      assertThat(SensitiveFields.mask("{\"" + name + "\":{\"value\":987654321}}")).as(name).doesNotContain("987654321");
+      assertThat(SensitiveFields.mask("Input[" + name + "=[987654321]]")).as(name).doesNotContain("987654321");
     }
   }
 
   @Test
   void directFrameAndLoanObjectsDoNotExposeSensitiveInputs() {
-    var loan =
-        new kr.mujuthaek.api.eligibility.rule.loan.Borrower(
-            java.time.LocalDate.of(1999, 1, 1),
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            987654321L,
-            987654321L,
-            987654321L,
-            null);
+    var loan = new kr.mujuthaek.api.eligibility.rule.loan.model.Borrower(
+        java.time.LocalDate.of(1999, 1, 1),
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        987654321L,
+        987654321L,
+        987654321L,
+        null
+    );
+
     assertThat(loan.toString()).isEqualTo("Borrower[REDACTED]");
-    assertThat(
-            new kr.mujuthaek.api.eligibility.dto.request.JudgmentApplicantRequest.LoanRequest(
-                    987654321L, 987654321L, 987654321L, null)
-                .toString())
-        .doesNotContain("987654321");
-    assertThat(kr.mujuthaek.api.eligibility.rule.frame.Applicant.empty().toString())
-        .isEqualTo("Applicant[REDACTED]");
+
+    assertThat(new kr.mujuthaek.api.eligibility.dto.request.JudgmentApplicantRequest.LoanRequest(987654321L, 987654321L, 987654321L, null).toString()).doesNotContain("987654321");
+
+    assertThat(kr.mujuthaek.api.eligibility.rule.frame.model.Applicant.empty().toString()).isEqualTo("Applicant[REDACTED]");
   }
 
   @Test
   void masksJsonValues() {
-    String json =
-        """
+    String json = """
         {"applicant":{"birthDate":"1997-03-15","regionCode":"11440",
          "personalIncomeAnnualWon":32000000,"totalAssetsWon": 45000000,
          "welfareStatuses":["NEAR_POOR"],"carValueWon":null,"children":0}}""";
@@ -63,40 +55,32 @@ class SensitiveFieldsTest {
             "\"totalAssetsWon\": \"***\"",
             "\"welfareStatuses\":\"***\"",
             "\"regionCode\":\"11440\"",
-            "\"children\":0");
+            "\"children\":0"
+        );
   }
 
   @Test
   void masksRecordToString() {
-    String text =
-        "Applicant[birthDate=1997-03-15, regionCode=11440, personalIncomeAnnualWon=32000000,"
-            + " rankChecks=[R2_INCOME, R2_ASSET], availableCashWon=15000000]";
+    String text = "Applicant[birthDate=1997-03-15, regionCode=11440, personalIncomeAnnualWon=32000000,"
+        + " rankChecks=[R2_INCOME, R2_ASSET], availableCashWon=15000000]";
 
     assertThat(SensitiveFields.mask(text))
-        .isEqualTo(
-            "Applicant[birthDate=***, regionCode=11440, personalIncomeAnnualWon=***,"
-                + " rankChecks=***, availableCashWon=***]");
+        .isEqualTo("Applicant[birthDate=***, regionCode=11440, personalIncomeAnnualWon=***," + " rankChecks=***, availableCashWon=***]");
   }
 
   @Test
   void masksBandObjectsAndMapsToo() {
-    String json =
-        """
+    String json = """
         {"applicant":{"birthMonth":"1997-03","income":{"MEDIAN_INCOME":{"gtPct":50,"lePct":60}},
          "assets": {"gtWon":215000000,"leWon":251000000},"children":0}}""";
+
     assertThat(SensitiveFields.mask(json))
         .doesNotContain("1997-03", "gtPct", "215000000")
-        .contains(
-            "\"birthMonth\":\"***\"",
-            "\"income\":\"***\"",
-            "\"assets\": \"***\"",
-            "\"children\":0");
+        .contains("\"birthMonth\":\"***\"", "\"income\":\"***\"", "\"assets\": \"***\"", "\"children\":0");
 
-    String text =
-        "Applicant[birthMonth=1997-03, personalIncome={MEDIAN_INCOME=Range[gt=50, le=60],"
-            + " URBAN_WORKER_INCOME=Range[gt=90, le=100]}, assets=Range[gt=1, le=2], children=0]";
-    assertThat(SensitiveFields.mask(text))
-        .isEqualTo("Applicant[birthMonth=***, personalIncome=***, assets=***, children=0]");
+    String text = "Applicant[birthMonth=1997-03, personalIncome={MEDIAN_INCOME=Range[gt=50, le=60],"
+        + " URBAN_WORKER_INCOME=Range[gt=90, le=100]}, assets=Range[gt=1, le=2], children=0]";
+    assertThat(SensitiveFields.mask(text)).isEqualTo("Applicant[birthMonth=***, personalIncome=***, assets=***, children=0]");
   }
 
   @Test

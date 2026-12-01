@@ -40,19 +40,26 @@ class ShSource(Source):
     def parse_list(self, board: Board, body: str, page_url: str) -> list[ListItem]:
         doc = soup(body)
         tbody = doc.find("tbody")
+
         if tbody is None:
             raise ParseError("SH 목록 표(tbody)를 찾지 못했어요")
+
         items = []
+
         for tr in tbody.find_all("tr"):
             found = SEQ.search(str(tr))
+
             if not found:
                 continue
+
             seq = found.group(1) or found.group(2)
             cells = [text_of(td) for td in tr.find_all("td")]
             anchor = tr.find("a")
+
             if anchor is not None:
                 for badge in anchor.select("span[class*=icoNew], span[class*=new]"):
                     badge.decompose()  # 제목 옆 'NEW' 표시
+
             title = text_of(anchor) or (cells[1] if len(cells) > 1 else "")
             posted = next((parse_date(c) for c in cells if re.fullmatch(r"\d{4}[-.]\d{2}[-.]\d{2}", c)), None)
             items.append(
@@ -68,13 +75,16 @@ class ShSource(Source):
                     meta={"담당부서": cells[2] if len(cells) > 2 else "", "상단고정": bool(cells) and not cells[0].isdigit()},
                 )
             )
+
         return items
 
     def parse_detail(self, item: ListItem, body: str) -> Detail:
         doc = soup(body)
         content = next((node for node in (doc.select_one(s) for s in BODY_SELECTORS) if node is not None), None)
+
         if content is None:
             raise ParseError(f"SH 상세 본문(td.cont)을 찾지 못했어요: {item.post_key}")
+
         return Detail(title=item.title, body_text=body_text(content), files=self.parse_files(doc))
 
     @staticmethod
@@ -82,15 +92,21 @@ class ShSource(Source):
         """[파일명 existFile('n')] 다음에 오는 [미리보기 htmlConverter.do]의 값으로 원본 주소를 만들어요."""
         files: list[FileRef] = []
         pending_name: str | None = None
+
         for anchor in doc.find_all("a"):
             onclick, href = anchor.get("onclick") or "", anchor.get("href") or ""
+
             if re.search(r"existFile\(", onclick):
                 pending_name = text_of(anchor)[:120]
                 continue
+
             if "htmlConverter.do" in href and pending_name:
                 query = query_of(abs_url(BASE, href))
+
                 if all(k in query for k in ("brd_id", "seq", "file_seq")):
                     params = {"brdId": query["brd_id"], "seq": query["seq"], "fileTp": query.get("data_tp", "A"), "fileSeq": query["file_seq"]}
                     files.append(FileRef(pending_name, f"{DOWNLOAD_URL}?" + urllib.parse.urlencode(params), len(files)))
+
                 pending_name = None
+
         return files

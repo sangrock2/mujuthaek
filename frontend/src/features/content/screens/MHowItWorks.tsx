@@ -16,9 +16,10 @@ import { MPage } from "@/shared/layout/Responsive";
 import { routes } from "@/shared/lib/routes";
 import { ScrollToTop } from "@/shared/ui/ScrollToTop";
 
-/** 「무주택자들은 어떻게 만들었나요」 (모바일) */
+// 「무주택자들은 어떻게 만들었나요」 (모바일)
 export function MHowItWorks() {
   const web = false;
+
   return (
     <MPage className="stitch-surface">
       <CustomerCenterHeader current={routes.howItWorks} sticky />

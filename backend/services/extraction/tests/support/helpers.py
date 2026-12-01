@@ -19,16 +19,21 @@ def example(name):
 
 def to_ai(node):
     """v1 → AI 출력: 근거는 quoteRefs로, 계산값은 제거."""
+
     if isinstance(node, dict):
         out = {}
+
         for key, value in node.items():
             if key == "evidenceIds":
                 out["quoteRefs"] = value
             elif key not in ("amountKrw", "regionCode", "applicationChannels"):
                 out[key] = to_ai(value)
+
         return out
+
     if isinstance(node, list):
         return [to_ai(x) for x in node]
+
     return node
 
 
@@ -42,7 +47,7 @@ def ai_part(data, sections=SECTIONS):
 
 
 def source_for(name, data):
-    # 바이트 그대로 읽습니다. read_text()는 줄바꿈을 바꿔 문서 해시가 달라집니다.
+    # 바이트 그대로 읽습니다. read_text()는 줄바꿈을 바꿔 문서 해시가 달라집니다
     text = (CONTRACTS / "examples" / "sources" / f"{name}.synthetic.txt").read_bytes().decode("utf-8")
     context = TrustedContext(
         input=data["input"],
@@ -52,6 +57,7 @@ def source_for(name, data):
         api_reference=None,
     )
     material = ExtractionMaterial(text=text, text_document_id="text1", units=(), units_document_id=None, files=())
+
     return AssemblyInput(context=context, material=material, regions=REGIONS)
 
 

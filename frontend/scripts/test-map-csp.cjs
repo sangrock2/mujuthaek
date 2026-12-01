@@ -24,13 +24,17 @@ const policy = (enabled) =>
 
 test("enabled map permits the SDK and its observed nested Kakao script host", () => {
   const p = policy(true);
-  for (const host of ["dapi.kakao.com", "t1.kakaocdn.net"])
+
+  for (const host of ["dapi.kakao.com", "t1.kakaocdn.net"]) {
     assert.ok(new Set(p["script-src"]).has(host));
+  }
 });
 test("enabled map permits the actual tile and UI image hosts", () => {
   const p = policy(true);
-  for (const host of ["t1.kakaocdn.net", "mts.kakaocdn.net"])
+
+  for (const host of ["t1.kakaocdn.net", "mts.kakaocdn.net"]) {
     assert.ok(new Set(p["img-src"]).has(host));
+  }
 });
 test("tile permission does not grant script execution or arbitrary outbound connections", () => {
   const p = policy(true);
@@ -43,6 +47,9 @@ test("tile permission does not grant script execution or arbitrary outbound conn
   assert.ok(!new Set(p["img-src"]).has("*.kakaocdn.net"));
 });
 test("disabled map grants no Kakao or Daum CDN permission", () => {
-  for (const sources of Object.values(policy(false)))
-    for (const source of sources) assert.doesNotMatch(source, /kakao|daum/);
+  for (const sources of Object.values(policy(false))) {
+    for (const source of sources) {
+      assert.doesNotMatch(source, /kakao|daum/);
+    }
+  }
 });

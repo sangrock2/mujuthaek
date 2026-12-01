@@ -26,17 +26,23 @@ def cited_sources(document: DocumentModel, material: ExtractionMaterial, traces:
     ]
     refs: dict[str, dict[str, Any]] = {}
     seen: set[str] = set()
+
     for text in _strings(traces):
         for token in TOKEN.findall(text):
             ref = token.rstrip(".-")
+
             if ref in seen or len(refs) >= MAX_REFS:
                 continue
+
             seen.add(ref)
             located = document.locate(ref)
+
             if located is None or not 1 <= located[0] <= len(documents):
                 continue
+
             order, page = located
             refs[ref] = {"documentId": documents[order - 1]["id"], "page": page, "text": document.text(ref)[:TEXT_CHARS]}
+
     return {"documents": documents, "refs": refs}
 
 

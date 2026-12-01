@@ -17,6 +17,7 @@ SOURCE = SOURCES["dcco"]
 def kinds(board_key):
     board = next(b for b in SOURCE.boards if b.key == board_key)
     items = SOURCE.parse_list(board, (FIXTURES / f"{board_key}-list.html").read_text(encoding="utf-8"), "")
+
     return {i.post_key: SOURCE.pre_classify(i) or cls.classify(i.title) for i in items}
 
 

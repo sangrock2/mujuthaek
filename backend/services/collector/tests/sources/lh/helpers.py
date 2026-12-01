@@ -25,6 +25,7 @@ def with_rows(list_body, rows):
     body = copy.deepcopy(list_body)
     base = body[1]["dsList"][0]
     body[1]["dsList"] = [{**base, **r, "ALL_CNT": str(len(rows))} for r in rows]
+
     return body
 
 
@@ -34,6 +35,7 @@ def myhome_body(base_body, rows):
     base = body["response"]["body"]["item"][0]
     body["response"]["body"]["item"] = [{**base, **r} for r in rows]
     body["response"]["body"]["totalCount"] = str(len(rows))
+
     return body
 
 
@@ -48,6 +50,7 @@ def taebaek_myhome_row(house_sn=1, **changes):
         "rentGtn": 14569000,
         "mtRntchrg": 87920,
     }
+
     return {**row, **changes}
 
 
@@ -74,9 +77,11 @@ class FakeLhClient:
 
     def _stamp(self, body):
         body = copy.deepcopy(body)
+
         for block in body if isinstance(body, list) else []:
             if "resHeader" in block:
                 block["resHeader"] = [{"RS_DTTM": str(next(self._clock)), "SS_CODE": "Y"}]
+
         return body
 
     def text(self, url, *, data=None, referer=None):
@@ -85,6 +90,7 @@ class FakeLhClient:
         assert params.pop("serviceKey", None) == KEY, "인증키가 주소에 없어요"
         self.calls.append(base)
         self.params.append(params)
+
         if base == config.LIST_URL:
             body = self.open_list if "CLSG_ST_DT" in params else (self.lookup(params) or EMPTY_LIST)
         elif base == config.DETAIL_URL:
@@ -94,19 +100,25 @@ class FakeLhClient:
         elif base.startswith(config.MYHOME_URL):
             if self.myhome_error is not None:
                 return self.myhome_error if isinstance(self.myhome_error, str) else json.dumps(self.myhome_error)
+
             kind = "rent" if base.endswith(config.MYHOME_LISTS["rent"]) else "sale"
+
             return json.dumps(myhome_body(self.myhome_base, self.myhome[kind]), ensure_ascii=False)
         else:
             raise AssertionError(f"예상하지 않은 요청: {base}")
+
         return json.dumps(self._stamp(body), ensure_ascii=False)
 
     def download(self, url, *, referer=None):
         self.calls.append(url)
         reply = self.files.get(url)
+
         if reply is None:
             raise FileRejected(f"없는 파일: {url}")
+
         if isinstance(reply, Exception):
             raise reply
+
         return reply
 
     def close(self):

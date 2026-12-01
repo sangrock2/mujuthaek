@@ -10,6 +10,7 @@ import { routes } from "@/shared/lib/routes";
 
 export function MLogin() {
   useLeaveIfLoggedIn();
+
   return (
     <div className="bg-surface text-text flex min-h-screen w-full flex-col">
       <header className="flex h-[56px] items-center px-[8px]">

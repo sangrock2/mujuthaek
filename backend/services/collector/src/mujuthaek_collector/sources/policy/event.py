@@ -68,4 +68,5 @@ def build_policy_event(
         "files": files,
         "reprocess": reprocess,
     }
+
     return new_event(EVENT_TYPE, PRODUCER, payload)

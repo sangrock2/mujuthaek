@@ -1,20 +1,15 @@
 package kr.mujuthaek.api.area.geocode;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.*;
+import java.util.*;
+import kr.mujuthaek.api.area.geocode.support.CallLimiter;
 import org.junit.jupiter.api.Test;
 
 class CallLimiterTest {
 
-  /** 기다리면 그만큼 시각이 가는 시계. */
+  // 기다리면 그만큼 시각이 가는 시계
   private static final class TestClock extends Clock {
     Instant now;
 
@@ -43,15 +38,15 @@ class CallLimiterTest {
   @Test
   void waitsWhenPerSecondIsFull() {
     var clock = new TestClock("2026-10-23T01:00:00Z");
-    var limiter =
-        new CallLimiter(
-            2,
-            100,
-            clock,
-            ms -> {
-              sleeps.add(ms);
-              clock.now = clock.now.plusMillis(ms);
-            });
+
+    var limiter = new CallLimiter(
+        2,
+        100,
+        clock,
+        ms -> {
+          sleeps.add(ms);
+          clock.now = clock.now.plusMillis(ms);
+        });
 
     assertThat(limiter.acquire()).isTrue();
     clock.now = clock.now.plusMillis(300);
@@ -77,7 +72,6 @@ class CallLimiterTest {
 
   @Test
   void rejectsZeroLimits() {
-    assertThatThrownBy(() -> new CallLimiter(0, 1, Clock.systemUTC(), sleeps::add))
-        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new CallLimiter(0, 1, Clock.systemUTC(), sleeps::add)).isInstanceOf(IllegalArgumentException.class);
   }
 }

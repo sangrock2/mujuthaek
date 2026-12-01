@@ -19,8 +19,10 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 DOC_EXTS = (".pdf", ".hwp", ".hwpx")
+
 # 종류는 '공고문'으로 올라오지만 본문이 아닌 붙임 파일
 ATTACHMENT_NAME = re.compile(r"^\s*(붙임|별첨)|배치표|가격표|공급대상\s*및\s*공급가격|주택\s*목록")
+
 # 개인정보·서식 파일: 받지 않아요. '예비자 모집공고문'은 공고문이라 명단 형태일 때만 걸러요
 SKIP_FILE = re.compile(
     r"명부|명단|(당첨자|예비자|대상자|선정자)\s*(발표|현황|순번)"
@@ -28,6 +30,7 @@ SKIP_FILE = re.compile(
 )
 SAME_DOC_RATIO = 0.8  # PDF와 HWP 파일명이 이만큼 비슷하면 같은 공고문으로 봐요
 SPREADSHEET_EXTS = (".xlsx", ".xls", ".xlsm")
+
 # 주택목록 엑셀 이름. 분양 공고의 '동호배치표'·'해약세대목록'·'동호판' 엑셀은 해당하지 않아요
 HOUSING_LIST_NAME = re.compile(r"주택\s*목록|공급\s*대상\s*주택|주택\s*내역")
 
@@ -55,6 +58,7 @@ def _stem(name: str) -> str:
     """파일명 비교용: 확장자·기호·'1page' 같은 꼬리를 빼고 글자만 남긴다."""
     lower = name.lower()
     stem = name.rsplit(".", 1)[0] if lower.endswith(DOC_EXTS) else name
+
     return re.sub(r"[^0-9A-Za-z가-힣]", "", stem.replace("1page", "")).lower()
 
 
@@ -77,9 +81,11 @@ def select_attachments(items: list[dict[str, str]]) -> Selection:
     corrected = [a for a in files if "정정" in a.kind]
     files = corrected or files
     docs = [a for a in files if a.name.lower().endswith(DOC_EXTS)]
+
     # 다 걸러지면 거르지 않는다: 붙임 이름이어도 공고문 자리에 그것 하나뿐이면 받는다
     main = [a for a in docs if not ATTACHMENT_NAME.search(a.name)] or docs
     extras = [a for a in files if a not in main]
     pdfs = [a for a in main if _is_pdf(a)]
     hwps = [a for a in main if not _is_pdf(a) and not any(SequenceMatcher(None, _stem(a.name), _stem(p.name)).ratio() >= SAME_DOC_RATIO for p in pdfs)]
+
     return Selection(pdfs + hwps, housing_lists, extras)

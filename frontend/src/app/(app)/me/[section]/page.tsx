@@ -15,7 +15,7 @@ export function generateStaticParams() {
 
 type Params = Promise<{ section: string }>;
 
-/** 내 정보 세부 화면: 모바일은 따로 그리고, 웹은 내 정보의 그 탭으로 열어요 */
+// 내 정보 세부 화면: 모바일은 따로 그리고, 웹은 내 정보의 그 탭으로 열어요
 export default function MeSectionPage({ params }: { params: Params }) {
   return (
     <Suspense fallback={null}>

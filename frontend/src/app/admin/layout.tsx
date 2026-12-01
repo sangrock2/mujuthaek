@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-/** 관리자는 PC 전용 화면이라 모바일 화면을 따로 두지 않아요. 관리자 권한이 있는 회원만 들어와요 */
+// 관리자는 PC 전용 화면이라 모바일 화면을 따로 두지 않아요. 관리자 권한이 있는 회원만 들어와요
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <AdminGuard>

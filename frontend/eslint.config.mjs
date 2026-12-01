@@ -13,7 +13,7 @@ const eslintConfig = defineConfig([
       globals: { self: "readonly", clients: "readonly", caches: "readonly" },
     },
   },
-  // Override default ignores of eslint-config-next.
+  // Override default ignores of eslint-config-next
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",

@@ -2,15 +2,12 @@ import { USE_MOCKS } from "@/shared/lib/api/config";
 import { useQuery } from "@tanstack/react-query";
 import { mockQuery } from "@/features/mock-query";
 import { announcements, faq, statesPreview, type FaqData } from "@/features/content/mocks/content";
-import { privacy, terms } from "@/features/content/mocks/content-legal";
 import { LEGAL_CONTACT } from "@/features/content/legal/documents";
 import { legalAnnouncements } from "@/features/content/legal/announcements";
 
 export const contentKeys = {
   announcements: ["content", "announcements"] as const,
   faq: ["content", "faq"] as const,
-  terms: ["content", "terms"] as const,
-  privacy: ["content", "privacy"] as const,
   statesPreview: ["content", "states-preview"] as const,
 };
 
@@ -58,14 +55,6 @@ liveFaq.mobile = liveFaq.web;
 
 export function useFaq() {
   return useQuery(mockQuery(contentKeys.faq, USE_MOCKS ? faq : liveFaq));
-}
-
-export function useTerms() {
-  return useQuery(mockQuery(contentKeys.terms, terms));
-}
-
-export function usePrivacy() {
-  return useQuery(mockQuery(contentKeys.privacy, privacy));
 }
 
 export function useStatesPreview() {

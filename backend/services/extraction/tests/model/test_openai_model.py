@@ -26,14 +26,17 @@ class FakeHTTP:
     def __call__(self, request, timeout):
         self.requests.append(request)
         self.timeouts.append(timeout)
+
         if self.error:
             raise self.error
+
         return io.BytesIO(json.dumps(self.payload).encode())
 
 
 def walk(node):
     if isinstance(node, dict):
         yield node
+
         for key, value in node.items():
             if key in ("properties", "$defs"):
                 for child in value.values():
@@ -49,11 +52,14 @@ def walk(node):
 def test_strict_schema_is_all_required_and_keeps_field_names(call):
     strict, optional = to_strict(call_schema(call.sections))
     Draft202012Validator.check_schema(strict)
+
     for node in walk(strict):
         assert not DROPPED_KEYWORDS.intersection(node)
         assert "oneOf" not in node and "allOf" not in node and "const" not in node
+
         if "properties" in node:
             assert set(node["required"]) == set(node["properties"]) and node["additionalProperties"] is False
+
     assert "unitRow" in optional
     text = json.dumps(strict)
     assert "$ref" not in text and "$defs" not in text  # 엄격 모드가 거부한 정의 참조를 모두 펼쳤는지
@@ -64,6 +70,7 @@ def test_strict_round_trip_accepts_example_after_null_fill_and_cleanup():
     sections = RULES.calls[0].sections
     part = ai_part(example("housing"), sections)
     strict, optional = to_strict(call_schema(sections))
+
     # strict 모드는 선택 칸도 모두 요구합니다: 모델은 선택 칸을 null로 보내고, drop_null_optionals가 다시 뺍니다
     filled = {
         **part,
@@ -86,6 +93,7 @@ def test_strict_round_trip_accepts_example_after_null_fill_and_cleanup():
 
 def response_payload(text, status="completed", reason=None, refusal=False, usage=None):
     content = [{"type": "refusal", "refusal": "no"}] if refusal else [{"type": "output_text", "text": text}]
+
     return {
         "model": "gpt-6-luna",
         "status": status,
@@ -159,14 +167,17 @@ def test_parse_stop_reasons(payload, stop):
 def test_http_errors_are_classified_without_body(status, transient):
     body = io.BytesIO(json.dumps({"error": {"code": "rate_limit_exceeded", "message": "echo " + FAKE_KEY}}).encode())
     error = urllib.error.HTTPError("https://api.openai.com/v1/responses", status, "x", {}, body)
+
     with pytest.raises(ModelError) as caught:
         OpenAIResponsesModel(FAKE_KEY, opener=FakeHTTP(error=error)).complete(request_for())
+
     assert caught.value.transient is transient and FAKE_KEY not in str(caught.value)
 
 
 def test_network_error_is_transient():
     with pytest.raises(ModelError) as caught:
         OpenAIResponsesModel(FAKE_KEY, opener=FakeHTTP(error=urllib.error.URLError("down"))).complete(request_for())
+
     assert caught.value.transient
 
 
@@ -182,7 +193,8 @@ def test_cost_and_budget_guard():
     usage = {"input_tokens": 1_000_000, "output_tokens": 1_000_000, "input_tokens_details": {"cached_tokens": 500_000, "cache_write_tokens": 100_000}}
     payload = response_payload("{}", usage=usage)
     response = OpenAIResponsesModel(FAKE_KEY, opener=FakeHTTP(payload)).complete(request_for())
-    # 272K 초과 요청은 전체 입력·캐시 2배, 출력 1.5배 요율을 적용해요.
+
+    # 272K 초과 요청은 전체 입력·캐시 2배, 출력 1.5배 요율을 적용해요
     expected = ((400_000 * 0.10 + 500_000 * 0.01 + 100_000 * 0.125) * 2 + 1_000_000 * 0.50 * 1.5) / 1_000_000
     assert cost_usd("gpt-6-luna", response) == pytest.approx(expected)
 
@@ -315,6 +327,7 @@ def test_stream_reads_completed_response_and_sends_stream_flag():
     response = model.complete(request_for(0))
     assert response.stop_reason is StopReason.END and response.input_tokens == 1000
     assert json.loads(http.requests[0].data)["stream"] is True
+
     # 호출 캐시 열쇠는 받는 방식과 상관없이 같습니다
     plain = OpenAIResponsesModel(FAKE_KEY, opener=http)
     assert model.cache_identity(request_for(0)) == plain.cache_identity(request_for(0))
@@ -350,12 +363,16 @@ def test_stream_aborted_call_reuses_cached_input_of_the_same_source():
 
 def test_stream_failed_event_and_missing_end_are_transient_errors():
     failed = FakeStream([{"type": "response.failed", "response": {"error": {"code": "server_error", "message": "x"}}}])
+
     with pytest.raises(ModelError) as error:
         OpenAIResponsesModel(FAKE_KEY, opener=failed, stream=True).complete(request_for(0))
+
     assert error.value.transient and error.value.code == "STREAM_FAILED"
     cut = FakeStream(deltas('{"quotes":['))
+
     with pytest.raises(ModelError) as error:
         OpenAIResponsesModel(FAKE_KEY, opener=cut, stream=True).complete(request_for(0))
+
     assert error.value.transient and error.value.code == "INCOMPLETE_READ"
 
 
@@ -363,18 +380,23 @@ def test_stream_whole_call_wait_limit():
     ticks = iter(range(0, 10_000, 400))
     http = FakeStream(deltas("x" * 5_000))
     model = OpenAIResponsesModel(FAKE_KEY, opener=http, stream=True, clock=lambda: next(ticks))
+
     with pytest.raises(ModelError) as error:
         model.complete(request_for(0))
+
     assert error.value.code == "TIMEOUT"
 
 
 @pytest.mark.parametrize("code", ["credit_balance_exhausted", "project_spend_limit_exceeded", "insufficient_quota"])
 def test_stream_billing_limit_does_not_request_immediate_retry(code):
     http = FakeStream([{"type": "response.failed", "response": {"error": {"code": code}}}])
+
     with pytest.raises(ModelError) as error:
         OpenAIResponsesModel(FAKE_KEY, opener=http, stream=True).complete(request_for(0))
+
     assert not error.value.transient and error.value.code == "BILLING_LIMIT"
-    # 사용량이 없는 스트림 실패의 보수적인 비용 처리는 줄이지 않아요.
+
+    # 사용량이 없는 스트림 실패의 보수적인 비용 처리는 줄이지 않아요
     assert error.value.maybe_billed
 
 
@@ -382,6 +404,8 @@ def test_stream_billing_limit_does_not_request_immediate_retry(code):
 def test_http_429_billing_limit_is_not_a_rate_limit_retry(code):
     response = io.BytesIO(json.dumps({"error": {"code": code}}).encode())
     http = FakeHTTP(error=urllib.error.HTTPError("https://api.openai.com/v1/responses", 429, "quota", {}, response))
+
     with pytest.raises(ModelError) as error:
         OpenAIResponsesModel(FAKE_KEY, opener=http).complete(request_for(0))
+
     assert not error.value.transient and error.value.code == "HTTP_429"

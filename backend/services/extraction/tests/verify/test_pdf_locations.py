@@ -40,8 +40,10 @@ def test_several_pdfs_use_the_attachment_header_before_the_quote():
     pages = evidence_pages(made, {"pdf-text": text})
     pdfs = [("file-1", "공고문.pdf"), ("file-3", "정정.pdf")]
     assert page_documents(made, pages, text, "pdf-text", pdfs) == {"ev-0": "file-1", "ev-1": "file-1", "ev-2": "file-3"}
+
     # 머리의 차례와 이름이 맞지 않으면(다른 PDF일 수 있음) 정하지 않아요
     assert page_documents(made, pages, text, "pdf-text", [("file-1", "공고문.pdf"), ("file-3", "다른.pdf")]) == {"ev-0": "file-1", "ev-1": "file-1"}
+
     # 머리가 없는데 PDF가 여럿이면 어느 것인지 몰라요
     plain = "--- 1쪽 ---\n공고 개요"
     made = _evidence(plain, "공고 개요")
@@ -109,6 +111,7 @@ def test_document_model_locates_ids_under_page_marks_only():
     assert doc.locate("p1.2") == (1, 1) and doc.locate("p2.1") == (1, 2)
     assert doc.locate("t1-1") == (1, 1) and doc.locate("t1-1.r0.c1") == (1, 1)
     assert doc.locate("d2.p1.1") == (2, 1)
+
     # 쪽 표시 앞의 수집 글자 줄(p1.1)·엑셀·그림 판독 묶음은 PDF 쪽이 아니에요. 없는 행·id도 없음
     assert doc.locate("p1.1") is None and doc.locate("x1.t1.r0") is None and doc.locate("g1.1") is None
     assert doc.locate("t1-1.r9") is None and doc.locate("p9.1") is None
@@ -139,8 +142,10 @@ def test_cited_sources_keep_only_ids_used_in_the_trace():
 
 def _usage(traces, sources=None):
     v2 = {"workers": [], "calls": [], "traces": traces}
+
     if sources is not None:
         v2["sources"] = sources
+
     return {"totals": {}, "v2": v2}
 
 
@@ -159,6 +164,7 @@ def test_trace_view_passes_recorded_sources_or_guesses_pages_for_old_jobs():
         "t3-1.r2.c1": {"documentId": "file-1", "page": 3, "text": None},
         "d2.p1.1": {"documentId": "file-2", "page": 1, "text": None},
     }  # 쪽 수를 넘는 쪽·엑셀 묶음·없는 PDF는 빼요
+
     # 수집 글자 뒤에 PDF를 붙인 작업: 수집 글자 줄도 p1.N이라 첫 PDF 1쪽 줄은 정하지 않아요
     assert "p1.3" not in trace_view(_usage(traces), pdfs, text_led=True)["refs"]
     assert trace_view(_usage(traces))["refs"] == {}  # PDF가 없는 작업

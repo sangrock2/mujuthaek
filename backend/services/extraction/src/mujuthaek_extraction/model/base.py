@@ -52,6 +52,7 @@ class ToolTurn:
 
     calls: tuple[ToolCall, ...]
     results: tuple[str, ...]
+
     # 이 차례 뒤에 덧붙이는 사용자 글(같은 담당을 다시 맡길 때 새 지시). 있으면 도구 결과 다음에 사용자 메시지로 보냅니다
     note: str | None = None
 
@@ -66,15 +67,19 @@ class ModelRequest:
     output_schema: dict[str, Any]  # 제공자 어댑터가 Structured Output 제약에 맞게 바꿔 보낼 수 있습니다(결정 E5)
     max_output_tokens: int
     images: tuple[ModelImage, ...] = ()
+
     # 같은 공고의 모든 호출이 함께 쓰는 출력 형식(맡은 섹션만 채움). 제공자 출력 형식이 프롬프트 앞에 붙는 경우 호출마다 형식이 달라
     # 원문 캐시가 깨지므로(실측 OpenAI: 캐시 읽기 0건), 어댑터가 켜져 있으면 이것을 보냅니다. 응답 검사는 output_schema로 합니다
     shared_schema: dict[str, Any] | None = None
+
     # 도구를 쓰는 요청(재확인 에이전트). tools가 있으면 모델은 답 대신 도구 호출을 돌려주고(ModelResponse.tool_calls),
     # 다음 요청에 앞선 차례(turns)를 붙여 이어 갑니다. 반복은 모델 층이 아니라 부르는 쪽이 하므로 한 차례가 complete() 한 번입니다
     tools: tuple[ToolSpec, ...] = ()
     turns: tuple[ToolTurn, ...] = ()
+
     # 이 차례에 반드시 부를 도구 이름(재확인 에이전트의 마지막 차례 submit_fix). 도구 목록은 그대로 두어 앞 차례의 입력 캐시를 이어 씁니다
     forced_tool: str | None = None
+
     # 한 차례에 도구 여럿을 부를 수 있게(에이전트 방식: 쪽 여러 개를 한 차례에 읽어 차례 수를 줄임). 재확인 에이전트는 하나씩
     parallel_tools: bool = False
 
@@ -84,6 +89,7 @@ class ModelRequest:
         calls = [text for turn in self.turns for c in turn.calls for text in (c.name, c.arguments)]
         results = [r for turn in self.turns for r in turn.results]
         notes = [turn.note or "" for turn in self.turns]
+
         return [*specs, *calls, *results, *notes]
 
 
@@ -121,12 +127,18 @@ class ExtractionModel(Protocol):
 def supports_tools(model: Any) -> bool:
     """감싼 모델(사용량·예산·캐시·대체)을 따라가 실제 제공자가 도구 호출을 지원하는지 봅니다.
     제공자는 클래스 속성 supports_tools로 알립니다. 대체 감싸기(FallbackOnErrorModel)는 먼저 부르는 쪽(primary)을 봅니다."""
+
     for _ in range(10):  # 감싸기는 몇 겹뿐입니다
         flag = getattr(type(model), "supports_tools", None)
+
         if isinstance(flag, bool):
             return flag
+
         inner = getattr(model, "primary", None) or getattr(model, "model", None)
+
         if inner is None or isinstance(inner, str):
             return False
+
         model = inner
+
     return False

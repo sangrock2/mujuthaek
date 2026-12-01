@@ -16,10 +16,13 @@ from types import ModuleType
 def contracts_dir() -> Path:
     if os.getenv("CONTRACTS_DIR"):
         return Path(os.environ["CONTRACTS_DIR"])
+
     for parent in Path(__file__).resolve().parents:
         candidate = parent / "contracts"
+
         if (candidate / "tools" / "validate_contracts.py").is_file():
             return candidate
+
     raise FileNotFoundError("contracts/ 폴더를 찾지 못했어요 (CONTRACTS_DIR로 지정할 수 있어요)")
 
 
@@ -29,4 +32,5 @@ def tools() -> ModuleType:
     spec = importlib.util.spec_from_file_location("mujuthaek_contract_tools", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+
     return module

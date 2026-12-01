@@ -10,53 +10,65 @@ import type {
 import { formatWon } from "@/shared/lib/money";
 export { formatWon } from "@/shared/lib/money";
 
-/** 원문에 금액이 없으면 "원문 확인" */
+// 원문에 금액이 없으면 "원문 확인"
 export const formatWonOr = (won: number | null) => (won === null ? "원문 확인" : formatWon(won));
 
-/** 호마다 다르면 범위: "15만 4,990원 ~ 16만 7,670원" */
+// 호마다 다르면 범위: "15만 4,990원 ~ 16만 7,670원"
 export const formatWonRange = (won: number | null, max?: number) =>
   won === null || max === undefined ? formatWonOr(won) : `${formatWon(won)} ~ ${formatWon(max)}`;
 
-/** 공고 상세 맨 위 마감 표시 */
+// 공고 상세 맨 위 마감 표시
 export const dueText = (n: { dday: number; dueLabel?: string }) => n.dueLabel ?? `마감 D-${n.dday}`;
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
-/**
- * "2026-10-12" → "10월 12일 (월)" · 해가 다르면 연도도 붙여요.
- * 공고에 월이나 해만 적힌 날짜도 와요: "2027-03" → "3월", "2027" → "2027년" (일·요일은 지어내지 않아요)
- */
+// "2026-10-12" → "10월 12일 (월)" · 해가 다르면 연도도 붙여요
+// 공고에 월이나 해만 적힌 날짜도 와요: "2027-03" → "3월", "2027" → "2027년" (일·요일은 지어내지 않아요)
 export function formatDay(ymd: string, withYear = false): string {
   const [y, m, d] = ymd.split("-").map(Number);
-  if (!m) return `${y}년`;
+
+  if (!m) {
+    return `${y}년`;
+  }
+
   const year = withYear ? `${y}년 ` : "";
-  if (!d) return `${year}${m}월`;
+
+  if (!d) {
+    return `${year}${m}월`;
+  }
+
   const wd = weekdays[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+
   return `${year}${m}월 ${d}일 (${wd})`;
 }
 
-/** 올해 (한국 날짜) */
+// 올해 (한국 날짜)
 const thisYear = (now: Date) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now).slice(0, 4);
 
-/**
- * 시작 ~ 끝. 하루면 하나만. 올해가 아닌 날짜는 연도를 붙이고(예전엔 다음 해 「2월 24일」에 연도가 없어 올해로 읽혔어요), 해가 바뀌면
- * 끝에도 붙여요: "12월 14일 (월) ~ 2027년 1월 14일 (목)" · "2027년 2월 24일 (수)" · "2027년 1월 4일 (월) ~ 1월 8일 (금)"
- */
+// 시작 ~ 끝. 하루면 하나만. 올해가 아닌 날짜는 연도를 붙이고(예전엔 다음 해 「2월 24일」에 연도가 없어 올해로 읽혔어요), 해가 바뀌면
+// 끝에도 붙여요: "12월 14일 (월) ~ 2027년 1월 14일 (목)" · "2027년 2월 24일 (수)" · "2027년 1월 4일 (월) ~ 1월 8일 (금)"
 export function formatPeriod(
   start: string | null,
   end: string | null,
   now = new Date(),
 ): string | null {
-  if (!start && !end) return null;
+  if (!start && !end) {
+    return null;
+  }
+
   const year = thisYear(now);
+
   if (!start || !end || start === end) {
     const day = (start ?? end)!;
+
     return formatDay(day, day.slice(0, 4) !== year);
   }
+
   const startYear = start.slice(0, 4);
   const endYear = end.slice(0, 4);
   const startWithYear = startYear !== year;
+
   return `${formatDay(start, startWithYear)} ~ ${formatDay(end, endYear !== startYear)}`;
 }
 
@@ -72,7 +84,7 @@ export const sectionTitles: Record<NoticeSectionKey, { toc: string; heading: str
   contacts: { toc: "문의처", heading: "문의처" },
 };
 
-/** 내용이 있는 섹션만 목차 순서대로 */
+// 내용이 있는 섹션만 목차 순서대로
 export function visibleSections(doc: NoticeDoc): NoticeSectionKey[] {
   const has: Record<NoticeSectionKey, boolean> = {
     eligibility: doc.eligibility.length > 0,
@@ -85,6 +97,7 @@ export function visibleSections(doc: NoticeDoc): NoticeSectionKey[] {
     living: doc.living.length > 0,
     contacts: doc.contacts.length > 0,
   };
+
   return (
     [
       "eligibility",

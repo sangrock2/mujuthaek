@@ -64,6 +64,7 @@ export function MScore() {
           const item = pointsOf(key);
           const max = scoreMax[key];
           const points = item?.points ?? null;
+
           return (
             <section
               key={key}

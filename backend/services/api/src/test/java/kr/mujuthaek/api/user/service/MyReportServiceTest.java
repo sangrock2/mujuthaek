@@ -6,17 +6,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.area.service.AreaReportService;
 import kr.mujuthaek.api.common.dto.response.MyReportResponse;
-import kr.mujuthaek.api.notice.service.NoticeQueryService;
-import kr.mujuthaek.api.notice.service.NoticeReportQueryService;
-import kr.mujuthaek.api.notice.service.NoticeSummary;
+import kr.mujuthaek.api.notice.service.*;
+import kr.mujuthaek.api.notice.service.model.NoticeSummary;
 import org.junit.jupiter.api.Test;
 
-/** 내 제보: 공고 쪽 제보와 생활권 제보를 합쳐 최근 것부터, 생활권 제보에는 공고 제목·화면을 채워요 (DB 없이). */
+// 내 제보: 공고 쪽 제보와 생활권 제보를 합쳐 최근 것부터, 생활권 제보에는 공고 제목·화면을 채워요 (DB 없이)
 class MyReportServiceTest {
 
   final NoticeReportQueryService noticeReports = mock(NoticeReportQueryService.class);
@@ -34,6 +31,7 @@ class MyReportServiceTest {
     MyReportResponse notice = report("NOTICE", UUID.randomUUID(), "2026-10-29T09:00:00+09:00");
     when(noticeReports.mine(me, MyReportService.LIMIT)).thenReturn(List.of(general, notice));
     when(areaReports.mine(me, MyReportService.LIMIT)).thenReturn(List.of(area));
+
     when(notices.findSummaries(any()))
         .thenReturn(
             Map.of(
@@ -51,13 +49,15 @@ class MyReportServiceTest {
                     List.of(),
                     false,
                     "/",
-                    null)));
+                    null
+                )
+            )
+        );
 
     List<MyReportResponse> mine = service.mine(me);
 
-    assertThat(mine)
-        .extracting(MyReportResponse::kind)
-        .containsExactly("AREA", "GENERAL", "NOTICE");
+    assertThat(mine).extracting(MyReportResponse::kind).containsExactly("AREA", "GENERAL", "NOTICE");
+
     MyReportResponse filled = mine.getFirst();
     assertThat(filled.targetId()).isEqualTo(remaining); // 합쳐진 공고는 남은 공고로
     assertThat(filled.targetTitle()).isEqualTo("서리풀 아트타운");
@@ -78,6 +78,7 @@ class MyReportServiceTest {
         null,
         OffsetDateTime.parse(at),
         null,
-        target == null ? null : "/notices/" + target);
+        target == null ? null : "/notices/" + target
+    );
   }
 }

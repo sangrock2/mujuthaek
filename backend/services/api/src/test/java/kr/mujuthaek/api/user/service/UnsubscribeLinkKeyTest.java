@@ -7,21 +7,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.Optional;
-import java.util.UUID;
+import java.time.*;
+import java.util.*;
 import kr.mujuthaek.api.common.exception.CustomException;
 import kr.mujuthaek.api.user.repository.NotificationEmailRepository;
 import kr.mujuthaek.api.user.repository.NotificationEmailRepository.Saved;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionOperations;
 
-/**
- * 수신 거부 링크 서명: 전용 키가 있으면 새 링크(v2)를 전용 키로 서명하고, 전에 보낸 링크(v1, 내부 토큰)도 받아요. 내부 토큰을 바꾸면 v1만 깨지고 v2는
- * 그대로예요 (2026-11-16 보안 감사 L-15).
- */
+// 수신 거부 링크 서명: 전용 키가 있으면 새 링크(v2)를 전용 키로 서명하고, 전에 보낸 링크(v1, 내부 토큰)도 받아요. 내부 토큰을 바꾸면 v1만 깨지고 v2는
+// 그대로예요 (2026-11-16 보안 감사 L-15)
 class UnsubscribeLinkKeyTest {
 
   private static final Instant NOW = Instant.parse("2026-11-16T01:00:00Z");
@@ -49,7 +44,8 @@ class UnsubscribeLinkKeyTest {
         Clock.fixed(NOW, ZoneOffset.UTC),
         TransactionOperations.withoutTransaction(),
         internalToken,
-        unsubscribeKey);
+        unsubscribeKey
+    );
   }
 
   private String link(EmailNotificationService service) {

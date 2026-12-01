@@ -28,6 +28,7 @@ def default_regions() -> Any:
 
     fields = Settings.__dataclass_fields__
     path, when = fields["region_table"].default, fields["region_table_date"].default
+
     try:
         return RegionCodeTable.from_csv(path, when)
     except OSError:
@@ -39,12 +40,17 @@ def build_judgment(candidate: dict[str, Any], regions: Any = None, *, approved: 
     approved: 검수자가 승인한 결과(추출 검수 사유로는 inReview를 붙이지 않음).
     pages: 근거 ID → PDF 쪽 번호(judgment/pages.py). 있으면 조건·안내의 page를 그 항목 근거의 쪽으로 채웁니다."""
     builder = BUILDERS.get(candidate["input"]["field"])
+
     if builder is None:
         return None
+
     # 거꾸로 된 범위·빈 글자는 그 조건만 확인 필요 질문으로(값 하나 때문에 틀 전체가 버려지지 않게)
     frame = repair(builder(candidate, regions if regions is not None else default_regions(), approved=approved))
+
     if frame is not None and pages:
         fill_pages(frame, quote_pages(candidate, pages))
+
     if frame is None or frame_errors(frame):
         return None
+
     return frame

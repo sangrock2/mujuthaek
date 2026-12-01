@@ -39,28 +39,37 @@ class SourceInstallation(unittest.TestCase):
         validations = 0
         def command(*args):
             nonlocal validations
+
             if args[-1] == '-t':
                 validations += 1
+
                 if fail and validations == 1:
                     raise RuntimeError('synthetic nginx validation failure')
+
             return ''
+
         with ExitStack() as stack:
             for key, value in [('ROOT', self.root), ('BASE', self.base), ('ARCHIVE', self.archive),
                                ('EXPECTED', hashlib.sha256(self.archive.read_bytes()).hexdigest())]:
                 stack.enter_context(patch.object(installer, key, value))
+
             stack.enter_context(patch.object(os, 'name', 'posix'))
             stack.enter_context(patch.object(os, 'geteuid', return_value=0, create=True))
             stack.enter_context(patch.object(installer.subprocess, 'run', side_effect=lambda args: SimpleNamespace(
                 returncode=0 if args[-1].endswith('.timer') and active else 1)))
             mock = stack.enter_context(patch.object(installer, 'run', side_effect=command))
+
             with redirect_stdout(io.StringIO()):
                 installer.main()
+
             return mock
 
     def test_failed_reload_restores_public_files_removes_added_files_and_preserves_secrets(self):
         self.package({'backend/infra/deploy/personal/nginx/default.conf': b'new invalid gateway', 'backend/new.py': b'new'})
+
         with self.assertRaisesRegex(RuntimeError, 'synthetic nginx'):
             self.run_install(fail=True)
+
         self.assertEqual(self.config.read_bytes(), b'old gateway')
         self.assertFalse((self.root / 'backend/new.py').exists())
         self.assertEqual(self.secret.read_bytes(), b'synthetic private configuration')
@@ -73,6 +82,8 @@ class SourceInstallation(unittest.TestCase):
 
     def test_private_runtime_archive_member_is_rejected_before_any_mutation(self):
         self.package({'backend/infra/deploy/personal/runtime/private.data': b'refuse'})
+
         with self.assertRaisesRegex(RuntimeError, 'archive member'):
             self.run_install()
+
         self.assertEqual(self.config.read_bytes(), b'old gateway')

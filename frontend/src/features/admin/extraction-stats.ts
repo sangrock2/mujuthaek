@@ -3,20 +3,20 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
 
-/** 상태 묶음: 자동 게시 COMPLETED · 부분 게시 PARTIAL · 검수로 감 IN_REVIEW·INTAKE_REVIEW·APPROVED · 실패 FAILED·WAITING_SOURCE·INTERRUPTED · 그 밖 */
+// 상태 묶음: 자동 게시 COMPLETED · 부분 게시 PARTIAL · 검수로 감 IN_REVIEW·INTAKE_REVIEW·APPROVED · 실패 FAILED·WAITING_SOURCE·INTERRUPTED · 그 밖
 export type StatusGroup = "AUTO" | "PARTIAL" | "REVIEW" | "FAILED" | "OTHER";
 export type StopKind = "CALL_LIMIT" | "BUDGET" | "OUTPUT_LIMIT" | "ERROR";
 
 export type ExtractionStats = {
   days: number;
-  /** 기간 첫날·마지막 날(한국 시간, YYYY-MM-DD) */
+  // 기간 첫날·마지막 날(한국 시간, YYYY-MM-DD)
   since: string;
   until: string;
-  /** 처리 작업 수(다시 처리 포함) */
+  // 처리 작업 수(다시 처리 포함)
   jobs: number;
-  /** 처리 공고 수(원본·버전 하나) */
+  // 처리 공고 수(원본·버전 하나)
   notices: number;
-  /** 기간 비용(작업 cost_usd 합, 예산 기준 추정 달러) */
+  // 기간 비용(작업 cost_usd 합, 예산 기준 추정 달러)
   costUsd: number;
   costPerNotice: { avgUsd: number | null; maxUsd: number | null };
   statuses: {
@@ -27,7 +27,7 @@ export type ExtractionStats = {
       costUsd: number;
       ratio: number | null;
     }[];
-    /** 원래 상태(마지막 작업)별 공고 수 */
+    // 원래 상태(마지막 작업)별 공고 수
     byStatus: Record<string, number>;
     publishedWithoutReview: number;
     publishedWithoutReviewRatio: number | null;
@@ -45,14 +45,14 @@ export type ExtractionStats = {
     rawVersion: number | null;
   }[];
   usage: {
-    /** 작업 기록을 본 작업 수(최근 limit개까지) */
+    // 작업 기록을 본 작업 수(최근 limit개까지)
     jobs: number;
     v2Jobs: number;
     costUsd: number;
     inputTokens: number;
     cachedTokens: number;
     outputTokens: number;
-    /** 캐시로 읽은 입력 비율(캐시 읽기 ÷ 입력 토큰) */
+    // 캐시로 읽은 입력 비율(캐시 읽기 ÷ 입력 토큰)
     cachedRatio: number | null;
     byAgent: {
       agent: string;
@@ -63,14 +63,14 @@ export type ExtractionStats = {
     }[];
     stops: {
       total: number;
-      /** 멈춤이 하나라도 있는 작업 수 */
+      // 멈춤이 하나라도 있는 작업 수
       jobs: number;
       byKind: { kind: StopKind; label: string; count: number }[];
       byAgent: { agent: string | null; label: string; count: number }[];
     };
-    /** 넣기(add_…) 결과가 거절·오류인 횟수 */
+    // 넣기(add_…) 결과가 거절·오류인 횟수
     addRejections: number;
-    /** 끝까지 넣지 못한 항목 수 */
+    // 끝까지 넣지 못한 항목 수
     rejectedLeft: number;
     resolver: { agents: number; adopted: number; conversations: number };
     limit: number;
@@ -91,7 +91,7 @@ export function useExtractionStats(days: number) {
   });
 }
 
-/** 목업: 기간 길이에 맞춘 그럴듯한 예(금액은 실제 측정 범위, 공고당 $0.01~0.06) */
+// 목업: 기간 길이에 맞춘 그럴듯한 예(금액은 실제 측정 범위, 공고당 $0.01~0.06)
 export function mockExtractionStats(days: number): ExtractionStats {
   const until = new Date("2026-11-11T00:00:00Z");
   const daily = Array.from({ length: days }, (_, i) => {
@@ -99,6 +99,7 @@ export function mockExtractionStats(days: number): ExtractionStats {
     d.setUTCDate(d.getUTCDate() - (days - 1 - i));
     const notices = [3, 5, 0, 7, 4, 2, 6, 8, 1, 4][i % 10]!;
     const jobs = notices + (i % 4 === 0 && notices > 0 ? 1 : 0);
+
     return {
       date: d.toISOString().slice(0, 10),
       jobs,
@@ -134,6 +135,7 @@ export function mockExtractionStats(days: number): ExtractionStats {
     ["selection", "선정 담당", 0.05, 2],
     ["v1", "V1 방식 호출(그림 판독·재확인 등)", 0.04, 1],
   ];
+
   return {
     days,
     since: daily[0]!.date,

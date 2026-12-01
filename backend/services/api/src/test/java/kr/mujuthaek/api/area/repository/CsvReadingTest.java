@@ -1,24 +1,18 @@
 package kr.mujuthaek.api.area.repository;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
-import java.io.BufferedInputStream;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import kr.mujuthaek.api.area.domain.AreaSource;
+import java.io.*;
+import java.nio.charset.*;
+import kr.mujuthaek.api.area.domain.enums.AreaSource;
 import org.junit.jupiter.api.Test;
 
-/** 머리줄 읽기와 빈 줄 건너뛰기. */
+// 머리줄 읽기와 빈 줄 건너뛰기
 class CsvReadingTest {
 
   @Test
   void parsesQuotedHeaderCells() {
-    assertThat(CsvHeader.parse("\"상가업소번호\",\"상호명\",\"예술, 스포츠\",\"따옴표\"\"칸\""))
-        .containsExactly("상가업소번호", "상호명", "예술, 스포츠", "따옴표\"칸");
+    assertThat(CsvHeader.parse("\"상가업소번호\",\"상호명\",\"예술, 스포츠\",\"따옴표\"\"칸\"")).containsExactly("상가업소번호", "상호명", "예술, 스포츠", "따옴표\"칸");
     assertThat(CsvHeader.parse("정류장번호, 정류장명 ,위도")).containsExactly("정류장번호", "정류장명", "위도");
   }
 
@@ -32,15 +26,12 @@ class CsvReadingTest {
   @Test
   void readsCp949Header() throws IOException {
     Charset cp949 = AreaSource.Charsets.CP949;
-    assertThat(CsvHeader.read(buffered("정류장번호,정류장명\n", cp949), cp949))
-        .containsExactly("정류장번호", "정류장명");
+    assertThat(CsvHeader.read(buffered("정류장번호,정류장명\n", cp949), cp949)).containsExactly("정류장번호", "정류장명");
   }
 
   @Test
   void emptyFileFails() {
-    assertThatThrownBy(
-            () -> CsvHeader.read(buffered("", StandardCharsets.UTF_8), StandardCharsets.UTF_8))
-        .isInstanceOf(AreaLoadException.class)
+    assertThatThrownBy(() -> CsvHeader.read(buffered("", StandardCharsets.UTF_8), StandardCharsets.UTF_8)).isInstanceOf(AreaLoadException.class)
         .hasMessageContaining("비어");
   }
 
@@ -59,9 +50,7 @@ class CsvReadingTest {
   }
 
   private static String skipBlank(String text) throws IOException {
-    try (InputStream in =
-        new BlankLineSkippingInputStream(
-            new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)))) {
+    try (InputStream in = new BlankLineSkippingInputStream(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)))) {
       return new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
   }

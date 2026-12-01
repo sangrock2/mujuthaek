@@ -6,10 +6,9 @@ import kr.mujuthaek.api.common.event.NoticeLocationsChanged;
 import kr.mujuthaek.api.notice.domain.CompletedNotice;
 import kr.mujuthaek.api.notice.dto.request.NoticeListFilter;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.*;
 
-/** 지역 코드 5자리 규칙(2026-10-20 결정): 서비스는 앞 5자리만 쓰고, 시군구 자리 000은 시도 단위예요. */
+// 지역 코드 5자리 규칙(2026-10-20 결정): 서비스는 앞 5자리만 쓰고, 시군구 자리 000은 시도 단위예요
 class NoticeRegionTest {
 
   private static ObjectNode example() {
@@ -26,15 +25,20 @@ class NoticeRegionTest {
     ArrayNode locations = (ArrayNode) detail(envelope).path("locations");
     ObjectNode first = (ObjectNode) locations.get(0);
     locations.removeAll();
+
     for (int i = 0; i < codes.length; i++) {
       ObjectNode location = first.deepCopy();
+
       if (i > 0) {
         location.put("id", "location-" + i); // 첫 위치 ID는 다른 항목이 가리키므로 그대로
       }
+
       location.put("regionCode", codes[i]);
       locations.add(location);
     }
+
     ((ObjectNode) envelope.path("payload")).put("regionCode", regionCode);
+
     return ExtractionEvent.from(envelope);
   }
 
@@ -77,21 +81,28 @@ class NoticeRegionTest {
     ObjectNode payload = (ObjectNode) envelope.path("payload");
     ObjectNode quality = (ObjectNode) detail(envelope).path("quality");
     ArrayNode held = payload.putArray("heldItems");
+
     for (String target : new String[] {"/notice/announcedOn", "/notice/supplyType"}) {
       ObjectNode item = held.addObject();
+
       item.put("target", target);
       item.put("extent", "ITEM");
       item.putArray("codes").add("API_MISMATCH");
       item.put("description", "확인이 필요합니다.");
     }
+
     quality.set("heldItems", held.deepCopy());
+
     ArrayNode issues = quality.putArray("reviewIssues");
+
     for (String target : new String[] {"/notice/announcedOn", "/notice/supplyType"}) {
       ObjectNode issue = issues.addObject();
+
       issue.put("code", "API_MISMATCH");
       issue.put("target", target);
       issue.put("description", "확인이 필요합니다.");
     }
+
     ((ObjectNode) quality.path("verification")).put("status", "PARTIALLY_PASSED");
     payload.put("reviewStatus", "PARTIALLY_PASSED");
 
@@ -118,6 +129,7 @@ class NoticeRegionTest {
     ObjectNode envelope = example();
     ArrayNode locations = (ArrayNode) detail(envelope).path("locations");
     ObjectNode said = ((ObjectNode) locations.get(0)).deepCopy();
+
     said.put("id", "location-nationwide");
     said.put("region", "전국");
     locations.add(said);
@@ -132,26 +144,33 @@ class NoticeRegionTest {
     ObjectNode envelope = example();
     ArrayNode locations = (ArrayNode) detail(envelope).path("locations");
     ObjectNode first = (ObjectNode) locations.get(0);
+
     first.put("kind", "AREA").put("region", "대구").put("regionCode", "2700000000");
+
     ObjectNode second = first.deepCopy();
+
     second.put("id", "area-gyeongbuk").put("region", "경북").put("regionCode", "4700000000");
     locations.add(second);
     ((ObjectNode) envelope.path("payload")).putNull("regionCode"); // 여러 시도라 이벤트 코드 없음
 
     ExtractionEvent event = ExtractionEvent.from(envelope);
 
-    assertThat(NoticeContent.regions(event))
-        .containsExactlyInAnyOrderEntriesOf(java.util.Map.of("27000", true, "47000", true));
+    assertThat(NoticeContent.regions(event)).containsExactlyInAnyOrderEntriesOf(java.util.Map.of("27000", true, "47000", true));
     assertThat(NoticeContent.locations(event)).isEmpty(); // 지역 점수 계산 대상 아님
     assertThat(NoticeContent.nationwide(event)).isFalse();
   }
 
-  /** 보류 항목을 붙인 이벤트 (계약 검사를 거치지 않고 값만 바꿔요). */
+  // 보류 항목을 붙인 이벤트 (계약 검사를 거치지 않고 값만 바꿔요)
   private static ExtractionEvent withHeld(ExtractionEvent event, String... targets) {
     ArrayNode held = tools.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+
     for (String target : targets) {
-      held.addObject().put("target", target).putArray("codes").add("API_VALUE_MISMATCH");
+      held.addObject()
+          .put("target", target)
+          .putArray("codes")
+          .add("API_VALUE_MISMATCH");
     }
+
     return new ExtractionEvent(
         event.eventId(),
         event.rawPostId(),
@@ -167,7 +186,8 @@ class NoticeRegionTest {
         event.conditions(),
         held,
         event.applicationWindows(),
-        event.payload());
+        event.payload()
+    );
   }
 
   @Test
@@ -177,9 +197,7 @@ class NoticeRegionTest {
     ExtractionEvent codeHeld = withHeld(event, "/locations/1/regionCode");
     assertThat(NoticeContent.sigunguCodes(codeHeld)).containsExactly("11110");
     assertThat(NoticeContent.regions(codeHeld)).containsOnlyKeys("11110");
-    assertThat(NoticeContent.locations(codeHeld))
-        .extracting(NoticeLocationsChanged.Location::regionCode)
-        .containsExactly("1111000000", null); // 위치는 보내되 미확정 코드는 빼요
+    assertThat(NoticeContent.locations(codeHeld)).extracting(NoticeLocationsChanged.Location::regionCode).containsExactly("1111000000", null); // 위치는 보내되 미확정 코드는 빼요
 
     ExtractionEvent locationHeld = withHeld(event, "/locations/1");
     assertThat(NoticeContent.sigunguCodes(locationHeld)).containsExactly("11110");
@@ -191,17 +209,18 @@ class NoticeRegionTest {
     ObjectNode notice = detail(example());
     ArrayNode locations = (ArrayNode) notice.path("locations");
     ObjectNode second = ((ObjectNode) locations.get(0)).deepCopy();
+
     second.put("id", "location-2").put("regionCode", "1114000000");
     ((ObjectNode) locations.get(0)).put("regionCode", "1111000000");
     locations.add(second);
     assertThat(NoticeProjection.regionCode(notice)).isEqualTo("11000");
 
-    ((ObjectNode) notice.path("quality"))
-        .putArray("heldItems")
+    ((ObjectNode) notice.path("quality")).putArray("heldItems")
         .addObject()
         .put("target", "/locations/1/regionCode")
         .putArray("codes")
         .add("API_VALUE_MISMATCH");
+
     assertThat(NoticeProjection.regionCode(notice)).isNull();
   }
 
@@ -216,8 +235,7 @@ class NoticeRegionTest {
   @Test
   void 대표_지역은_한_시군구면_그_코드_한_시도면_시도_코드_여러_시도면_null이다() {
     assertThat(NoticeContent.representativeRegion(java.util.List.of("11650"))).isEqualTo("11650");
-    assertThat(NoticeContent.representativeRegion(java.util.List.of("11650", "11680")))
-        .isEqualTo("11000");
+    assertThat(NoticeContent.representativeRegion(java.util.List.of("11650", "11680"))).isEqualTo("11000");
     assertThat(NoticeContent.representativeRegion(java.util.List.of("27000", "47000"))).isNull();
     assertThat(NoticeContent.representativeRegion(java.util.List.of())).isNull();
   }
@@ -232,18 +250,20 @@ class NoticeRegionTest {
   private static ExtractionEvent withRegionText(String region) {
     ObjectNode envelope = example();
     ((ObjectNode) detail(envelope).path("locations").get(0)).put("region", region);
+
     if (region.startsWith("전국")) {
       withoutCode(envelope, 0); // 추출은 「전국」을 지역 코드로 바꾸지 못해 null로 둠
     }
+
     return ExtractionEvent.from(envelope);
   }
 
-  /** 위치 index의 지역 코드를 비우고, 계약대로 이벤트 지역 코드도 null·누락 사유를 남겨요. */
+  // 위치 index의 지역 코드를 비우고, 계약대로 이벤트 지역 코드도 null·누락 사유를 남겨요
   private static void withoutCode(ObjectNode envelope, int index) {
     ((ObjectNode) detail(envelope).path("locations").get(index)).putNull("regionCode");
     ((ObjectNode) envelope.path("payload")).putNull("regionCode");
-    ObjectNode missing =
-        ((ArrayNode) detail(envelope).path("quality").path("missingFields")).addObject();
+
+    ObjectNode missing = ((ArrayNode) detail(envelope).path("quality").path("missingFields")).addObject();
     missing.put("target", "/locations/" + index + "/regionCode");
     missing.put("reason", "NOT_APPLICABLE");
     missing.put("description", "지역 코드로 정할 수 없습니다.");

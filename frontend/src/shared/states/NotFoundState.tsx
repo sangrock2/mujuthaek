@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { routes } from "@/shared/lib/routes";
 
-/** 3 · 없는 페이지 (404, PC) */
+// 3 · 없는 페이지 (404, PC)
 export function WebNotFoundState() {
   return (
     <div className="rounded-card-lg bg-surface flex flex-col items-center gap-[16px] px-[32px] py-[56px] text-center">
@@ -32,7 +32,7 @@ export function WebNotFoundState() {
   );
 }
 
-/** 3 · 없는 페이지 (모바일) */
+// 3 · 없는 페이지 (모바일)
 export function MNotFoundState() {
   return (
     <section className="rounded-card bg-surface flex flex-col items-center gap-[12px] px-[20px] py-[28px] text-center">

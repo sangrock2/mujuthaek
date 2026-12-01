@@ -40,6 +40,7 @@ def test_rare_cjk_request_is_reserved_at_or_above_its_real_cost_across_the_long_
     worst = Budget("gpt-6-luna", 1.0).worst_case(request(text))
     assert worst >= real_cost(text)
     assert PRICE.worst_usd(len(text), 1000) * 6 < real_cost(text)  # 예전(글자 수) 예약은 실제 비용의 1/6도 안 됐어요
+
     # 공고 상한이 실제 비용보다 작으면 보내지 않아요(예전엔 글자 수 예약이 상한 안이라 보냈어요)
     assert not Budget("gpt-6-luna", real_cost(text) * 0.9).allow(request(text))
     short = RARE * 10  # 장문 요율 밖에서도 실제 비용 이상

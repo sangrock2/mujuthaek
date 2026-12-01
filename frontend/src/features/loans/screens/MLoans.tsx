@@ -15,7 +15,10 @@ export function MLoans() {
 
   // 결과를 받으면 결과로 내려가요 (모바일은 입력 아래에 결과가 있어요). PC 폭에서는 이 화면이 숨어 있어서 움직이지 않아요
   useEffect(() => {
-    if (!calc.result || window.matchMedia("(min-width: 1024px)").matches) return;
+    if (!calc.result || window.matchMedia("(min-width: 1024px)").matches) {
+      return;
+    }
+
     resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [calc.result]);
 

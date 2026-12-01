@@ -1,54 +1,38 @@
 package kr.mujuthaek.api.notice.service.internal;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import kr.mujuthaek.api.benefit.service.BenefitQueryService;
-import kr.mujuthaek.api.benefit.service.BenefitSummary;
-import kr.mujuthaek.api.common.event.BenefitReportAnswered;
-import kr.mujuthaek.api.common.event.GeneralReportAnswered;
-import kr.mujuthaek.api.common.event.NoticeReportAnswered;
-import kr.mujuthaek.api.common.event.ProgramReportAnswered;
-import kr.mujuthaek.api.common.exception.CustomException;
-import kr.mujuthaek.api.common.exception.ErrorCode;
+import kr.mujuthaek.api.benefit.service.model.BenefitSummary;
+import kr.mujuthaek.api.common.report.constants.ReportMessages;
+import kr.mujuthaek.api.common.report.*;
+import java.time.*;
+import java.util.*;
+import kr.mujuthaek.api.benefit.service.*;
+import kr.mujuthaek.api.common.event.*;
+import kr.mujuthaek.api.common.exception.*;
 import kr.mujuthaek.api.common.id.UuidV7;
-import kr.mujuthaek.api.common.text.ControlChars;
-import kr.mujuthaek.api.common.text.PersonalInfo;
+import kr.mujuthaek.api.common.text.*;
 import kr.mujuthaek.api.notice.client.ExtractionReviewClient;
-import kr.mujuthaek.api.notice.dto.request.AdminReportResolveRequest;
-import kr.mujuthaek.api.notice.dto.request.GeneralReportRequest;
-import kr.mujuthaek.api.notice.dto.request.NoticeReportRequest;
-import kr.mujuthaek.api.notice.dto.response.AdminReportDetailResponse;
-import kr.mujuthaek.api.notice.dto.response.AdminReportListResponse;
-import kr.mujuthaek.api.notice.dto.response.AdminReportReviewResponse;
-import kr.mujuthaek.api.notice.dto.response.NoticeReportCreatedResponse;
+import kr.mujuthaek.api.notice.dto.request.*;
+import kr.mujuthaek.api.notice.dto.response.*;
 import kr.mujuthaek.api.notice.repository.NoticeReportRepository;
 import kr.mujuthaek.api.notice.repository.NoticeReportRepository.Report;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
-/**
- * 공고 제보: 회원이 공고 값이 다르다고 알리고, 관리자가 처리해 답을 남겨요. 답장 발송은 {@link NoticeReportAnswered} 이벤트로 알림 쪽에 넘겨요.
- *
- * <p>제보 내용(칸 이름·값·설명)은 로그에 남기지 않아요.
- */
+// 공고 제보: 회원이 공고 값이 다르다고 알리고, 관리자가 처리해 답을 남겨요. 답장 발송은 {@link NoticeReportAnswered} 이벤트로 알림 쪽에 넘겨요
+// <p>제보 내용(칸 이름·값·설명)은 로그에 남기지 않아요
+@RequiredArgsConstructor
 @Service
 public class NoticeReportService {
 
-  /** 회원 한 명이 하루(한국 시간)에 낼 수 있는 제보 수. */
+  // 회원 한 명이 하루(한국 시간)에 낼 수 있는 제보 수
   static final int DAILY_LIMIT = 20;
 
-  static final List<String> STATUSES = List.of("NEW", "DOING", "DONE");
 
-  /** 일반 제보 종류: 빠진 공고·정책, 틀린 정보, 화면 오류, 기타 */
-  static final List<String> GENERAL_KINDS =
-      List.of("MISSING_NOTICE", "WRONG_INFO", "APP_ERROR", "ETC");
+  // 일반 제보 종류: 빠진 공고·정책, 틀린 정보, 화면 오류, 기타
+  static final List<String> GENERAL_KINDS = List.of("MISSING_NOTICE", "WRONG_INFO", "APP_ERROR", "ETC");
 
   private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
   private static final int LIST_LIMIT = 100;
@@ -59,223 +43,243 @@ public class NoticeReportService {
   private final Clock clock;
   private final BenefitQueryService benefits;
 
-  public NoticeReportService(
-      NoticeReportRepository reports,
-      ExtractionReviewClient extraction,
-      ApplicationEventPublisher events,
-      Clock clock,
-      BenefitQueryService benefits) {
-    this.reports = reports;
-    this.extraction = extraction;
-    this.events = events;
-    this.clock = clock;
-    this.benefits = benefits;
-  }
-
-  /**
-   * 「고치기」: 공고의 가장 새로 발행한 추출 결과를 검수 대기로 다시 열고 이 제보(와 같은 칸의 처리 전 제보)에 이어요. 관리자는 검수 화면에서 칸을 고쳐 승인(다시
-   * 발행)한 뒤 {@link #resolve}로 제보를 끝내요.
-   *
-   * <p>추출 검수 API를 부르는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 처리해요. 연결 갱신(linkReview)은 한 문장이라 그 자체로 원자적이에요
-   * (2026-10-25 검토).
-   */
+  // 「고치기」: 공고의 가장 새로 발행한 추출 결과를 검수 대기로 다시 열고 이 제보(와 같은 칸의 처리 전 제보)에 이어요. 관리자는 검수 화면에서 칸을 고쳐 승인(다시
+  // 발행)한 뒤 {@link #resolve}로 제보를 끝내요
+  // <p>추출 검수 API를 부르는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 처리해요. 연결 갱신(linkReview)은 한 문장이라 그 자체로 원자적이에요
+  // (2026-10-25 검토)
   public AdminReportReviewResponse openReview(UUID id, String admin) {
     Report report = find(id);
-    if ("DONE".equals(report.status())) {
-      throw new CustomException(ErrorCode.CONFLICT, "이미 처리한 제보예요");
+
+    if (ReportStatus.DONE.name().equals(report.status())) {
+      throw new CustomException(ErrorCode.CONFLICT, ReportMessages.ALREADY_RESOLVED);
     }
+
     if (report.benefitPolicyId() != null) {
       return openBenefitReview(report, admin);
     }
+
     if (report.noticeId() == null && report.rawPolicyId() == null) {
       throw new CustomException(ErrorCode.CONFLICT, "일반 제보는 「고치기」가 없어요. 확인 뒤 처리 끝으로 답해 주세요");
     }
+
     if (report.noticeId() == null) {
-      throw new CustomException(
-          ErrorCode.CONFLICT, "창업지원 사업은 아직 「고치기」를 지원하지 않아요. 확인 뒤 처리 끝으로 답해 주세요");
+      throw new CustomException(ErrorCode.CONFLICT, "창업지원 사업은 아직 「고치기」를 지원하지 않아요. 확인 뒤 처리 끝으로 답해 주세요");
     }
-    UUID rawPost =
-        reports
-            .currentRawPost(report.noticeId())
-            .orElseThrow(() -> new CustomException(ErrorCode.NOTICE_NOT_FOUND));
+
+    UUID rawPost = reports.currentRawPost(report.noticeId()).orElseThrow(() -> new CustomException(ErrorCode.NOTICE_NOT_FOUND));
+
     JsonNode opened = extraction.reopen(rawPost.toString(), admin, "공고 제보: " + report.field());
     UUID reviewId = UUID.fromString(opened.path("jobId").asString());
     List<UUID> ids = new ArrayList<>(List.of(id));
+
     reports.sameGroup(report, id).stream()
-        .filter(r -> !"DONE".equals(r.status()))
+        .filter(r -> !ReportStatus.DONE.name().equals(r.status()))
         .forEach(r -> ids.add(r.id()));
+
     reports.linkReview(ids, reviewId, admin, clock.instant());
+
     return new AdminReportReviewResponse(id, reviewId, opened.path("reopened").asBoolean(true));
   }
 
-  /** 혜택 정책 「고치기」: 그 정책의 가장 새 정제 결과를 혜택 검수 대기로 다시 열어요(관리자 혜택 검수 화면에서 고쳐 승인). */
+  // 혜택 정책 「고치기」: 그 정책의 가장 새 정제 결과를 혜택 검수 대기로 다시 열어요(관리자 혜택 검수 화면에서 고쳐 승인)
   private AdminReportReviewResponse openBenefitReview(Report report, String admin) {
-    JsonNode opened =
-        extraction.benefitReopen(
-            report.benefitPolicyId().toString(), admin, "정책 제보: " + report.field());
+    JsonNode opened = extraction.benefitReopen(report.benefitPolicyId().toString(), admin, "정책 제보: " + report.field());
+
     UUID reviewId = UUID.fromString(opened.path("reviewId").asString());
     List<UUID> ids = new ArrayList<>(List.of(report.id()));
+
     reports.sameGroup(report, report.id()).stream()
-        .filter(r -> !"DONE".equals(r.status()))
+        .filter(r -> !ReportStatus.DONE.name().equals(r.status()))
         .forEach(r -> ids.add(r.id()));
+
     reports.linkReview(ids, reviewId, admin, clock.instant());
-    return new AdminReportReviewResponse(
-        report.id(), reviewId, opened.path("reopened").asBoolean(true));
+
+    return new AdminReportReviewResponse(report.id(), reviewId, opened.path("reopened").asBoolean(true));
   }
 
-  /**
-   * 회원의 주거·복지 정책(혜택) 제보. 추출 서비스에 정제 결과가 있는 정책에만 받고, 제목은 그때 받아 둬요(api에 혜택 표가 아직 없어요).
-   *
-   * @param targetId 정책 원본 ID (policy.extracted의 rawPolicyId) 또는 혜택 ID (혜택 화면이 쓰는 ID, 원본 ID로 바꿔요)
-   *     <p>추출 서비스에서 제목을 받는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 처리해요(넣기는 한 문장).
-   */
-  public NoticeReportCreatedResponse reportBenefit(
-      UUID targetId, NoticeReportRequest request, String reporter) {
+  // 회원의 주거·복지 정책(혜택) 제보. 추출 서비스에 정제 결과가 있는 정책에만 받고, 제목은 그때 받아 둬요(api에 혜택 표가 아직 없어요)
+  // @param targetId 정책 원본 ID (policy.extracted의 rawPolicyId) 또는 혜택 ID (혜택 화면이 쓰는 ID, 원본 ID로 바꿔요)
+  //     <p>추출 서비스에서 제목을 받는 동안 DB 연결을 잡지 않도록 트랜잭션 없이 처리해요(넣기는 한 문장)
+  public NoticeReportCreatedResponse reportBenefit(UUID targetId, NoticeReportRequest request, String reporter) {
     UUID reporterId = reporterId(reporter);
+
     if (blank(request.reportedValue()) && blank(request.note())) {
-      throw new CustomException(ErrorCode.VALIDATION_FAILED, "맞는 값이나 설명 중 하나는 적어 주세요");
+      throw new CustomException(ErrorCode.VALIDATION_FAILED, ReportMessages.MISSING_CORRECTION);
     }
+
     checkText(request);
+
     // 하루 상한을 먼저 봐요. 예전에는 상한 확인 전에 추출 서비스를 불러서, 상한과 상관없이 내부 요청을 무제한으로 만들 수 있었어요(2026-11-16 보안 감사
     // L-13)
     reports.lockReporter(reporterId);
+
     Instant now = clock.instant();
     Instant todayStart = LocalDate.ofInstant(now, SEOUL).atStartOfDay(SEOUL).toInstant();
+
     if (reports.countSince(reporterId, todayStart) >= DAILY_LIMIT) {
-      throw new CustomException(ErrorCode.RATE_LIMITED, "제보는 하루에 " + DAILY_LIMIT + "건까지 보낼 수 있어요");
+      throw new CustomException(ErrorCode.RATE_LIMITED, ReportMessages.dailyLimit(DAILY_LIMIT));
     }
+
     // 화면에 보이는(이 서버에 있고 숨기지 않은) 혜택에만 받아요. 예전에는 이 서버에 없으면 추출 서비스에 물어서, 숨긴 정책이나 추출 서비스에만 있는 정책
     // ID로도 제보가 접수되고 그쪽 오류 문구가 회원에게 그대로 갔어요(보안 감사 L-13)
     UUID policyId = benefits.findRawPolicyId(targetId).orElse(targetId);
-    String title =
-        benefits
-            .findSummaryByRawPolicyId(policyId)
-            .filter(b -> !"HIDDEN".equals(b.status()))
-            .map(b -> b.title())
-            .orElseThrow(() -> new CustomException(ErrorCode.NOT_FOUND, "정책을 찾을 수 없어요"));
+
+    String title = benefits.findSummaryByRawPolicyId(policyId)
+        .filter(b -> !"HIDDEN".equals(b.status()))
+        .map(b -> b.title())
+        .orElseThrow(() -> new CustomException(ErrorCode.NOT_FOUND, "정책을 찾을 수 없어요"));
+
     UUID id = UuidV7.next();
-    boolean added =
-        reports.insert(
-            new NoticeReportRepository.Row(
-                id,
-                null,
-                null,
-                policyId,
-                title,
-                reporterId,
-                request.field().trim(),
-                trim(request.currentValue()),
-                trim(request.reportedValue()),
-                trim(request.note()),
-                trim(request.screen()),
-                now));
+
+    boolean added = reports.insert(
+        new NoticeReportRepository.Row(
+            id,
+            null,
+            null,
+            policyId,
+            title,
+            reporterId,
+            request.field().trim(),
+            trim(request.currentValue()),
+            trim(request.reportedValue()),
+            trim(request.note()),
+            trim(request.screen()),
+            now
+        )
+    );
+
     if (!added) {
       throw new CustomException(ErrorCode.CONFLICT, "같은 칸에 보낸 제보를 아직 확인하고 있어요");
     }
-    return new NoticeReportCreatedResponse(id, "NEW");
+
+    return new NoticeReportCreatedResponse(id, ReportStatus.NEW.name());
   }
 
-  /** 회원 제보 받기. 로그인한 회원만, 공개된 공고에만. */
+  // 회원 제보 받기. 로그인한 회원만, 공개된 공고에만
   @Transactional
-  public NoticeReportCreatedResponse report(
-      UUID noticeId, NoticeReportRequest request, String reporter) {
+  public NoticeReportCreatedResponse report(UUID noticeId, NoticeReportRequest request, String reporter) {
     UUID reporterId = reporterId(reporter);
+
     if (blank(request.reportedValue()) && blank(request.note())) {
-      throw new CustomException(ErrorCode.VALIDATION_FAILED, "맞는 값이나 설명 중 하나는 적어 주세요");
+      throw new CustomException(ErrorCode.VALIDATION_FAILED, ReportMessages.MISSING_CORRECTION);
     }
+
     checkText(request);
+
     if (reports.publishedTitle(noticeId).isEmpty()) {
       throw new CustomException(ErrorCode.NOTICE_NOT_FOUND);
     }
+
     reports.lockReporter(reporterId);
+
     Instant now = clock.instant();
     Instant todayStart = LocalDate.ofInstant(now, SEOUL).atStartOfDay(SEOUL).toInstant();
+
     if (reports.countSince(reporterId, todayStart) >= DAILY_LIMIT) {
-      throw new CustomException(ErrorCode.RATE_LIMITED, "제보는 하루에 " + DAILY_LIMIT + "건까지 보낼 수 있어요");
+      throw new CustomException(ErrorCode.RATE_LIMITED, ReportMessages.dailyLimit(DAILY_LIMIT));
     }
+
     UUID id = UuidV7.next();
-    boolean added =
-        reports.insert(
-            new NoticeReportRepository.Row(
-                id,
-                noticeId,
-                null,
-                null,
-                null,
-                reporterId,
-                request.field().trim(),
-                trim(request.currentValue()),
-                trim(request.reportedValue()),
-                trim(request.note()),
-                trim(request.screen()),
-                now));
+
+    boolean added = reports.insert(
+        new NoticeReportRepository.Row(
+            id,
+            noticeId,
+            null,
+            null,
+            null,
+            reporterId,
+            request.field().trim(),
+            trim(request.currentValue()),
+            trim(request.reportedValue()),
+            trim(request.note()),
+            trim(request.screen()),
+            now
+        )
+    );
+
     if (!added) {
       throw new CustomException(ErrorCode.CONFLICT, "같은 칸에 보낸 제보를 아직 확인하고 있어요");
     }
-    return new NoticeReportCreatedResponse(id, "NEW");
+
+    return new NoticeReportCreatedResponse(id, ReportStatus.NEW.name());
   }
 
-  /** 회원의 창업지원 사업 제보. 판정 틀이 있는 사업(notice.policy_judgments)에만. */
+  // 회원의 창업지원 사업 제보. 판정 틀이 있는 사업(notice.policy_judgments)에만
   @Transactional
-  public NoticeReportCreatedResponse reportProgram(
-      UUID programId, NoticeReportRequest request, String reporter) {
+  public NoticeReportCreatedResponse reportProgram(UUID programId, NoticeReportRequest request, String reporter) {
     UUID reporterId = reporterId(reporter);
+
     if (blank(request.reportedValue()) && blank(request.note())) {
-      throw new CustomException(ErrorCode.VALIDATION_FAILED, "맞는 값이나 설명 중 하나는 적어 주세요");
+      throw new CustomException(ErrorCode.VALIDATION_FAILED, ReportMessages.MISSING_CORRECTION);
     }
+
     checkText(request);
+
     if (reports.programTitle(programId).isEmpty()) {
       throw new CustomException(ErrorCode.NOT_FOUND, "창업지원 사업을 찾을 수 없어요");
     }
+
     reports.lockReporter(reporterId);
+
     Instant now = clock.instant();
     Instant todayStart = LocalDate.ofInstant(now, SEOUL).atStartOfDay(SEOUL).toInstant();
+
     if (reports.countSince(reporterId, todayStart) >= DAILY_LIMIT) {
-      throw new CustomException(ErrorCode.RATE_LIMITED, "제보는 하루에 " + DAILY_LIMIT + "건까지 보낼 수 있어요");
+      throw new CustomException(ErrorCode.RATE_LIMITED, ReportMessages.dailyLimit(DAILY_LIMIT));
     }
+
     UUID id = UuidV7.next();
-    boolean added =
-        reports.insert(
-            new NoticeReportRepository.Row(
-                id,
-                null,
-                programId,
-                null,
-                null,
-                reporterId,
-                request.field().trim(),
-                trim(request.currentValue()),
-                trim(request.reportedValue()),
-                trim(request.note()),
-                trim(request.screen()),
-                now));
+
+    boolean added = reports.insert(
+        new NoticeReportRepository.Row(
+            id,
+            null,
+            programId,
+            null,
+            null,
+            reporterId,
+            request.field().trim(),
+            trim(request.currentValue()),
+            trim(request.reportedValue()),
+            trim(request.note()),
+            trim(request.screen()),
+            now
+        )
+    );
+
     if (!added) {
       throw new CustomException(ErrorCode.CONFLICT, "같은 칸에 보낸 제보를 아직 확인하고 있어요");
     }
-    return new NoticeReportCreatedResponse(id, "NEW");
+
+    return new NoticeReportCreatedResponse(id, ReportStatus.NEW.name());
   }
 
-  /**
-   * 회원의 일반 제보: 공고·혜택·사업에 묶이지 않은 제보(빠진 공고·정책, 틀린 정보, 화면 오류, 기타). 대상 칸은 모두 비워 두고, 같은 종류끼리 묶지 않아요(내용이
-   * 매번 달라요). 하루 제보 수 상한은 다른 제보와 같이 세요.
-   */
+  // 회원의 일반 제보: 공고·혜택·사업에 묶이지 않은 제보(빠진 공고·정책, 틀린 정보, 화면 오류, 기타). 대상 칸은 모두 비워 두고, 같은 종류끼리 묶지 않아요(내용이
+  // 매번 달라요). 하루 제보 수 상한은 다른 제보와 같이 세요
   @Transactional
   public NoticeReportCreatedResponse reportGeneral(GeneralReportRequest request, String reporter) {
     UUID reporterId = reporterId(reporter);
     checkText(request.field(), request.currentValue(), request.note(), request.screen());
     checkNote(request.note());
+
     String kind = request.field().trim();
+
     if (!GENERAL_KINDS.contains(kind)) {
-      throw new CustomException(
-          ErrorCode.VALIDATION_FAILED, "field는 MISSING_NOTICE·WRONG_INFO·APP_ERROR·ETC 중 하나예요");
+      throw new CustomException(ErrorCode.VALIDATION_FAILED, "field는 MISSING_NOTICE·WRONG_INFO·APP_ERROR·ETC 중 하나예요");
     }
+
     reports.lockReporter(reporterId);
+
     Instant now = clock.instant();
     Instant todayStart = LocalDate.ofInstant(now, SEOUL).atStartOfDay(SEOUL).toInstant();
+
     if (reports.countSince(reporterId, todayStart) >= DAILY_LIMIT) {
-      throw new CustomException(ErrorCode.RATE_LIMITED, "제보는 하루에 " + DAILY_LIMIT + "건까지 보낼 수 있어요");
+      throw new CustomException(ErrorCode.RATE_LIMITED, ReportMessages.dailyLimit(DAILY_LIMIT));
     }
+
     UUID id = UuidV7.next();
+
     reports.insert(
         new NoticeReportRepository.Row(
             id,
@@ -289,8 +293,11 @@ public class NoticeReportService {
             null,
             request.note().trim(),
             trim(request.screen()),
-            now));
-    return new NoticeReportCreatedResponse(id, "NEW");
+            now
+        )
+    );
+
+    return new NoticeReportCreatedResponse(id, ReportStatus.NEW.name());
   }
 
   private static void checkText(NoticeReportRequest request) {
@@ -299,32 +306,37 @@ public class NoticeReportService {
         request.currentValue(),
         request.reportedValue(),
         request.note(),
-        request.screen());
+        request.screen()
+    );
+
     checkNote(request.note());
   }
 
-  /** 제보 글의 제어 문자 검사: NUL 등은 DB가 받지 않아 400이 아니라 500이 났어요(2026-11-16 보안 감사 L-12). */
+  // 제보 글의 제어 문자 검사: NUL 등은 DB가 받지 않아 400이 아니라 500이 났어요(2026-11-16 보안 감사 L-12)
   private static void checkText(String... texts) {
     if (ControlChars.anyPresent(texts)) {
-      throw new CustomException(ErrorCode.VALIDATION_FAILED, "제보에 쓸 수 없는 문자(제어 문자)가 있어요");
+      throw new CustomException(ErrorCode.VALIDATION_FAILED, ReportMessages.CONTROL_CHARACTERS);
     }
   }
 
-  /** 설명 칸에는 채팅처럼 휴대폰 번호·주민등록번호를 받지 않아요(보안 감사 L-7). 맞는 값 칸은 공고의 문의 번호를 고쳐 적을 수 있어 막지 않아요. */
+  // 설명 칸에는 채팅처럼 휴대폰 번호·주민등록번호를 받지 않아요(보안 감사 L-7). 맞는 값 칸은 공고의 문의 번호를 고쳐 적을 수 있어 막지 않아요
   private static void checkNote(String note) {
     if (PersonalInfo.contains(note)) {
-      throw new CustomException(ErrorCode.VALIDATION_FAILED, "설명에 휴대폰 번호·주민등록번호는 적지 말아 주세요");
+      throw new CustomException(ErrorCode.VALIDATION_FAILED, ReportMessages.PERSONAL_INFO);
     }
   }
 
-  /** 관리자 목록 (최근 것부터 최대 100건). status가 없으면 모두. */
+  // 관리자 목록 (최근 것부터 최대 100건). status가 없으면 모두
   @Transactional(readOnly = true)
   public AdminReportListResponse list(String status) {
-    if (status != null && !STATUSES.contains(status)) {
-      throw new CustomException(ErrorCode.VALIDATION_FAILED, "status는 NEW·DOING·DONE 중 하나예요");
+    if (status != null && !ReportStatus.supports(status)) {
+      throw new CustomException(ErrorCode.VALIDATION_FAILED, ReportMessages.INVALID_STATUS);
     }
-    List<AdminReportListResponse.Item> items =
-        reports.list(status, LIST_LIMIT).stream().map(this::item).toList();
+
+    List<AdminReportListResponse.Item> items = reports.list(status, LIST_LIMIT).stream()
+        .map(this::item)
+        .toList();
+
     return new AdminReportListResponse(counts(), items);
   }
 
@@ -338,13 +350,13 @@ public class NoticeReportService {
   public AdminReportDetailResponse detail(UUID id) {
     Report report = find(id);
     List<AdminReportDetailResponse.Note> notes = new ArrayList<>();
+
     for (Report other : reports.sameGroup(report, report.id())) {
       if (!blank(other.note()) || !blank(other.reportedValue())) {
-        notes.add(
-            new AdminReportDetailResponse.Note(
-                other.reportedValue(), other.note(), other.status(), other.createdAt()));
+        notes.add(new AdminReportDetailResponse.Note(other.reportedValue(), other.note(), other.status(), other.createdAt()));
       }
     }
+
     return new AdminReportDetailResponse(
         item(report),
         report.note(),
@@ -354,46 +366,47 @@ public class NoticeReportService {
         report.handledBy(),
         report.startedAt(),
         report.handledAt(),
-        report.reviewJobId());
+        report.reviewJobId()
+    );
   }
 
-  /** 처리 시작 (새 제보 → 처리 중). 이미 처리 중·끝이면 그대로 둬요. */
+  // 처리 시작 (새 제보 → 처리 중). 이미 처리 중·끝이면 그대로 둬요
   @Transactional
   public AdminReportDetailResponse start(UUID id, String admin) {
     find(id);
     reports.start(id, admin, clock.instant());
+
     return detail(id);
   }
 
-  /**
-   * 처리 끝. group이면 같은 공고·칸의 처리 전 제보도 같은 답으로 끝내요. 답이 있으면 제보한 회원마다 {@link NoticeReportAnswered}를 보내요.
-   */
+  // 처리 끝. group이면 같은 공고·칸의 처리 전 제보도 같은 답으로 끝내요. 답이 있으면 제보한 회원마다 {@link NoticeReportAnswered}를 보내요
   @Transactional
-  public AdminReportDetailResponse resolve(
-      UUID id, AdminReportResolveRequest request, String admin) {
+  public AdminReportDetailResponse resolve(UUID id, AdminReportResolveRequest request, String admin) {
     Report report = find(id);
-    if ("DONE".equals(report.status())) {
-      throw new CustomException(ErrorCode.CONFLICT, "이미 처리한 제보예요");
+
+    if (ReportStatus.DONE.name().equals(report.status())) {
+      throw new CustomException(ErrorCode.CONFLICT, ReportMessages.ALREADY_RESOLVED);
     }
+
     List<UUID> ids = new ArrayList<>(List.of(id));
+
     if (request.group() == null || request.group()) {
       reports.sameGroup(report, id).stream()
-          .filter(r -> !"DONE".equals(r.status()))
+          .filter(r -> !ReportStatus.DONE.name().equals(r.status()))
           .forEach(r -> ids.add(r.id()));
     }
+
     String reply = trim(request.reply());
-    List<Report> finished =
-        reports.finish(ids, request.result().name(), reply, admin, clock.instant());
+    List<Report> finished = reports.finish(ids, request.result().name(), reply, admin, clock.instant());
+
     if (reply != null) {
       for (Report done : finished) {
-        if (done.noticeId() == null
-            && done.rawPolicyId() == null
-            && done.benefitPolicyId() == null) {
-          events.publishEvent(
-              new GeneralReportAnswered(
-                  done.id(), done.reporterId(), done.field(), done.result(), reply));
+        if (done.noticeId() == null && done.rawPolicyId() == null && done.benefitPolicyId() == null) {
+          events.publishEvent(new GeneralReportAnswered(done.id(), done.reporterId(), done.field(), done.result(), reply));
+
           continue;
         }
+
         events.publishEvent(
             done.noticeId() != null
                 ? new NoticeReportAnswered(
@@ -403,8 +416,8 @@ public class NoticeReportService {
                     done.field(),
                     done.result(),
                     reply,
-                    done.noticeTitle())
-                : done.benefitPolicyId() != null
+                    done.noticeTitle()
+                ) : done.benefitPolicyId() != null
                     ? new BenefitReportAnswered(
                         done.id(),
                         done.benefitPolicyId(),
@@ -412,33 +425,34 @@ public class NoticeReportService {
                         done.field(),
                         done.result(),
                         reply,
-                        done.noticeTitle())
-                    : new ProgramReportAnswered(
+                        done.noticeTitle()
+                    ) : new ProgramReportAnswered(
                         done.id(),
                         done.rawPolicyId(),
                         done.reporterId(),
                         done.field(),
                         done.result(),
                         reply,
-                        done.noticeTitle()));
+                        done.noticeTitle()
+                    )
+        );
       }
     }
+
     return detail(id);
   }
 
-  /** 탈퇴한 회원의 제보를 지워요 (요구사항 3-16). 탈퇴 트랜잭션에 함께 들어가요(커밋 직전에 불림). */
+  // 탈퇴한 회원의 제보를 지워요 (요구사항 3-16). 탈퇴 트랜잭션에 함께 들어가요(커밋 직전에 불림)
   @Transactional
   public int forget(UUID reporterId) {
     return reports.deleteByReporter(reporterId);
   }
 
   private Report find(UUID id) {
-    return reports
-        .find(id)
-        .orElseThrow(() -> new CustomException(ErrorCode.NOTICE_REPORT_NOT_FOUND));
+    return reports.find(id).orElseThrow(() -> new CustomException(ErrorCode.NOTICE_REPORT_NOT_FOUND));
   }
 
-  /** 목록 한 줄 (관리자 제보 대기열도 같이 써요). */
+  // 목록 한 줄 (관리자 제보 대기열도 같이 써요)
   AdminReportListResponse.Item item(Report r) {
     return new AdminReportListResponse.Item(
         r.id(),
@@ -455,24 +469,23 @@ public class NoticeReportService {
         // 제보는 원본 정책 ID로 받지만 혜택 화면은 혜택 ID를 써요
         r.benefitPolicyId() == null
             ? null
-            : benefits
-                .findSummaryByRawPolicyId(r.benefitPolicyId())
-                .map(BenefitSummary::benefitId)
-                .orElse(null),
+            : benefits.findSummaryByRawPolicyId(r.benefitPolicyId()).map(BenefitSummary::benefitId).orElse(null),
         r.noticeTitle(),
         r.field(),
         r.currentValue(),
         r.reportedValue(),
         summary(r.note()),
         r.createdAt(),
-        Math.max(r.openInGroup(), "DONE".equals(r.status()) ? 0 : 1),
-        r.result());
+        Math.max(r.openInGroup(), ReportStatus.DONE.name().equals(r.status()) ? 0 : 1),
+        r.result()
+    );
   }
 
   private static UUID reporterId(String reporter) {
     if (reporter == null) {
       throw new CustomException(ErrorCode.UNAUTHENTICATED);
     }
+
     try {
       return UUID.fromString(reporter);
     } catch (IllegalArgumentException e) {
@@ -484,7 +497,9 @@ public class NoticeReportService {
     if (note == null) {
       return null;
     }
+
     String one = note.replaceAll("\\s+", " ").trim();
+
     return one.length() <= 40 ? one : one.substring(0, 40) + "…";
   }
 

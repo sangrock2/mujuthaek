@@ -19,7 +19,7 @@ const termLinks: Partial<Record<(typeof signupTerms)[number]["key"], string>> = 
   marketing: routes.privacy,
 };
 
-/** 약관 동의 목록 */
+// 약관 동의 목록
 export function TermsList({ form, allClassName }: { form: Form; allClassName?: string }) {
   return (
     <>
@@ -39,6 +39,7 @@ export function TermsList({ form, allClassName }: { form: Form; allClassName?: s
       {signupTerms.map((t) => {
         const on = form.agree[t.key];
         const href = termLinks[t.key];
+
         return (
           <div key={t.key} className="flex items-center justify-between gap-[8px]">
             <button
@@ -73,7 +74,7 @@ export function TermsList({ form, allClassName }: { form: Form; allClassName?: s
   );
 }
 
-/** 어떤 정보를 저장하나요? */
+// 어떤 정보를 저장하나요?
 export function StoredInfo({ className }: { className?: string }) {
   return (
     <section
@@ -97,7 +98,7 @@ export function StoredInfo({ className }: { className?: string }) {
   );
 }
 
-/** 연락용 이메일 (선택) */
+// 연락용 이메일 (선택)
 export function SignupEmail({ form, className }: { form: Form; className?: string }) {
   return (
     <section aria-label="연락용 이메일" className={cn("rounded-card bg-surface", className)}>
@@ -112,13 +113,14 @@ export function SignupEmail({ form, className }: { form: Form; className?: strin
   );
 }
 
-/** 가입 버튼: 필수 약관에 동의하고 이메일(적었다면)이 맞으면 동의를 기록·저장한 뒤 가입 완료로 */
+// 가입 버튼: 필수 약관에 동의하고 이메일(적었다면)이 맞으면 동의를 기록·저장한 뒤 가입 완료로
 export function SignupSubmit({ form, className }: { form: Form; className?: string }) {
   const cls = cn(
     "flex w-full items-center justify-center rounded-[16px] border-0 font-extrabold",
     form.ready ? "bg-brand cursor-pointer text-white" : "bg-line text-text-sub cursor-default",
     className,
   );
+
   return (
     <>
       {form.termsError && (
@@ -140,7 +142,7 @@ export function SignupSubmit({ form, className }: { form: Form; className?: stri
 
 type Leave = ReturnType<typeof useSignupLeave>;
 
-/** 동의하지 않고 나가기 (PC 헤더 오른쪽). 로그인했으면 로그아웃하고 처음 화면으로 */
+// 동의하지 않고 나가기 (PC 헤더 오른쪽). 로그인했으면 로그아웃하고 처음 화면으로
 export function SignupLeaveButton({ leave }: { leave: Leave }) {
   return (
     <button
@@ -154,9 +156,12 @@ export function SignupLeaveButton({ leave }: { leave: Leave }) {
   );
 }
 
-/** 로그아웃하지 못했을 때 안내 */
+// 로그아웃하지 못했을 때 안내
 export function SignupLeaveError({ leave }: { leave: Leave }) {
-  if (!leave.error) return null;
+  if (!leave.error) {
+    return null;
+  }
+
   return (
     <p role="alert" className="text-danger-text m-0 text-[14px] font-semibold">
       {leave.error}

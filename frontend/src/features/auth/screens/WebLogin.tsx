@@ -24,6 +24,7 @@ const perks = [
 
 export function WebLogin() {
   useLeaveIfLoggedIn();
+
   return (
     <div className="bg-surface text-text flex min-h-screen w-full flex-wrap">
       <section

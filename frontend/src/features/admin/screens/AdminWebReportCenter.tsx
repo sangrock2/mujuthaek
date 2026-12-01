@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useAdminMe } from "@/features/admin/components/AdminGuard";
 import { AdminTitle } from "@/features/admin/components/AdminShell";
-import type { AdminPermission } from "@/features/admin/permissions";
+import type { AdminPermission } from "@/features/admin/constants/permissions";
 import { useAdminCounts } from "@/features/admin/queries";
 import { cn } from "@/shared/lib/cn";
 import { AdminWebChatReports } from "@/features/admin/screens/AdminWebChatReports";
@@ -42,7 +42,7 @@ const KINDS: {
   },
 ];
 
-/** 제보·신고: 정보 제보와 채팅 신고를 한 화면에서 (받은 권한의 갈래만 보여요) */
+// 제보·신고: 정보 제보와 채팅 신고를 한 화면에서 (받은 권한의 갈래만 보여요)
 export function AdminWebReportCenter() {
   const me = useAdminMe(); // AdminGuard가 먼저 받아 둬요
   const { data: counts } = useAdminCounts();
@@ -50,7 +50,10 @@ export function AdminWebReportCenter() {
   const kinds = KINDS.filter((k) => permissions.includes(k.permission));
   const [picked, setPicked] = useState<Kind>("reports");
   const cur = kinds.find((k) => k.key === picked) ?? kinds[0];
-  if (!cur) return null; // 권한이 없으면 AdminShell이 안내해요
+
+  if (!cur) {
+    return null; // 권한이 없으면 AdminShell이 안내해요
+  }
 
   const head = (
     <div className="flex flex-col gap-[14px]">
@@ -60,6 +63,7 @@ export function AdminWebReportCenter() {
           {kinds.map((k) => {
             const on = k.key === cur.key;
             const n = counts[k.count];
+
             return (
               <button
                 key={k.key}
@@ -91,7 +95,13 @@ export function AdminWebReportCenter() {
     </div>
   );
 
-  if (cur.key === "chat") return <AdminWebChatReports head={head} />;
-  if (cur.key === "duplicates") return <AdminWebPolicyDuplicates head={head} />;
+  if (cur.key === "chat") {
+    return <AdminWebChatReports head={head} />;
+  }
+
+  if (cur.key === "duplicates") {
+    return <AdminWebPolicyDuplicates head={head} />;
+  }
+
   return <AdminWebReports head={head} />;
 }

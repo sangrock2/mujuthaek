@@ -13,7 +13,7 @@ import { cn } from "@/shared/lib/cn";
 
 type Props = { calc: ScoreCalculator; variant: "web" | "mobile" };
 
-/** 화면 항목 순서 (백엔드 응답 items 순서와 같아요) */
+// 화면 항목 순서 (백엔드 응답 items 순서와 같아요)
 export const scoreItemKeys: ScoreItemKey[] = [
   "HOMELESS_PERIOD",
   "DEPENDENTS",
@@ -46,7 +46,7 @@ const control = (web: boolean) =>
 
 const label = "flex min-w-0 flex-col gap-[6px] text-[14px] font-bold";
 
-/** 연월 칸: 지원하지 않는 브라우저는 글자 칸이라 「2023-05」처럼 넣어요 */
+// 연월 칸: 지원하지 않는 브라우저는 글자 칸이라 「2023-05」처럼 넣어요
 function MonthInput({
   value,
   max,
@@ -73,11 +73,12 @@ function MonthInput({
   );
 }
 
-/** 무주택 기간: 생년월일 · 혼인 · 집 여부 · 무주택 시작 연월 */
+// 무주택 기간: 생년월일 · 혼인 · 집 여부 · 무주택 시작 연월
 export function HomelessFields({ calc, variant }: Props) {
   const web = variant === "web";
   const { form, set, today } = calc;
   const month = today?.slice(0, 7);
+
   return (
     <div className={cn("grid gap-[12px]", web ? "grid-cols-2" : "grid-cols-1")}>
       <BirthField
@@ -151,10 +152,11 @@ export function HomelessFields({ calc, variant }: Props) {
 
 const DEPENDENT_MAX = 10;
 
-/** 부양가족 수 */
+// 부양가족 수
 export function DependentsField({ calc, variant }: Props) {
   const web = variant === "web";
   const { form, set } = calc;
+
   return (
     <select
       aria-label="부양가족 수"
@@ -174,10 +176,11 @@ export function DependentsField({ calc, variant }: Props) {
   );
 }
 
-/** 청약통장 처음 가입한 연월 */
+// 청약통장 처음 가입한 연월
 export function JoinedOnField({ calc, variant }: Props) {
   const web = variant === "web";
   const { form, set, today } = calc;
+
   return (
     <label className={label}>
       처음 가입한 연월
@@ -191,14 +194,20 @@ export function JoinedOnField({ calc, variant }: Props) {
   );
 }
 
-/** 항목별 입력 */
+// 항목별 입력
 export function ScoreFields({ item, ...props }: Props & { item: ScoreItemKey }) {
-  if (item === "HOMELESS_PERIOD") return <HomelessFields {...props} />;
-  if (item === "DEPENDENTS") return <DependentsField {...props} />;
+  if (item === "HOMELESS_PERIOD") {
+    return <HomelessFields {...props} />;
+  }
+
+  if (item === "DEPENDENTS") {
+    return <DependentsField {...props} />;
+  }
+
   return <JoinedOnField {...props} />;
 }
 
-/** 총점 아래 안내: 다시 계산 중 · 실패 · 빈 칸이 있어 일부만 더함 */
+// 총점 아래 안내: 다시 계산 중 · 실패 · 빈 칸이 있어 일부만 더함
 export function ScoreStatus({ calc, className }: { calc: ScoreCalculator; className?: string }) {
   const text = calc.error
     ? "점수를 계산하지 못했어요. 잠시 뒤 다시 바꿔 보세요"
@@ -207,7 +216,11 @@ export function ScoreStatus({ calc, className }: { calc: ScoreCalculator; classN
       : calc.partial
         ? "빈 칸이 있는 항목은 빼고 더했어요"
         : null;
-  if (!text) return null;
+
+  if (!text) {
+    return null;
+  }
+
   return (
     <span
       role={calc.error ? "alert" : undefined}

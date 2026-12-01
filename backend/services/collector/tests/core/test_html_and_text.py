@@ -20,6 +20,7 @@ def test_table_grid_does_not_allocate_nonexistent_future_rows(monkeypatch):
 
 def test_table_grid_rejects_span_before_reading_cell_text():
     table = soup('<table><tr><td colspan="99999">안내</td></tr></table>').table
+
     with pytest.raises(ValueError, match="column limit"):
         table_grid(table)
 
@@ -27,6 +28,7 @@ def test_table_grid_rejects_span_before_reading_cell_text():
 def test_body_text_has_document_wide_cell_budget(monkeypatch):
     monkeypatch.setattr(html_tools, "MAX_TABLE_CELLS", 3)
     table = '<table><tr><td colspan="2">안내</td></tr></table>'
+
     with pytest.raises(ValueError, match="cell budget"):
         body_text(soup("<div>" + table * 2 + "</div>").div)
 
@@ -80,12 +82,14 @@ def test_body_text_stays_linear_on_hostile_html():
         "comments and scripts": "<div>" + "x<!--c--><script>1</script>" * 20000 + "</div>",
         "nested divs": "<div>" + "<div>x" * 8000 + "</div>" * 8000 + "</div>",
     }
+
     for name, html in pages.items():
         node = soup(html).div
         started = time.perf_counter()
         text = body_text(node)
         assert time.perf_counter() - started < 1, name
         assert text
+
     assert body_text(soup(pages["sibling tables"]).div).count("[표]") == 2000
     assert body_text(soup(pages["nested tables"]).div) == "[표]\n" + " [표] ".join(["x"] * 400)
 

@@ -15,6 +15,7 @@ class BoundedHTTPServer(ThreadingHTTPServer):
     ):
         if max_workers < 1 or socket_timeout <= 0 or request_timeout <= 0:
             raise ValueError("HTTP server budgets must be positive")
+
         self._slots = threading.BoundedSemaphore(max_workers)
         self.socket_timeout = socket_timeout
         self.request_timeout = request_timeout
@@ -23,6 +24,7 @@ class BoundedHTTPServer(ThreadingHTTPServer):
     def get_request(self):
         request, address = super().get_request()
         request.settimeout(self.socket_timeout)
+
         return request, address
 
     def process_request(self, request, client_address):
@@ -34,7 +36,9 @@ class BoundedHTTPServer(ThreadingHTTPServer):
                 pass
             finally:
                 self.shutdown_request(request)
+
             return
+
         try:
             super().process_request(request, client_address)
         except BaseException:
@@ -48,11 +52,12 @@ class BoundedHTTPServer(ThreadingHTTPServer):
             self._slots.release()
 
     def finish_request(self, request, client_address):
-        # 조금씩 보내며 idle timeout을 피하는 연결도 정해진 시간 뒤 닫아요.
+        # 조금씩 보내며 idle timeout을 피하는 연결도 정해진 시간 뒤 닫아요
         expired = threading.Event()
         timer = threading.Timer(self.request_timeout, self._expire, args=(request, expired))
         timer.daemon = True
         timer.start()
+
         try:
             super().finish_request(request, client_address)
         except OSError:
@@ -64,8 +69,10 @@ class BoundedHTTPServer(ThreadingHTTPServer):
     @staticmethod
     def _expire(request, expired):
         expired.set()
+
         try:
             request.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
+
         request.close()

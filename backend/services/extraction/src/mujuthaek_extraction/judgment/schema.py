@@ -26,20 +26,27 @@ def _validator(name: str) -> Draft202012Validator:
 
 def _ids(node: Any) -> list[str]:
     """group·조건(ANY_OF 안 포함)·우대의 id. 안내(notes)에는 id가 없습니다."""
+
     if isinstance(node, dict):
         own = [node["id"]] if isinstance(node.get("id"), str) else []
+
         return own + [i for key, value in node.items() if key != "notes" for i in _ids(value)]
+
     if isinstance(node, list):
         return [i for value in node for i in _ids(value)]
+
     return []
 
 
 def frame_errors(frame: dict[str, Any]) -> list[str]:
     """틀 스키마 위반, 겹친 ID, 틀 읽기가 거절하는 뜻 위반(거꾸로 된 범위·공백뿐인 글자 등). 값은 메시지에 넣지 않고 위치만 적습니다."""
     name = frame.get("schema")
+
     if name not in SCHEMAS:
         return [f"알 수 없는 틀: {name!r}"]
+
     errors = [f"/{'/'.join(str(p) for p in e.absolute_path)}: {e.validator}" for e in _validator(name).iter_errors(frame)]
     ids = _ids({k: v for k, v in frame.items() if k != "notes"})
     errors += [f"겹친 id: {i}" for i in sorted({i for i in ids if ids.count(i) > 1})]
+
     return errors + semantic_errors(frame)

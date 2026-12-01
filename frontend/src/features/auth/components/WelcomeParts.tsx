@@ -6,7 +6,7 @@ import { cn } from "@/shared/lib/cn";
 
 type Setup = ReturnType<typeof useWelcomeSetup>;
 
-/** 첫 설정 진행 막대 */
+// 첫 설정 진행 막대
 export function SetupProgress({ setup, className }: { setup: Setup; className?: string }) {
   return (
     <div aria-live="polite" className={cn("flex flex-col gap-[8px]", className)}>
@@ -21,7 +21,7 @@ export function SetupProgress({ setup, className }: { setup: Setup; className?: 
   );
 }
 
-/** 완료한 칸은 초록 2px 테두리 */
+// 완료한 칸은 초록 2px 테두리
 export const setupCard = (done: boolean) =>
   cn("rounded-card bg-surface border-2 border-solid", done ? "border-brand" : "border-surface");
 
@@ -35,9 +35,12 @@ export function AlertToggle({ setup }: { setup: Setup }) {
   );
 }
 
-/** 마감 알림을 켜지 못한 이유 (알림 차단·지원 안 함 등) */
+// 마감 알림을 켜지 못한 이유 (알림 차단·지원 안 함 등)
 export function AlertError({ setup }: { setup: Setup }) {
-  if (!setup.alertError) return null;
+  if (!setup.alertError) {
+    return null;
+  }
+
   return (
     <span role="alert" className="text-danger-text text-[13px] font-bold">
       {setup.alertError}
@@ -50,6 +53,7 @@ export function InterestChips({ setup, chipClassName }: { setup: Setup; chipClas
     <div role="group" aria-label="관심 분야" className="flex flex-wrap gap-[8px]">
       {interestOptions.map((l) => {
         const on = setup.interests.includes(l);
+
         return (
           <button
             key={l}
@@ -72,12 +76,13 @@ export function InterestChips({ setup, chipClassName }: { setup: Setup; chipClas
   );
 }
 
-/**
- * 사는 지역(이 기기에만 저장한 값)을 관심 지역으로 계정에 저장할지 묻는 칸. 기본은 꺼져 있어요.
- * 켜야만 서버에 올라가고, 끄면 지역 없이(전국) 저장해요 (2026-11-16 보안 감사 4장)
- */
+// 사는 지역(이 기기에만 저장한 값)을 관심 지역으로 계정에 저장할지 묻는 칸. 기본은 꺼져 있어요
+// 켜야만 서버에 올라가고, 끄면 지역 없이(전국) 저장해요 (2026-11-16 보안 감사 4장)
 export function RegionShareOption({ setup, className }: { setup: Setup; className?: string }) {
-  if (!setup.deviceRegion) return null;
+  if (!setup.deviceRegion) {
+    return null;
+  }
+
   return (
     <label className={cn("flex items-start gap-[8px] text-[14px] leading-[1.6]", className)}>
       <input

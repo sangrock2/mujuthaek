@@ -64,6 +64,7 @@ class PolicyFields:
     detail_url: str | None = None
     apply_url: str | None = None
     source_modified_at: str | None = None
+
     # raw_policy_versions (내용). 글로 오는 칸은 원문 그대로, 날짜·금액으로 바꾸는 건 AI 추출 단계가 해요
     target: str | None = None  # 지원 대상
     criteria: str | None = None  # 선정 기준
@@ -132,6 +133,7 @@ class PostgresPolicyStore(PostgresStore):
     def known_policies(self, source_code: str) -> dict[str, KnownPolicy]:
         """출처의 정책을 한 번에 읽어요. 보조금24는 1만 건이 넘어서 한 건씩 찾으면 느려요."""
         rows = self.conn.execute("select policy_id, id, marker, status from raw_policies where source_code = %s", (source_code,)).fetchall()
+
         return {key: KnownPolicy(row_id, marker, status) for key, row_id, marker, status in rows}
 
     def insert_policy(self, policy: PolicyRow) -> None:
@@ -173,6 +175,7 @@ class PostgresPolicyStore(PostgresStore):
             "and (status = 'PENDING' or (status = 'FAILED' and attempts < %s)) order by (status = 'PENDING') desc, created_at limit %s",
             (source_code, MAX_ATTEMPTS, limit),
         ).fetchall()
+
         return [PolicyRow(*row) for row in rows]
 
     def latest_hash(self, policy_id: UUID) -> tuple[int, str, str] | None:
@@ -181,6 +184,7 @@ class PostgresPolicyStore(PostgresStore):
             "select version, content_hash, origin_status from raw_policy_versions where raw_policy_id = %s order by version desc limit 1",
             (policy_id,),
         ).fetchone()
+
         return (row[0], row[1], row[2]) if row else None
 
     def latest_files(self, policy_id: UUID) -> list[PolicyFile]:
@@ -193,6 +197,7 @@ class PostgresPolicyStore(PostgresStore):
             "and f.s3_key is not null and f.deleted_at is null order by f.idx",
             (policy_id, policy_id),
         ).fetchall()
+
         return [PolicyFile(*row) for row in rows]
 
     def mark_done(self, policy_id: UUID) -> None:
@@ -208,6 +213,7 @@ class PostgresPolicyStore(PostgresStore):
     def save_version(self, new: NewPolicyVersion) -> None:
         """버전 + 첨부 + 첨부 글자 + 정책의 통일 칸 + 상태 + 아웃박스 이벤트를 한 트랜잭션으로."""
         version_id, f = uuid7(), new.fields
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             cur.execute(
                 "insert into raw_policy_versions (id, raw_policy_id, version, content_hash, target, criteria, benefit, how_to_apply, "
@@ -236,6 +242,7 @@ class PostgresPolicyStore(PostgresStore):
                     new.run_id,
                 ),
             )
+
             for file in new.files:
                 file_id = uuid7()
                 cur.execute(
@@ -256,8 +263,10 @@ class PostgresPolicyStore(PostgresStore):
                         file.text_status,
                     ),
                 )
+
                 if file.text:
                     cur.execute("insert into raw_policy_texts (id, file_id, text) values (%s, %s, %s)", (uuid7(), file_id, file.text))
+
             cur.execute(
                 "update raw_policies set summary = %s, agency = %s, region_scope = %s, region_names = %s, region_codes = %s, field = %s, "
                 "categories = %s, detail_url = %s, apply_url = %s, source_modified_at = %s, status = 'DONE', latest_version = %s, "
@@ -277,6 +286,7 @@ class PostgresPolicyStore(PostgresStore):
                     new.policy.id,
                 ),
             )
+
             if new.event is not None:
                 outbox.add(cur, new.event)
 
@@ -285,6 +295,7 @@ class PostgresPolicyStore(PostgresStore):
         rows = self.conn.execute(
             "select id, s3_key from raw_policy_files where stored_until < %s and s3_key is not null and deleted_at is null limit %s", (today, limit)
         ).fetchall()
+
         return [(r[0], r[1]) for r in rows]
 
     def mark_file_deleted(self, file_id: UUID) -> None:

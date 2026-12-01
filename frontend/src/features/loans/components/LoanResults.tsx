@@ -32,6 +32,7 @@ function Reasons({ item }: { item: LoanItem }) {
       <p className="text-ok-text m-0 text-[14px] font-semibold">넣은 조건으로는 모두 맞아요</p>
     );
   }
+
   if (item.status === "INELIGIBLE") {
     return (
       <div className="flex flex-col gap-[4px]">
@@ -44,6 +45,7 @@ function Reasons({ item }: { item: LoanItem }) {
       </div>
     );
   }
+
   return (
     <div className="flex flex-col gap-[6px]">
       {item.checkReasons.length > 0 && (
@@ -69,6 +71,7 @@ function Reasons({ item }: { item: LoanItem }) {
 function ItemCard({ item, web }: { item: LoanItem; web: boolean }) {
   // 상품 안내 원문은 서버 값이라 http·https 주소일 때만 링크로 써요 (2026-11-16 보안 감사 L-4)
   const source = safeExternalUrl(item.sourceUrl);
+
   return (
     <li
       className={cn(
@@ -117,7 +120,7 @@ function ItemCard({ item, web }: { item: LoanItem; web: boolean }) {
   );
 }
 
-/** 상품별 결과: 받을 수 있음 → 확인 필요 → 받을 수 없음 (서버가 정렬해서 줘요) */
+// 상품별 결과: 받을 수 있음 → 확인 필요 → 받을 수 없음 (서버가 정렬해서 줘요)
 export function LoanResults({ calc, variant }: Props) {
   const web = variant === "web";
   const [type, setType] = useState<TypeFilter>("ALL");
@@ -191,7 +194,7 @@ export function LoanResults({ calc, variant }: Props) {
   );
 }
 
-/** 결과 아래 안내 */
+// 결과 아래 안내
 export function LoanNote({ className }: { className?: string }) {
   return (
     <span className={cn("text-text-sub px-[4px] text-[13px] leading-[1.6]", className)}>

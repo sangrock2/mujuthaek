@@ -27,4 +27,5 @@ class SesConfiguration(unittest.TestCase):
         for text in ('NOTIFICATION_MAIL_PROVIDER=anything', 'NOTIFICATION_AWS_ACCESS_KEY_ID=${OTHER_SECRET}'):
             with self.assertRaises(ValueError) as failure:
                 ses.credentials(text)
+
             self.assertNotIn('OTHER_SECRET', str(failure.exception))

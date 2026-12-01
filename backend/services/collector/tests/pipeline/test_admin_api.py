@@ -38,6 +38,7 @@ def server(monkeypatch):
     def start(token=None):
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), admin_api.handler_for(connect, token))
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
         return httpd, f"http://127.0.0.1:{httpd.server_address[1]}"
 
     started = []
@@ -45,17 +46,21 @@ def server(monkeypatch):
     def make(token=None):
         httpd, url = start(token)
         started.append(httpd)
+
         return url, conns
 
     yield make
+
     for httpd in started:
         httpd.shutdown()
 
 
 def call(url, method="GET", token=None):
     request = Request(url, method=method, data=b"" if method == "POST" else None)
+
     if token:
         request.add_header("Authorization", f"Bearer {token}")
+
     try:
         with urlopen(request, timeout=5) as response:
             return response.status, json.loads(response.read())
@@ -90,9 +95,11 @@ def test_status_counts_runs_from_the_tables():
     store = PostgresStore(DB_URL)
     conn = store.conn
     a, b = "tadm_" + uuid.uuid4().hex[:6], "tadm_" + uuid.uuid4().hex[:6]  # 이 시험만의 출처(다른 시험 자료는 건드리지 않음)
+
     try:
         for code in (a, b):
             conn.execute("insert into sources (code, name) values (%s, %s)", (code, "시험 출처 " + code))
+
         now = datetime(2026, 10, 25, 5, 0, tzinfo=UTC)
 
         def run(code, hours_ago, status, new_count, error=None):
@@ -140,10 +147,13 @@ class RunConn:
     def execute(self, sql, params):
         if "from sources" in sql:
             return Rows(None if params[0] == "nope" else (self.enabled,))
+
         if "pg_try_advisory_lock" in sql:
             return Rows((not self.db_busy,))
+
         if "pg_advisory_unlock" in sql:
             return Rows((True,))
+
         return Rows((1,) if self.running else None)
 
 
@@ -166,10 +176,13 @@ def test_run_now_uses_the_source_lock_and_the_right_collector():
     runner, done = make_runner(calls)
     assert runner.start(RunConn(), "sh") == (202, {"code": "sh", "started": True})
     assert done.wait(5)
+
     for _ in range(50):  # 끝나면 그 출처 잠금을 돌려줘요
         if not runner.locks.busy("sh"):
             break
+
         threading.Event().wait(0.02)
+
     assert not runner.locks.busy("sh")
     done.clear()
     assert runner.start(RunConn(), "gov24")[0] == 202 and done.wait(5)
@@ -183,9 +196,11 @@ def test_run_now_is_refused_when_busy_paused_running_or_unknown():
     assert runner.start(RunConn(running=True), "sh")[0] == 409
     assert runner.start(RunConn(db_busy=True), "sh")[0] == 409
     runner.locks.acquire("sh")  # 스케줄러가 이 출처를 수집하는 중
+
     try:
         status, body = runner.start(RunConn(), "sh")
         assert status == 409 and "수집 중" in body["error"]
+
         # 다른 출처가 도는 건 막지 않아요
         assert runner.start(RunConn(), "gov24")[0] == 202
     finally:

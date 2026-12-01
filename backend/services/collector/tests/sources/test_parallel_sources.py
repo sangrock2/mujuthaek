@@ -28,7 +28,9 @@ def test_slow_source_does_not_hold_back_the_others(monkeypatch):
     def collect(code, settings, *, recheck=False):
         if code == "lh":
             assert release_lh.wait(5)
+
         done.append(code)
+
         if {"sh", "gh"} <= set(done):
             others_done.set()
 
@@ -36,6 +38,7 @@ def test_slow_source_does_not_hold_back_the_others(monkeypatch):
     monkeypatch.setattr(main, "collect", collect)
     monkeypatch.setattr(main, "_locks", SourceLocks())
     pool = ThreadPoolExecutor(max_workers=3)
+
     try:
         main.collect_all(FakeSettings(), pool=pool)  # 맡기고 바로 돌아와요
         assert others_done.wait(5)  # lh가 아직 도는 중인데 sh · gh는 끝나요
@@ -46,6 +49,7 @@ def test_slow_source_does_not_hold_back_the_others(monkeypatch):
         release_lh.set()
     finally:
         pool.shutdown(wait=True)
+
     assert done.count("lh") == 1
     assert done.count("sh") == 2 and done.count("gh") == 2
 

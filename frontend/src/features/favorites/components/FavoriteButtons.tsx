@@ -7,21 +7,25 @@ import { cn } from "@/shared/lib/cn";
 type Props = {
   type: FavoriteType;
   id: string | undefined;
-  /** 관심 등록할 때(해제 말고) 부르는 일 (GA 기록 등) */
+  // 관심 등록할 때(해제 말고) 부르는 일 (GA 기록 등)
   onAdd?: () => void;
   className?: string;
 };
 
-/** 웹 상세의 큰 버튼: 관심 등록하고 마감 알림 받기 ↔ 관심 공고 · 마감 알림 받는 중 */
+// 웹 상세의 큰 버튼: 관심 등록하고 마감 알림 받기 ↔ 관심 공고 · 마감 알림 받는 중
 export function WebFavoriteButton({ type, id, onAdd, className }: Props) {
   const fav = useFavoriteToggle(type, id);
+
   return (
     <div className="flex flex-col gap-[6px]">
       <button
         type="button"
         aria-pressed={fav.on}
         onClick={() => {
-          if (!fav.on) onAdd?.();
+          if (!fav.on) {
+            onAdd?.();
+          }
+
           void fav.toggle();
         }}
         className={cn(
@@ -42,9 +46,10 @@ export function WebFavoriteButton({ type, id, onAdd, className }: Props) {
   );
 }
 
-/** 목록 카드 위의 둥근 하트 */
+// 목록 카드 위의 둥근 하트
 export function CardFavoriteHeart({ type, id, onAdd, className }: Props) {
   const fav = useFavoriteToggle(type, id);
+
   return (
     <button
       type="button"
@@ -52,7 +57,10 @@ export function CardFavoriteHeart({ type, id, onAdd, className }: Props) {
       aria-pressed={fav.on}
       title={fav.message ?? undefined}
       onClick={() => {
-        if (!fav.on) onAdd?.();
+        if (!fav.on) {
+          onAdd?.();
+        }
+
         void fav.toggle();
       }}
       className={cn(
@@ -66,9 +74,10 @@ export function CardFavoriteHeart({ type, id, onAdd, className }: Props) {
   );
 }
 
-/** 모바일 하단의 하트 버튼 */
+// 모바일 하단의 하트 버튼
 export function MFavoriteHeart({ type, id, onAdd, className }: Props) {
   const fav = useFavoriteToggle(type, id);
+
   return (
     <button
       type="button"
@@ -76,7 +85,10 @@ export function MFavoriteHeart({ type, id, onAdd, className }: Props) {
       aria-label={fav.on ? "관심 해제" : "관심 등록하고 마감 알림 받기"}
       title={fav.message ?? undefined}
       onClick={() => {
-        if (!fav.on) onAdd?.();
+        if (!fav.on) {
+          onAdd?.();
+        }
+
         void fav.toggle();
       }}
       className={cn(

@@ -46,9 +46,11 @@ def run(store, file_store, settings, monkeypatch):
 
 def attach(detail_body, *files):
     body = copy.deepcopy(detail_body)
+
     for block in body:
         if "dsAhflInfo" in block:
             block["dsAhflInfo"] += [{"SL_PAN_AHFL_DS_CD_NM": kind, "CMN_AHFL_NM": name, "AHFL_URL": url} for kind, name, url in files]
+
     return body
 
 
@@ -98,10 +100,12 @@ def test_recheck_ignores_response_time_but_catches_a_replaced_notice(source, lh,
     run(source, lh)
     assert run(source, lh, recheck=True).new_count == 0  # 응답 시각만 바뀐 상세는 같은 버전
     lh.detail_body = attach(detail_body)
+
     for block in lh.detail_body:
         for f in block.get("dsAhflInfo", []):
             if f["AHFL_URL"] == PDF_URL:
                 f["CMN_AHFL_NM"] = "260917태백시국민임대주택예비입주자상시모집공고문(수정).pdf"
+
     lh.files[PDF_URL] = b"%PDF-1.7 corrected notice"
     assert run(source, lh, recheck=True).new_count == 1  # LH가 같은 공고 안에서 공고문을 바꾼 경우
     assert store.by_key(PAN).latest_version == 2
@@ -209,10 +213,12 @@ def test_appendix_typed_as_notice_is_recorded_not_downloaded(source, lh, run, st
 def test_reserve_tenant_notice_is_not_mistaken_for_a_name_list(source, lh, run, store, detail_body):
     # 공통 첨부 규칙이 '예비자'만 보고 명단으로 거르던 경우 (실제 LH 공고문 4건)
     body = copy.deepcopy(detail_body)
+
     for block in body:
         for f in block.get("dsAhflInfo", []):
             if f["AHFL_URL"] == PDF_URL:
                 f["CMN_AHFL_NM"] = "20261007창녕영산1BL행복주택예비자모집공고문_게시용.pdf"
+
     lh.detail_body = body
     run(source, lh)
     assert [f.name for f in store.versions[0].files] == ["20261007창녕영산1BL행복주택예비자모집공고문_게시용.pdf"]

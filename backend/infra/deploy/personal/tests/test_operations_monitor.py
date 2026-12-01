@@ -39,6 +39,7 @@ class OperationsTests(unittest.TestCase):
             alerts = monitor.evaluate({'credits_usd': balance}, self.now)
             self.assertEqual(list(alerts), [key])
             self.assertFalse(monitor.fresh_alerts(alerts, {'active': [key]}))
+
         recovered = monitor.evaluate({'credits_usd': 120}, self.now)
         self.assertFalse(recovered)
         self.assertTrue(monitor.fresh_alerts(monitor.evaluate({'credits_usd': 99}, self.now), {'active': list(recovered)}))
@@ -73,8 +74,10 @@ class OperationsTests(unittest.TestCase):
                              'scopes': [{'type': 'team', 'teamId': monitor.TEAM, 'expiresAt': expires.timestamp() * 1000},
                                         {'type': 'team', 'teamId': 'other-team', 'expiresAt': 1}],
                              'id': 'sensitive-id', 'suffix': 'private', 'prefix': 'private'}}
+
         with patch.object(monitor, 'vercel_get', side_effect=[{'id': monitor.PROJECT}, payload]):
             status = monitor.vercel_status('secret-never-log')
+
         self.assertEqual(status['expires_at'], expires.isoformat())
         self.assertNotIn('private', json.dumps(status))
         alerts = monitor.evaluate({'vercel': status}, self.now)
@@ -86,21 +89,26 @@ class OperationsTests(unittest.TestCase):
 
     def test_project_token_keeps_project_access_check_and_verified_expiry(self):
         project = {'id': monitor.PROJECT, 'nodeVersion': '24.x', 'resourceConfig': {'functionDefaultRegions': ['icn1']}}
+
         with patch.object(monitor, 'vercel_get', return_value=project) as get, \
                 patch.dict(monitor.os.environ, {'VERCEL_TOKEN_EXPIRES_AT': '2040-01-01T00:00:00+00:00'}):
             result = monitor.vercel_status('synthetic')
+
         self.assertEqual(result['expiry_status'], 'owner_verified')
         self.assertEqual(result['expires_at'], '2040-01-01T00:00:00+00:00')
         self.assertEqual(result['configured_node_version'], '24.x')
         self.assertEqual(result['configured_function_regions'], ['icn1'])
         get.assert_called_once_with(f'/v9/projects/{monitor.PROJECT}?teamId={monitor.TEAM}', 'synthetic')
+
         with patch.object(monitor, 'vercel_get', return_value={'id': monitor.PROJECT, 'resourceConfig': None}), \
                 patch.dict(monitor.os.environ, {'VERCEL_TOKEN_EXPIRES_AT': '2040-01-01T00:00:00+00:00'}):
             self.assertEqual(monitor.vercel_status('synthetic')['configured_function_regions'], [])
+
         for expiry in ('', 'not-a-date', '2040-01-01'):
             with patch.object(monitor, 'vercel_get', return_value={'id': monitor.PROJECT}), \
                     patch.dict(monitor.os.environ, {'VERCEL_TOKEN_EXPIRES_AT': expiry}), self.assertRaises(monitor.CheckError):
                 monitor.vercel_status('synthetic')
+
         with patch.object(monitor, 'vercel_get', side_effect=monitor.CheckError('project denied')), \
                 patch.dict(monitor.os.environ, {'VERCEL_TOKEN_EXPIRES_AT': '2040-01-01T00:00:00+00:00'}), \
                 self.assertRaises(monitor.CheckError):
@@ -108,12 +116,15 @@ class OperationsTests(unittest.TestCase):
 
     def test_legacy_metadata_authorization_errors_do_not_become_success(self):
         import urllib.error
+
         for path, status in [('/v5/user/tokens/current', 403),
                              ('/v5/user/tokens/current', 401),
                              ('/v9/projects/expected', 403)]:
             error = urllib.error.HTTPError('https://api.vercel.com', status, 'private-response', {}, None)
+
             with patch.object(monitor.urllib.request, 'urlopen', side_effect=error), self.assertRaises(monitor.CheckError) as caught:
                 monitor.vercel_get(path, 'synthetic')
+
             self.assertIn('authentication', str(caught.exception))
 
     def test_missing_budget_recipient_is_detected(self):
@@ -122,15 +133,19 @@ class OperationsTests(unittest.TestCase):
                          for kind, threshold in [('ACTUAL', 50), ('ACTUAL', 80), ('ACTUAL', 100), ('FORECASTED', 100)]]
         def call(service, action, *args, **kwargs):
             if action == 'describe-notifications-for-budget': return {'Notifications': notifications}
+
             return {'Subscribers': [{'SubscriptionType': 'EMAIL', 'Address': 'wrong@example.com'}]}
         self.assertFalse(monitor.budget_subscriptions(call))
 
     def test_unauthorized_and_provider_errors_are_distinct_and_safe(self):
         import urllib.error
+
         for status, expected in [(401, 'authentication'), (403, 'authentication'), (503, 'provider')]:
             error = urllib.error.HTTPError('https://api.vercel.com', status, 'private-response', {}, None)
+
             with patch.object(monitor.urllib.request, 'urlopen', side_effect=error):
                 with self.assertRaises(monitor.CheckError) as caught: monitor.vercel_get('/test', 'do-not-log')
+
             self.assertIn(expected, str(caught.exception))
             self.assertNotIn('do-not-log', str(caught.exception))
             self.assertNotIn('private-response', str(caught.exception))
@@ -144,10 +159,12 @@ class OperationsTests(unittest.TestCase):
 
     def test_provider_failures_do_not_stop_other_checks(self):
         def credits(report): report['credits_usd'] = 4
+
         with patch.object(monitor, 'collect_credits', side_effect=credits), \
              patch.object(monitor, 'collect_budget', side_effect=monitor.CheckError('private body')), \
              patch.object(monitor, 'collect_keys'), patch.object(monitor, 'vercel_status', return_value={}):
             report = monitor.collect(self.now)
+
         self.assertEqual(report['credits_usd'], 4)
         self.assertEqual(report['errors'], ['AWS budget check unavailable'])
         self.assertNotIn('private body', json.dumps(report))
@@ -159,6 +176,7 @@ class OperationsTests(unittest.TestCase):
              patch.object(monitor, 'put_json') as put, \
              patch.object(monitor, 'send_report', side_effect=monitor.CheckError('send failed')):
             with self.assertRaises(monitor.CheckError): monitor.run()
+
         self.assertEqual([call.args[1] for call in put.call_args_list], ['latest.json'])
 
     def test_public_failure_does_not_leak_provider_payload(self):
@@ -166,6 +184,7 @@ class OperationsTests(unittest.TestCase):
              patch.object(monitor, 'run', side_effect=RuntimeError('secret balance token')):
             with contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(monitor.main(), 1)
+
         self.assertNotIn('secret', output.getvalue())
         self.assertNotIn('balance', output.getvalue())
 

@@ -95,8 +95,10 @@ def test_apply_period(text, expected):
 def test_list_errors_when_shape_changes():
     with pytest.raises(ParseError):
         SRC.parse_list(BOARD, "<html>오류</html>", "u")
+
     with pytest.raises(ParseError):
         SRC.parse_list(BOARD, json.dumps({"pagingInfo": {}}), "u")
+
     with pytest.raises(ParseError):
         SRC.parse_list(BOARD, json.dumps({"resultList": [{"nttSj": "제목만"}]}), "u")
 

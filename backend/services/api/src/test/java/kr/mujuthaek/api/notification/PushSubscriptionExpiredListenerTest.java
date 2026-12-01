@@ -3,28 +3,23 @@ package kr.mujuthaek.api.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.Instant;
+import java.time.*;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import kr.mujuthaek.api.TestcontainersConfiguration;
 import kr.mujuthaek.api.common.messaging.RabbitTopology;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageProperties;
+import org.junit.jupiter.api.*;
+import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.*;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/** 알림 서버의 push.subscription.expired → 그 회원의 그 기기만 지움, 칸이 빠지면 실패 큐로. */
+// 알림 서버의 push.subscription.expired → 그 회원의 그 기기만 지움, 칸이 빠지면 실패 큐로
 @SpringBootTest(properties = "app.outbox.scheduling-enabled=false")
 @Import({TestcontainersConfiguration.class, PushSubscriptionExpiredListenerTest.Rabbit.class})
 class PushSubscriptionExpiredListenerTest {
@@ -38,6 +33,7 @@ class PushSubscriptionExpiredListenerTest {
   @BeforeEach
   void clear() {
     jdbc.sql("delete from notification.push_subscriptions").update();
+
     while (rabbit.receive(DLQ) != null) {}
   }
 
@@ -66,9 +62,11 @@ class PushSubscriptionExpiredListenerTest {
 
     Instant until = Instant.now().plus(WAIT);
     Message dead = null;
+
     while (dead == null && Instant.now().isBefore(until)) {
       dead = rabbit.receive(DLQ, 500);
     }
+
     assertThat(dead).isNotNull();
   }
 
@@ -77,25 +75,23 @@ class PushSubscriptionExpiredListenerTest {
         {"eventId":"%s","eventType":"push.subscription.expired","schemaVersion":1,
          "occurredAt":"2026-10-26T00:00:00Z","producer":"notification",
          "payload":{"userId":"%s","endpoint":"%s","status":410}}
-        """
-        .formatted(UUID.randomUUID(), userId, endpoint);
+        """.formatted(UUID.randomUUID(), userId, endpoint);
   }
 
   private void publish(String body) {
     MessageProperties props = new MessageProperties();
     props.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-    rabbit.send(
-        RabbitTopology.EVENTS,
-        "push.subscription.expired",
-        new Message(body.getBytes(StandardCharsets.UTF_8), props));
+
+    rabbit.send(RabbitTopology.EVENTS, "push.subscription.expired", new Message(body.getBytes(StandardCharsets.UTF_8), props));
   }
 
   private void insert(UUID userId, String endpoint) {
     jdbc.sql(
-            """
+        """
             insert into notification.push_subscriptions (id, user_id, endpoint, p256dh, auth, created_at, updated_at)
             values (gen_random_uuid(), :u, :e, 'k', 'a', now(), now())
-            """)
+            """
+    )
         .param("u", userId)
         .param("e", endpoint)
         .update();
@@ -103,14 +99,15 @@ class PushSubscriptionExpiredListenerTest {
 
   private boolean exists(String endpoint) {
     return jdbc.sql("select count(*) from notification.push_subscriptions where endpoint = :e")
-            .param("e", endpoint)
-            .query(Long.class)
-            .single()
+        .param("e", endpoint)
+        .query(Long.class)
+        .single()
         == 1;
   }
 
   private static void await(BooleanSupplier condition) throws InterruptedException {
     Instant until = Instant.now().plus(WAIT);
+
     while (!condition.getAsBoolean()) {
       assertThat(Instant.now()).as("기다린 조건이 시간 안에 맞지 않았어요").isBefore(until);
       Thread.sleep(100);

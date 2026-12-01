@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { liveAlerts, markAlertRead, markAllAlertsRead } from "@/features/alerts/api";
 import { isMember, useSession } from "@/features/auth/session";
 import { api } from "@/shared/lib/api/client";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import { mockQuery } from "@/features/mock-query";
 import { USE_MOCKS } from "@/shared/lib/api/config";
 import { safeAppPath } from "@/shared/lib/safeUrl";
@@ -26,13 +26,11 @@ export const alertsKeys = {
   unread: ["alerts", "unread"] as const,
 };
 
-/** 목업 모드: 예시 알림 중 안 읽은 것 */
+// 목업 모드: 예시 알림 중 안 읽은 것
 const MOCK_UNREAD = alertsData.items.filter((a) => !a.read).length;
 
-/**
- * 헤더 알림 점: 읽지 않은 알림 수. 가입을 마친 회원일 때만 물어요(로그아웃·약관 동의 전·실패면 0).
- * 다른 화면에서 알림이 와도 보이게 1분마다, 창으로 돌아올 때 다시 물어요
- */
+// 헤더 알림 점: 읽지 않은 알림 수. 가입을 마친 회원일 때만 물어요(로그아웃·약관 동의 전·실패면 0)
+// 다른 화면에서 알림이 와도 보이게 1분마다, 창으로 돌아올 때 다시 물어요
 export function useUnreadCount(): number {
   const session = useSession();
   const loggedIn = isMember(session.data);
@@ -45,11 +43,15 @@ export function useUnreadCount(): number {
     refetchInterval: 60 * 1000,
     refetchOnWindowFocus: true,
   });
-  if (USE_MOCKS) return MOCK_UNREAD;
+
+  if (USE_MOCKS) {
+    return MOCK_UNREAD;
+  }
+
   return loggedIn ? (q.data?.count ?? 0) : 0;
 }
 
-/** 받기 전·로그인 전에 보여 줄 빈 값 */
+// 받기 전·로그인 전에 보여 줄 빈 값
 const EMPTY: AlertsData = { items: [], settings: [], quietHours: "밤 10시 ~ 아침 8시" };
 
 export function useAlertsData() {
@@ -77,12 +79,13 @@ const groups: AlertGroup[] = ["오늘", "어제", "이번 주", "이전"];
 
 export type AlertView = AlertItem & { isRead: boolean; urgent: boolean };
 
-/** 분류 탭 · 읽음 상태를 다뤄요 */
+// 분류 탭 · 읽음 상태를 다뤄요
 export function useAlerts() {
   const { data, loggedIn, loading, isError } = useAlertsData();
   const queryClient = useQueryClient();
   const router = useRouter();
   const [tab, setTab] = useState<AlertTab>("전체");
+
   // 누른 알림은 서버 응답을 기다리지 않고 바로 읽음으로 보여요
   const [readNow, setReadNow] = useState<Record<string, boolean>>({});
   const isRead = (a: AlertItem) => a.read || !!readNow[a.id];
@@ -91,6 +94,7 @@ export function useAlerts() {
 
   const grouped = useMemo(() => {
     const shown = tab === "전체" ? data.items : data.items.filter((a) => a.type === tab);
+
     return groups
       .map((g) => ({
         label: g,
@@ -110,7 +114,10 @@ export function useAlerts() {
 
   const markRead = (id: string) => {
     setReadNow((r) => ({ ...r, [id]: true }));
-    if (!USE_MOCKS) void markAlertRead(id).then(refresh, refresh);
+
+    if (!USE_MOCKS) {
+      void markAlertRead(id).then(refresh, refresh);
+    }
   };
 
   return {
@@ -134,21 +141,31 @@ export function useAlerts() {
               ? "모두 읽었어요"
               : "아직 받은 알림이 없어요",
     markRead,
-    /** 알림을 누르면 읽음으로 바꾸고 그 화면으로 가요 (앱 안 경로만, 「/\다른곳」도 막아요) */
+    // 알림을 누르면 읽음으로 바꾸고 그 화면으로 가요 (앱 안 경로만, 「/\다른곳」도 막아요)
     open: (a: AlertItem) => {
       const path = safeAppPath(a.linkPath);
+
       if (!path) {
         markRead(a.id);
+
         return;
       }
+
       // 눌러서 이동: 읽음과 「눌렀어요」를 함께 남겨요
       setReadNow((r) => ({ ...r, [a.id]: true }));
-      if (!USE_MOCKS) void markAlertClicked(a.id).then(refresh, refresh);
+
+      if (!USE_MOCKS) {
+        void markAlertClicked(a.id).then(refresh, refresh);
+      }
+
       router.push(path);
     },
     readAll: () => {
       setReadNow(Object.fromEntries(data.items.map((a) => [a.id, true])));
-      if (!USE_MOCKS) void markAllAlertsRead().then(refresh, refresh);
+
+      if (!USE_MOCKS) {
+        void markAllAlertsRead().then(refresh, refresh);
+      }
     },
   };
 }

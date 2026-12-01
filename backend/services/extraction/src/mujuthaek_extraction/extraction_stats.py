@@ -56,12 +56,16 @@ def status_group(status: str | None) -> str:
 def stop_kind(reason: str) -> str:
     """멈춘 이유 글(v2/agents/section.py) → 종류. 「모델 호출 상한(N번)」, 「…공고 예산 상한($x)에 닿아…」(BudgetExceeded),
     「출력 한도(N토큰)에서 잘림」, 그 밖은 모델·연결 오류(「APITimeoutError: …」)."""
+
     if "호출 상한" in reason:
         return CALL_LIMIT
+
     if "예산 상한" in reason or reason.startswith("BudgetExceeded"):
         return BUDGET
+
     if "출력 한도" in reason:
         return OUTPUT_LIMIT
+
     return ERROR
 
 
@@ -69,16 +73,21 @@ def statuses(rows: Iterable[tuple[str | None, int, float]]) -> dict[str, Any]:
     """[(마지막 작업 상태, 공고 수, 비용)] → 상태 묶음별 공고 수·비율과 원래 상태별 공고 수, 검수 없이 게시 비율."""
     raw: dict[str, int] = {}
     groups = {g: {"group": g, "label": label, "notices": 0, "costUsd": 0.0} for g, label in GROUP_LABELS.items()}
+
     for status, notices, cost in rows:
         raw[status or "UNKNOWN"] = raw.get(status or "UNKNOWN", 0) + int(notices)
         group = groups[status_group(status)]
         group["notices"] += int(notices)
         group["costUsd"] += float(cost)
+
     total = sum(raw.values())
+
     for g in groups.values():
         g["ratio"] = round(g["notices"] / total, 4) if total else None
         g["costUsd"] = round(g["costUsd"], 4)
+
     published = groups[AUTO]["notices"] + groups[PARTIAL]["notices"]
+
     return {
         "groups": list(groups.values()),
         "byStatus": dict(sorted(raw.items(), key=lambda kv: -kv[1])),
@@ -97,6 +106,7 @@ def usage_stats(usages: Iterable[Any]) -> dict[str, Any]:
     stops_by_agent: dict[str, dict[str, Any]] = {}
     add_rejections = rejected_left = 0
     resolver = {"agents": 0, "adopted": 0, "conversations": 0}
+
     for usage in usages:
         view = trace_view(usage if isinstance(usage, dict) else None)
         jobs += 1
@@ -106,27 +116,36 @@ def usage_stats(usages: Iterable[Any]) -> dict[str, Any]:
         cached_tokens += totals["cachedTokens"]
         output_tokens += totals["outputTokens"]
         cost += totals["costUsd"]
+
         if view["v1Calls"]["calls"]:
             _add_agent(agents, "v1", "V1 방식 호출(그림 판독·재확인 등)", view["v1Calls"]["calls"], view["v1Calls"]["costUsd"])
+
         for a in view["byAgent"]:
             _add_agent(agents, a["agent"], a["label"], a["calls"], a["costUsd"])
+
         jobs_with_stops += bool(view["stopped"])
+
         for s in view["stopped"]:
             stops[stop_kind(s["reason"])] += 1
             entry = stops_by_agent.setdefault(str(s["agent"] or ""), {"agent": s["agent"], "label": s["label"], "count": 0})
             entry["count"] += 1
+
         for agent in view["agents"]:
             add_rejections += _add_rejections(agent)
             rejected_left += len(agent["rejected"])
             run = agent.get("resolver")
+
             if run and run.get("runs"):
                 resolver["agents"] += 1
                 resolver["adopted"] += bool(run.get("adopted"))
                 resolver["conversations"] += int(run.get("runs") or 0)
+
     by_agent = sorted(agents.values(), key=lambda a: -a["costUsd"])
+
     for a in by_agent:
         a["share"] = round(a["costUsd"] / cost, 4) if cost else None
         a["costUsd"] = round(a["costUsd"], 6)
+
     return {
         "jobs": jobs,
         "v2Jobs": v2_jobs,
@@ -158,12 +177,14 @@ def _add_rejections(agent: dict[str, Any]) -> int:
     """담당 하나의 대화(기준표 담당·해결 담당 대화 포함)에서 넣기(add_…) 결과가 거절·오류인 횟수."""
     turn_lists = [agent["turns"], *(t["turns"] for t in agent.get("tables") or [])]
     turn_lists += [c["turns"] for c in (agent.get("resolver") or {}).get("conversations") or []]
+
     return sum(1 for turns in turn_lists for turn in turns for r in turn["results"] if r["failed"] and str(r["name"] or "").startswith("add_"))
 
 
 # ---- DB 읽기 (store.JobStore.extraction_stats가 부름) ----
 # 기간 시작: 한국 시간 오늘 0시에서 days-1일 전
 _SINCE = "(date_trunc('day', now() at time zone 'Asia/Seoul') - make_interval(days => %(days)s - 1)) at time zone 'Asia/Seoul'"
+
 # 기간 안 작업과 그 공고(원본·버전, 원본 ID가 없으면 작업 ID)
 _WINDOW = (
     "with w as (select id, status, cost_usd, created_at,"
@@ -174,6 +195,7 @@ _PERIOD_SQL = (
     "select to_char((date_trunc('day', now() at time zone 'Asia/Seoul') - make_interval(days => %(days)s - 1)), 'YYYY-MM-DD'),"
     " to_char(now() at time zone 'Asia/Seoul', 'YYYY-MM-DD')"
 )
+
 # 공고마다 마지막 작업 상태와 기간 안 비용 합 → 상태별 공고 수·비용 합·공고당 최대 비용
 _NOTICES_SQL = (
     _WINDOW + ", last as (select distinct on (notice) notice, status from w order by notice, created_at desc, id desc),"
@@ -200,10 +222,12 @@ def collect(conn, days: int, usage_limit: int = MAX_USAGE_JOBS, top: int = TOP_J
     jobs, cost = conn.execute(_JOBS_SQL, params).fetchone()
     daily = {day: (int(j), int(n), float(c)) for day, j, n, c in conn.execute(_DAILY_SQL, params).fetchall()}
     top_rows = conn.execute(_TOP_SQL, params).fetchall()
+
     with conn.transaction(), conn.cursor(name="extraction_stats_usage") as cur:
         cur.itersize = 50
         cur.execute(_USAGE_SQL, params)
         usage = usage_stats(row[0] for row in cur)
+
     return assemble(days, since, today, rows, int(jobs), float(cost), daily, top_rows, usage, usage_limit)
 
 
@@ -223,10 +247,12 @@ def assemble(
     notices = sum(int(r[1]) for r in notice_rows)
     first, last = date.fromisoformat(since), date.fromisoformat(today)
     trend = []
+
     for n in range((last - first).days + 1):
         day = (first + timedelta(days=n)).isoformat()
         j, k, c = daily.get(day, (0, 0, 0.0))
         trend.append({"date": day, "jobs": j, "notices": k, "costUsd": round(c, 4)})
+
     return {
         "days": days,
         "since": since,

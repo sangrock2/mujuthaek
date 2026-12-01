@@ -7,24 +7,23 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.notice.service.NoticeQueryService;
+import kr.mujuthaek.api.notification.service.internal.model.Recipient;
 import kr.mujuthaek.api.user.service.UserNotificationQueryService;
 import org.junit.jupiter.api.Test;
 
-/** 관심 알림 대상: 공고는 그 공고에 합쳐진 공고의 관심 회원까지. */
+// 관심 알림 대상: 공고는 그 공고에 합쳐진 공고의 관심 회원까지
 class UserRecipientFinderTest {
 
   private final UserNotificationQueryService users = mock(UserNotificationQueryService.class);
   private final NoticeQueryService notices = mock(NoticeQueryService.class);
-  private final UserRecipientFinder finder =
-      new UserRecipientFinder(
-          users,
-          notices,
-          new UserRecipientFinder.Properties(List.of()),
-          mock(kr.mujuthaek.api.user.service.EmailNotificationService.class));
+  private final UserRecipientFinder finder = new UserRecipientFinder(
+      users,
+      notices,
+      new UserRecipientFinder.Properties(List.of()),
+      mock(kr.mujuthaek.api.user.service.EmailNotificationService.class)
+  );
 
   @Test
   void favoritesOfNoticesMergedIntoTheNoticeAreRecipientsToo() {
@@ -38,9 +37,7 @@ class UserRecipientFinderTest {
     when(notices.mergedFrom(kept)).thenReturn(List.of(merged));
     when(users.preferences(any())).thenReturn(Map.of());
 
-    assertThat(finder.forFavorite("NOTICE", kept, "DEADLINE_D3"))
-        .extracting(Recipient::userId)
-        .containsExactly(both, onlyMerged); // 두 공고 모두 관심인 회원은 한 번
+    assertThat(finder.forFavorite("NOTICE", kept, "DEADLINE_D3")).extracting(Recipient::userId).containsExactly(both, onlyMerged); // 두 공고 모두 관심인 회원은 한 번
 
     UUID policy = UUID.randomUUID();
     finder.forFavorite("STARTUP_SUPPORT", policy, "CORRECTED");

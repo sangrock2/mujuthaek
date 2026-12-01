@@ -2,16 +2,13 @@ package kr.mujuthaek.api.common.region;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
 import kr.mujuthaek.api.TestDatabase;
 import kr.mujuthaek.api.common.exception.GlobalExceptionHandlerAccess;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -20,10 +17,7 @@ class RegionControllerTest {
 
   private final JdbcTemplate jdbc = new JdbcTemplate(TestDatabase.dataSource());
   private final RegionQueryService service = new RegionQueryService(jdbc);
-  private final MockMvc mvc =
-      MockMvcBuilders.standaloneSetup(new RegionController(service))
-          .setControllerAdvice(GlobalExceptionHandlerAccess.handler())
-          .build();
+  private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new RegionController(service)).setControllerAdvice(GlobalExceptionHandlerAccess.handler()).build();
 
   @BeforeEach
   void load() throws Exception {
@@ -31,8 +25,9 @@ class RegionControllerTest {
     jdbc.update("update common.regions set replaced_by = null");
     jdbc.update("delete from common.regions where level = 'SIGUNGU'");
     jdbc.update("delete from common.regions");
-    Path sample =
-        Path.of(getClass().getClassLoader().getResource("common/legal_dong_sample.csv").toURI());
+
+    Path sample = Path.of(getClass().getClassLoader().getResource("common/legal_dong_sample.csv").toURI());
+
     new RegionLoader(jdbc).load(sample, LocalDate.of(2026, 7, 1));
   }
 
@@ -53,10 +48,12 @@ class RegionControllerTest {
 
   @Test
   void sameEtagMeansNotModified() throws Exception {
-    String etag = mvc.perform(get("/api/v1/regions")).andReturn().getResponse().getHeader("ETag");
+    String etag = mvc.perform(get("/api/v1/regions"))
+        .andReturn()
+        .getResponse()
+        .getHeader("ETag");
 
-    mvc.perform(get("/api/v1/regions").header("If-None-Match", etag))
-        .andExpect(status().isNotModified());
+    mvc.perform(get("/api/v1/regions").header("If-None-Match", etag)).andExpect(status().isNotModified());
   }
 
   @Test
@@ -70,12 +67,8 @@ class RegionControllerTest {
 
   @Test
   void unknownAndMalformedCodes() throws Exception {
-    mvc.perform(get("/api/v1/regions/99999"))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("NOT_FOUND"));
-    mvc.perform(get("/api/v1/regions/1144"))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    mvc.perform(get("/api/v1/regions/99999")).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    mvc.perform(get("/api/v1/regions/1144")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
   }
 
   @Test

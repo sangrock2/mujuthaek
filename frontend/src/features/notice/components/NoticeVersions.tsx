@@ -4,10 +4,8 @@ import { History } from "lucide-react";
 import { useNoticeVersions } from "@/features/notice/versions";
 import { cn } from "@/shared/lib/cn";
 
-/**
- * 서비스 반영 이력: 첫 반영·정정·최근 반영을 보여줘요.
- * 바뀐 항목은 목록에 보이는 값(이름 · 기관 · 지역 · 접수일 · 요약)만 알 수 있어요
- */
+// 서비스 반영 이력: 첫 반영·정정·최근 반영을 보여줘요
+// 바뀐 항목은 목록에 보이는 값(이름 · 기관 · 지역 · 접수일 · 요약)만 알 수 있어요
 export function NoticeVersions({
   noticeId,
   variant,
@@ -16,9 +14,14 @@ export function NoticeVersions({
   variant: "web" | "mobile";
 }) {
   const versions = useNoticeVersions(noticeId);
-  if (!versions.length) return null;
+
+  if (!versions.length) {
+    return null;
+  }
+
   const web = variant === "web";
   const last = versions.length - 1;
+
   return (
     <section
       aria-labelledby="versions-h"

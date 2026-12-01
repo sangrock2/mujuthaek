@@ -21,6 +21,7 @@ def assembled(lines, quotes, schedules=(), documents=()):
     part["quotes"] += [{"ref": ref, "documentId": "text1", "text": text} for ref, text in quotes.items()]
     part["schedules"] += list(schedules)
     part["requiredDocuments"] += list(documents)
+
     return assemble([part], dataclasses.replace(source, material=material))
 
 
@@ -99,6 +100,7 @@ def test_missing_application_deadline_requires_one_matching_range(source_range, 
     result = assembled(lines, {"rank": label}, schedules=[schedule])
     assert result.contract_errors == []
     actual = next(s for s in result.candidate["schedules"] if s["id"] == "rank-2")
+
     if end:
         assert actual["endsAt"] == dict(zip(("precision", "value"), end, strict=True))
         assert actual["endStatus"] == "FIXED"
@@ -132,6 +134,7 @@ def test_day_words_joined_by_any_middle_dot():
         text = f"토{dot}일요일 및 공휴일에는 접수하지 않아요"
         found = {code for code, pattern in DAY_PATTERNS.items() if pattern.search(text)}
         assert found == {"SAT", "SUN"}, dot
+
     assert not DAY_PATTERNS["MON"].search("3월 임대료")  # 낱말 속 「월」은 요일이 아님
 
 
@@ -148,14 +151,18 @@ def test_daily_hours_need_a_same_day_window():
     same_day = [{"start": "10:00", "end": "17:00"}]
     assert continuous_hours("접수 시간: 매일 10:00~17:00", same_day) is None
     assert continuous_hours("10시부터 17시까지 접수", same_day) is None
+
     # 첫날 시작 ~ 마지막 날 끝의 이어지는 기간
     assert continuous_hours("가상 신청 포기: 2026.10.22.(목) 10:00 ~ 23(금) 17:00", same_day)
     assert continuous_hours("가상 접수: 10.22.(목) 10:00 ~ 10.23.(금) 17:00", same_day)
+
     # 야간·24시간·다음 날 접수
     assert continuous_hours("신청시간 10:00~17:00 ※ 기간 중 야간(17:00~10:00)에도 신청 가능", same_day)
     assert continuous_hours("10:00부터 다음 날 17:00까지", same_day)
+
     # 끝이 시작보다 이른 구간
     assert continuous_hours("17:00~10:00", [{"start": "17:00", "end": "10:00"}])
+
     # 같은 날 구간과 연속 구간이 함께 있으면 같은 날 구간으로 확인됩니다
     assert continuous_hours("매일 10:00~17:00 (마지막 날 10.23.(금) 10:00 ~ 10.24.(토) 17:00)", same_day) is None
 

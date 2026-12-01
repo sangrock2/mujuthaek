@@ -16,7 +16,11 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
   await page.getByLabel("태어난 해 (숫자)", { exact: true }).fill("1997");
   await page.getByLabel("태어난 달 (숫자)", { exact: true }).fill("03");
   await page.getByLabel("태어난 날 (숫자)", { exact: true }).fill("15");
-  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "다음", exact: true }).click();
+
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "다음", exact: true }).click();
+  }
+
   const search = page.waitForResponse(
     (r) => r.url().includes("/api/v1/notices/search") && r.request().method() === "POST",
   );
@@ -28,7 +32,8 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
   expect(applicant).not.toHaveProperty("children");
   expect(applicant).not.toHaveProperty("householdHead");
   await expect(page.getByText("E2E 청년 주거 신청 공고", { exact: true }).first()).toBeVisible();
-  // 응답에서 기대값을 만들지 않고 고정 fixture의 세 결과를 독립적으로 확인한다.
+
+  // 응답에서 기대값을 만들지 않고 고정 fixture의 세 결과를 독립적으로 확인한다
   for (const [applicant, overall] of [
     [{}, "NEEDS_INPUT"],
     [{ birthDate: "1997-03-15" }, "ELIGIBLE"],
@@ -41,6 +46,7 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
     expect(response.ok()).toBeTruthy();
     expect((await response.json()).overall).toBe(overall);
   }
+
   await page.goto(`/notices/${fixture.noticeId}`);
   await expect(
     page.getByRole("heading", { name: "E2E 청년 주거 신청 공고", exact: true }),
@@ -75,7 +81,10 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
   if (isMobile) {
     await page.goBack();
     await expect(page.getByRole("dialog", { name: "공고 원문" })).toHaveCount(0);
-  } else await page.getByRole("button", { name: "원문 닫기", exact: true }).last().click();
+  } else {
+    await page.getByRole("button", { name: "원문 닫기", exact: true }).last().click();
+  }
+
   await session(page, "u1");
   await page.goto(`/notices/${fixture.noticeId}`);
   await page.getByRole("button", { name: "신청 준비하기", exact: true }).click();
@@ -88,8 +97,11 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
   await page.screenshot({ path: test.info().outputPath("preparation.png"), fullPage: true });
   const auth = await bearer(page);
   const favorites = `${apiOrigin}/api/users/me/favorites/notice/${fixture.noticeId}`;
-  for (let i = 0; i < 2; i++)
+
+  for (let i = 0; i < 2; i++) {
     expect((await page.request.put(favorites, { headers: auth })).status()).toBe(204);
+  }
+
   expect(
     (
       await (
@@ -105,6 +117,7 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
         const r = await page.request.get(`${apiOrigin}/api/users/me/notifications`, {
           headers: auth,
         });
+
         return (await r.json()).items.filter((n: { type: string }) => n.type === "DEADLINE_D3")
           .length;
       },
@@ -118,6 +131,7 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
           headers: controlHeaders(),
         });
         const messages: string[] = await r.json();
+
         return messages.filter((m) => m.includes(fixture.noticeId)).length;
       },
       { timeout: 30_000 },
@@ -132,6 +146,7 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
       const result = await page.request.get(`${apiOrigin}/api/users/me/notifications`, {
         headers: auth,
       });
+
       return (await result.json()).items.filter((n: { type: string }) => n.type === "CORRECTED")
         .length;
     })

@@ -14,6 +14,7 @@ from mujuthaek_extraction.rules.base import FieldRules
 
 V1_OUTPUT_LINE = re.compile(r"^출력은 지정된 JSON 스키마.*$", re.M)
 V1_QUOTES_PART = re.compile(r"^# 3\. 근거 인용\n.*?(?=^# 4\.)", re.M | re.S)
+
 # 「## 2-2. 위치(`locations`)」·「## 2-3. 공급(`supplyGroups`)」 절(아래 「### 묶음」 같은 작은 절까지, 다음 #·## 머리 전까지)
 V1_STRUCTURE_PARTS = re.compile(r"^## 2-\d+\. [^\n]*\(`(?:locations|supplyGroups)`\)\n.*?(?=^#{1,2} )", re.M | re.S)
 
@@ -68,8 +69,11 @@ TOOL_RULES = """
 def system_prompt(rules: FieldRules) -> str:
     base = rules.system_prompt()
     base = V1_OUTPUT_LINE.sub(AGENT_OUTPUT, base, count=1)
+
     if not V1_QUOTES_PART.search(base):
         raise ValueError("V1 지시에서 「3. 근거 인용」 절을 찾지 못했습니다(지시 버전이 바뀌었으면 V2 지시를 맞춥니다)")
+
     base = V1_QUOTES_PART.sub(EVIDENCE_RULES, base, count=1)
     base = V1_STRUCTURE_PARTS.sub("", base)
+
     return base.rstrip() + "\n" + TOOL_RULES

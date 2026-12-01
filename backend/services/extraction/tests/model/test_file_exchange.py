@@ -26,6 +26,7 @@ def request(**extra):
         output_schema={"type": "object"},
         max_output_tokens=10,
     )
+
     return ModelRequest(**{**base, **extra})
 
 
@@ -35,17 +36,21 @@ def answer_when_asked(folder, answer):
     def run():
         while True:
             pending = list(folder.glob("*.request.json"))
+
             if pending:
                 try:
                     body = json.loads(pending[0].read_text(encoding="utf-8"))
                 except json.JSONDecodeError:
                     continue  # 쓰는 중인 요청 파일(부하가 크면 반쯤 쓴 파일을 읽어 대역이 죽고 시험이 멈췄음)
+
                 (folder / "seen.json").write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
                 Path(body["answerPath"]).write_text(json.dumps(answer, ensure_ascii=False), encoding="utf-8")
+
                 return
 
     thread = threading.Thread(target=run)
     thread.start()
+
     return thread
 
 
@@ -82,8 +87,10 @@ def test_replay_reuses_the_earlier_answer_for_the_same_request_only(tmp_path):
     assert json.loads(response.raw_text) == {"quotes": ["앞선 답"]}
     written = json.loads(next(now.glob("*.request.json")).read_text(encoding="utf-8"))
     assert written["replayedFrom"].startswith(str(earlier)) and written["answerPath"].startswith(str(now))
+
     with pytest.raises(ModelError) as waited:
         model.complete(request(images=(image,), user="다른 원문"))
+
     assert waited.value.code == "STANDIN_TIMEOUT"
 
 
@@ -101,6 +108,8 @@ def test_replay_never_reuses_agent_turns(tmp_path):
     thread = answer_when_asked(earlier, {"tool_calls": [{"name": "search_source", "arguments": {"query": "접수"}}]})
     FileExchangeModel(earlier, poll_seconds=0.01).complete(request(tools=(SEARCH,)))
     thread.join()
+
     with pytest.raises(ModelError) as waited:
         FileExchangeModel(now, replay=earlier, timeout_seconds=0.05, poll_seconds=0.01).complete(request(tools=(SEARCH,)))
+
     assert waited.value.code == "STANDIN_TIMEOUT"

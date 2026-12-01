@@ -13,6 +13,7 @@ import { cn } from "@/shared/lib/cn";
 const PERIODS = [7, 30, 90];
 
 const num = (n: number) => n.toLocaleString("ko-KR");
+
 // 관리자 「추출 과정」 화면과 같은 달러 표기
 const usd = (n: number | null) =>
   n === null ? "–" : `$${n !== 0 && n < 0.01 ? n.toFixed(4) : n.toFixed(3)}`;
@@ -26,7 +27,7 @@ const when = (iso: string) =>
     minute: "2-digit",
   });
 
-/** 상태 묶음 색: 상태를 나타내는 색이라 이름표와 함께만 써요 */
+// 상태 묶음 색: 상태를 나타내는 색이라 이름표와 함께만 써요
 const GROUP_STYLE: Record<StatusGroup, { bar: string; tag: string }> = {
   AUTO: { bar: "bg-brand", tag: "bg-ok-bg text-ok-text" },
   PARTIAL: { bar: "bg-brand-deep-text-2", tag: "bg-brand-soft text-brand-strong" },
@@ -35,7 +36,7 @@ const GROUP_STYLE: Record<StatusGroup, { bar: string; tag: string }> = {
   OTHER: { bar: "bg-off", tag: "bg-fill text-text-sub" },
 };
 
-/** 관리자 「추출 비용·품질」: 기간별 처리 공고·검수 없이 게시된 비율·공고당 비용·담당별 비용 비중·멈춤·하루 추이 */
+// 관리자 「추출 비용·품질」: 기간별 처리 공고·검수 없이 게시된 비율·공고당 비용·담당별 비용 비중·멈춤·하루 추이
 export function AdminWebExtraction() {
   const [days, setDays] = useState(30);
   const { data, isPending, isError, isFetching } = useExtractionStats(days);
@@ -83,6 +84,7 @@ function Dashboard({ data }: { data: ExtractionStats }) {
   const groups = statuses.groups;
   const auto = groups.find((g) => g.group === "AUTO");
   const partial = groups.find((g) => g.group === "PARTIAL");
+
   const resolverRate = usage.resolver.agents
     ? usage.resolver.adopted / usage.resolver.agents
     : null;
@@ -323,9 +325,14 @@ function DailyBars({
   label: (d: ExtractionStats["daily"][number]) => string;
 }) {
   const max = Math.max(...data.map(value), 0);
-  if (max === 0) return <span className="text-text-sub text-[14px]">이 기간에는 없어요</span>;
+
+  if (max === 0) {
+    return <span className="text-text-sub text-[14px]">이 기간에는 없어요</span>;
+  }
+
   // 날짜 표시는 처음·가운데·끝만 (90일이면 막대가 가늘어요)
   const marks = new Set([0, Math.floor((data.length - 1) / 2), data.length - 1]);
+
   return (
     <div className="flex flex-col gap-[6px]">
       <div className="flex h-[120px] items-end gap-[2px]" role="img" aria-label="하루별 막대">

@@ -10,9 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 import kr.mujuthaek.api.TestcontainersConfiguration;
 import kr.mujuthaek.api.notification.client.NotificationServerClient;
-import kr.mujuthaek.api.user.domain.SocialProvider;
+import kr.mujuthaek.api.user.domain.enums.SocialProvider;
 import kr.mujuthaek.api.user.service.*;
-import kr.mujuthaek.api.user.service.TermsAgreementService;
+import kr.mujuthaek.api.user.service.model.*;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,27 +41,21 @@ class EmailNotificationApiTest {
   @Test
   void requiresLoginAndExplicitCollectionConsent() throws Exception {
     mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
-    mvc.perform(as(login(), post(PATH + "/request")).content("{\"email\":\"a@example.com\"}"))
-        .andExpect(status().isBadRequest());
-    mvc.perform(
-            post("/internal/email-eligibility")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"userId\":\""
-                        + UUID.randomUUID()
-                        + "\",\"email\":\"a@example.com\",\"type\":\"NEW_NOTICE\"}"))
-        .andExpect(status().isForbidden());
+    mvc.perform(as(login(), post(PATH + "/request")).content("{\"email\":\"a@example.com\"}")).andExpect(status().isBadRequest());
+
+    mvc.perform(post("/internal/email-eligibility").contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"" + UUID.randomUUID() + "\",\"email\":\"a@example.com\",\"type\":\"NEW_NOTICE\"}")).andExpect(status().isForbidden());
   }
 
   @Test
   void publicVerificationIsSingleUseAndDoesNotEnableUntilConsent() throws Exception {
     LoginUser user = login();
     String token = request(user);
-    String stored =
-        jdbc.sql("select token_hash from account.notification_emails where user_id=:u")
-            .param("u", user.userId())
-            .query(String.class)
-            .single();
+
+    String stored = jdbc.sql("select token_hash from account.notification_emails where user_id=:u")
+        .param("u", user.userId())
+        .query(String.class)
+        .single();
+
     assertThat(stored).hasSize(64).isNotEqualTo(token);
     mvc.perform(as(user, put(PATH)).content(settings(true, true)))
         .andExpect(status().isBadRequest());
@@ -102,9 +96,8 @@ class EmailNotificationApiTest {
   void expiredVerificationCannotBeUsed() throws Exception {
     LoginUser user = login();
     String token = request(user);
-    jdbc.sql(
-            "update account.notification_emails set expires_at=now()-interval '1 minute' where user_id=:u")
-        .param("u", user.userId())
+
+    jdbc.sql("update account.notification_emails set expires_at=now()-interval '1 minute' where user_id=:u").param("u", user.userId())
         .update();
     mvc.perform(verifyLink(token)).andExpect(status().isBadRequest());
   }
@@ -115,18 +108,17 @@ class EmailNotificationApiTest {
     String token = request(user);
     mvc.perform(as(user, post(PATH + "/verify")).content(token(token))).andExpect(status().isOk());
     mvc.perform(as(user, put(PATH)).content(settings(true, true))).andExpect(status().isOk());
-    var eligibility =
-        mvc.perform(
-                post("/internal/email-eligibility")
-                    .header("X-Notification-Token", "test-email-private-token")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(
-                        "{\"userId\":\""
-                            + user.userId()
-                            + "\",\"email\":\"verified@example.com\",\"type\":\"NEW_NOTICE\"}"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.allowed").value(true))
-            .andReturn();
+
+    var eligibility = mvc.perform(
+        post("/internal/email-eligibility")
+            .header("X-Notification-Token", "test-email-private-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"userId\":\"" + user.userId() + "\",\"email\":\"verified@example.com\",\"type\":\"NEW_NOTICE\"}")
+    )
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.allowed").value(true))
+        .andReturn();
+
     String body = eligibility.getResponse().getContentAsString();
     String unsubscribe = body.replaceAll(".*\"unsubscribeToken\":\"([^\"]+)\".*", "$1");
     String tampered =
@@ -147,26 +139,25 @@ class EmailNotificationApiTest {
         .andExpect(jsonPath("$.enabled").value(false));
   }
 
-  /** 메일 앱의 「수신 거부」 버튼(RFC 8058): 로그인 없이 폼 POST로 끄고, 서명이 틀리면 400 (2026-11-16 보안 감사 4장). */
+  // 메일 앱의 「수신 거부」 버튼(RFC 8058): 로그인 없이 폼 POST로 끄고, 서명이 틀리면 400 (2026-11-16 보안 감사 4장)
   @Test
   void oneClickUnsubscribeFromTheMailHeaderWorksWithoutLogin() throws Exception {
     LoginUser user = login();
     String token = request(user);
     mvc.perform(as(user, post(PATH + "/verify")).content(token(token))).andExpect(status().isOk());
     mvc.perform(as(user, put(PATH)).content(settings(true, true))).andExpect(status().isOk());
-    String body =
-        mvc.perform(
-                post("/internal/email-eligibility")
-                    .header("X-Notification-Token", "test-email-private-token")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(
-                        "{\"userId\":\""
-                            + user.userId()
-                            + "\",\"email\":\"verified@example.com\",\"type\":\"NEW_NOTICE\"}"))
-            .andExpect(status().isOk())
-            .andReturn()
-            .getResponse()
-            .getContentAsString();
+
+    String body = mvc.perform(
+        post("/internal/email-eligibility")
+            .header("X-Notification-Token", "test-email-private-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"userId\":\"" + user.userId() + "\",\"email\":\"verified@example.com\",\"type\":\"NEW_NOTICE\"}")
+    )
+        .andExpect(status().isOk())
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
+
     String unsubscribe = body.replaceAll(".*\"unsubscribeToken\":\"([^\"]+)\".*", "$1");
     String tampered =
         unsubscribe.substring(0, unsubscribe.length() - 1)
@@ -330,8 +321,10 @@ class EmailNotificationApiTest {
     sendRequest(user, "verified@example.com")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.verified").value(false));
+
     var capture = ArgumentCaptor.forClass(String.class);
     verify(mail).sendEmailVerification(anyString(), capture.capture());
+
     return capture.getValue();
   }
 
@@ -348,15 +341,10 @@ class EmailNotificationApiTest {
   }
 
   private MockHttpServletRequestBuilder as(LoginUser user, MockHttpServletRequestBuilder request) {
-    return request
-        .header("Authorization", "Bearer " + tokens.issue(user).accessToken())
-        .contentType(MediaType.APPLICATION_JSON);
+    return request.header("Authorization", "Bearer " + tokens.issue(user).accessToken()).contentType(MediaType.APPLICATION_JSON);
   }
 
   private LoginUser login() {
-    return TermsFixture.agreed(
-        terms,
-        logins.login(
-            new SocialProfile(SocialProvider.KAKAO, "mail-" + UUID.randomUUID(), "이메일 시험")));
+    return TermsFixture.agreed(terms, logins.login(new SocialProfile(SocialProvider.KAKAO, "mail-" + UUID.randomUUID(), "이메일 시험")));
   }
 }

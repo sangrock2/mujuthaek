@@ -17,27 +17,36 @@ def make_pdf(
     open_edge: 왼쪽 바깥 세로선을 머리 행에만 그어 데이터 행 첫 열 글자가 어느 칸에도 안 들게 함."""
     lines = [body[i : i + 80] for i in range(0, len(body), 80)]
     ops = [f"BT /F1 9 Tf 40 {770 - 12 * n} Td ({line}) Tj ET" for n, line in enumerate(lines)]
+
     if frame:
         ops.append("20 20 m 592 20 l S 20 785 m 592 785 l S 20 20 m 20 785 l S 592 20 m 592 785 l S")
+
     if side:  # 표와 같은 높이, 표 오른쪽의 안내문
         ops.append(f"BT /F1 9 Tf 420 585 Td ({side}) Tj ET")
+
     for dx in (0, 0.2, 0.4) if bold_title else ():
         ops.append(f"BT /F1 14 Tf {40 + dx} 782 Td ({bold_title}) Tj ET")
+
     if shadow_title:  # 회색 그림자 위에 검은 글자를 1.08pt 어긋나게 (실측 부산도시공사 공고 제목, 23pt)
         ops.append(f"0.75 g BT /F1 23 Tf 41.08 700 Td ({shadow_title}) Tj ET 0 g")
         ops.append(f"BT /F1 23 Tf 40 701.08 Td ({shadow_title}) Tj ET")
+
     left, top, width, height = 40, 600, 120, 20
     rows, cols = len(cells), len(cells[0])
+
     for r in range(rows + 1):
         y = top - r * height
         ops.append(f"{left} {y} m {left + cols * width} {y} l S")
+
     for c in range(cols + 1):
         x = left + c * width
         bottom = top - (height if open_edge and c == 0 else rows * height)
         ops.append(f"{x} {top} m {x} {bottom} l S")
+
     for r, row in enumerate(cells):
         for c, text in enumerate(row):
             ops.append(f"BT /F1 10 Tf {left + c * width + 5} {top - (r + 1) * height + 6} Td ({text}) Tj ET")
+
     stream = "\n".join(ops).encode()
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -47,13 +56,16 @@ def make_pdf(
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     out, offsets = b"%PDF-1.4\n", []
+
     for number, body_bytes in enumerate(objects, 1):
         offsets.append(len(out))
         out += f"{number} 0 obj\n".encode() + body_bytes + b"\nendobj\n"
+
     xref = len(out)
     out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
     out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
     out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+
     return out
 
 
@@ -64,6 +76,7 @@ def _file_fields(name: str) -> dict:
     """계약의 첨부 칸: 파일 형식·역할·S3 경로(raw/…)."""
     file_type = name.rsplit(".", 1)[-1].lower()
     role = "UNIT_LIST" if file_type.startswith("xls") else "NOTICE_DOC"
+
     return {"fileType": file_type, "role": role, "s3Key": f"raw/x/{name}"}
 
 
@@ -125,10 +138,12 @@ def test_overprinted_bold_title_is_read_once():
 def two_column_pdf(left: list[str], right: list[str]) -> bytes:
     """한 장에 2쪽을 나란히 찍은 가로 PDF (모아찍기). 왼쪽·오른쪽 줄이 같은 높이에 있습니다."""
     ops = []
+
     for n, (a, b) in enumerate(zip(left, right, strict=True)):
         y = 560 - 14 * n
         ops.append(f"BT /F1 10 Tf 40 {y} Td ({a}) Tj ET")
         ops.append(f"BT /F1 10 Tf 440 {y} Td ({b}) Tj ET")
+
     stream = "\n".join(ops).encode()
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -138,13 +153,16 @@ def two_column_pdf(left: list[str], right: list[str]) -> bytes:
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     out, offsets = b"%PDF-1.4\n", []
+
     for number, body_bytes in enumerate(objects, 1):
         offsets.append(len(out))
         out += f"{number} 0 obj\n".encode() + body_bytes + b"\nendobj\n"
+
     xref = len(out)
     out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
     out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
     out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+
     return out
 
 
@@ -174,7 +192,7 @@ def test_text_beside_table_is_kept():
 
 
 def test_table_with_open_outer_edge_is_reread_with_the_edge_column():
-    # 실측: 부산도시공사 109 3쪽 모집대상 주택 표 — 연번 열에 바깥 세로선이 없어 칸 밖 글자 때문에 표 전체가 본문 글자가 됐음.
+    # 실측: 부산도시공사 109 3쪽 모집대상 주택 표 — 연번 열에 바깥 세로선이 없어 칸 밖 글자 때문에 표 전체가 본문 글자가 됐음
     # 실측 LH 대전 영구임대: 데이터 행에만 바깥 세로선이 없어 단지명 열이 표 밖 글자로 빠짐 → 양 끝 세로선을 더해 다시 읽습니다
     cells = [["No", "Type", "Households", "Recruit"], ["1", "39A", "143", "28"], ["2", "34", "114", "11"], ["3", "45A", "34", "5"]]
     document = read_pdf(make_pdf(cells, open_edge=True))
@@ -271,22 +289,29 @@ def merged_table_pdf() -> bytes:
     left, top, width, height = 40, 600, 110, 20
     ops = [f"BT /F1 9 Tf 40 {770 - 12 * n} Td ({BODY[n * 80 : n * 80 + 80]}) Tj ET" for n in range(4)]
     rows, cols = len(grid), len(grid[0])
+
     for r in range(rows):
         for c in range(cols):
             x, y = left + c * width, top - r * height
+
             if r == 0 or grid[r - 1][c] != grid[r][c]:
                 ops.append(f"{x} {y} m {x + width} {y} l S")
+
             if c == 0 or grid[r][c - 1] != grid[r][c]:
                 ops.append(f"{x} {y} m {x} {y - height} l S")
+
     ops.append(f"{left} {top - rows * height} m {left + cols * width} {top - rows * height} l S")
     ops.append(f"{left + cols * width} {top} m {left + cols * width} {top - rows * height} l S")
     placed = set()
+
     for r in range(rows):
         for c in range(cols):
             name = grid[r][c]
+
             if name not in placed:
                 placed.add(name)
                 ops.append(f"BT /F1 10 Tf {left + c * width + 5} {top - (r + 1) * height + 6} Td ({texts[name]}) Tj ET")
+
     stream = "\n".join(ops).encode()
     objects = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
@@ -296,13 +321,16 @@ def merged_table_pdf() -> bytes:
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     ]
     out, offsets = b"%PDF-1.4\n", []
+
     for number, body_bytes in enumerate(objects, 1):
         offsets.append(len(out))
         out += f"{number} 0 obj\n".encode() + body_bytes + b"\nendobj\n"
+
     xref = len(out)
     out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
     out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
     out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+
     return out
 
 
@@ -337,9 +365,11 @@ def test_reading_aid_writes_a_cell_merged_across_columns_once_and_keeps_signed_v
     from mujuthaek_extraction.intake.pdf_reader import _column_titles, _row_aid
 
     titles = ["단지", "일반공급", "우선공급", "보증금 증감"]
+
     # 「합계 13」이 일반·우선 두 열을 덮는 한 칸(칸 번호 같음) → 값 한 번
     assert _row_aid(["합 계", "13", "13", ""], titles, [0, 1, 1, 2]) == "  ↳ 합 계 — 일반공급 + 우선공급 13"
     assert _row_aid(["신정", "6", "2", "(+)5,000"], titles, [3, 4, 5, 6]) == "  ↳ 신정 — 일반공급 6 · 우선공급 2 · 보증금 증감 (+)5,000"
+
     # 숫자 행이 없는 설명표는 첫 행들을 머리글로 보지 않습니다
     assert _column_titles([["소득", "이자소득", "예금 이자"], ["", "연금소득", "연금"], ["기타 소득", "공적이전", "수당"]]) == []
 
@@ -376,6 +406,7 @@ def test_amounts_stacked_in_one_cell_are_spread_only_when_the_count_matches():
         rows = [["55B", "1층", "288,620", value], ["", "2층", "291,690", ""], ["", "3층", "297,830", ""]]
         _spread_stacked(rows, [list(r) for r in rows], [[0, 1, 2, 3]] * 3)
         assert rows[0][3] == value
+
     rows = [["55B", "212,620 215,690 221,830"], ["", "9,000"], ["", ""]]  # 아래 칸에 값이 있으면 그대로
     _spread_stacked(rows, [list(r) for r in rows], [[0, 1]] * 3)
     assert rows[0][1] == "212,620 215,690 221,830"

@@ -2,11 +2,11 @@ import { cn } from "@/shared/lib/cn";
 
 type FilterChipProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   selected: boolean;
-  /** 흰 카드 위면 기본 바탕이 회색(#F2F4F6), 회색 페이지 위면 흰색 */
+  // 흰 카드 위면 기본 바탕이 회색(#F2F4F6), 회색 페이지 위면 흰색
   onCard?: boolean;
 };
 
-/** 필터 칩: 알약, 선택은 #191F28 바탕 + 흰 글자 */
+// 필터 칩: 알약, 선택은 #191F28 바탕 + 흰 글자
 export function FilterChip({ selected, onCard, className, ...props }: FilterChipProps) {
   return (
     <button
@@ -24,7 +24,7 @@ export function FilterChip({ selected, onCard, className, ...props }: FilterChip
   );
 }
 
-/** 정보 태그(역세권 등) */
+// 정보 태그(역세권 등)
 export function InfoTag({
   className,
   children,
@@ -46,7 +46,7 @@ export function InfoTag({
 
 type SelectChipProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { selected: boolean };
 
-/** 선택형 칩(조건 입력): 2px 테두리, 선택은 초록 테두리 + 연한 초록 바탕 */
+// 선택형 칩(조건 입력): 2px 테두리, 선택은 초록 테두리 + 연한 초록 바탕
 export function SelectChip({ selected, className, ...props }: SelectChipProps) {
   return (
     <button

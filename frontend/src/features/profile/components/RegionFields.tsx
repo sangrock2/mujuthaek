@@ -4,10 +4,8 @@ import type { ProfileForm } from "@/features/profile/useProfileForm";
 import { useRegions } from "@/features/regions/queries";
 import { cn } from "@/shared/lib/cn";
 
-/**
- * 시·도 → 시·군·구 두 칸. 값은 지역 코드 하나예요.
- * 시·도만 고르면 2자리, 시·군·구까지 고르면 5자리, 아무것도 안 고르면 ""
- */
+// 시·도 → 시·군·구 두 칸. 값은 지역 코드 하나예요
+// 시·도만 고르면 2자리, 시·군·구까지 고르면 5자리, 아무것도 안 고르면 ""
 function PlaceSelects({
   code,
   onChange,
@@ -56,7 +54,7 @@ function PlaceSelects({
   );
 }
 
-/** 지금 사는 곳: 거주 요건·순위 판정에만 써요 */
+// 지금 사는 곳: 거주 요건·순위 판정에만 써요
 export function ResidenceField({
   form,
   selectClassName,
@@ -78,7 +76,7 @@ export function ResidenceField({
   );
 }
 
-/** 찾아볼 지역: 내 집에서 볼 공고를 골라요 (한 곳) */
+// 찾아볼 지역: 내 집에서 볼 공고를 골라요 (한 곳)
 export function SearchRegionsField({
   form,
   selectClassName,

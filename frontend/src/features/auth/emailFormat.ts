@@ -7,7 +7,7 @@ const EMAIL =
 
 export const MAX_EMAIL_LENGTH = 254;
 
-/** 앞뒤 공백을 뺀 값으로 봐요 (빈 값은 따로 봐요) */
+// 앞뒤 공백을 뺀 값으로 봐요 (빈 값은 따로 봐요)
 export function isEmail(value: string) {
   const v = value.trim();
   return v.length <= MAX_EMAIL_LENGTH && EMAIL.test(v);

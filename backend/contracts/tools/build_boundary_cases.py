@@ -14,19 +14,24 @@ CASES = []
 def case(name, operations=(), *, valid=False, code=None):
     value = copy.deepcopy(BASE)
     patches = []
+
     for path, replacement in operations:
         parent, _, key = path.rpartition("/")
         node = contract.resolve(value, parent)
+
         if replacement is REMOVE:
             del node[int(key) if isinstance(node, list) else key]
             patches.append({"path": path, "remove": True})
         else:
             node[int(key) if isinstance(node, list) else key] = copy.deepcopy(replacement)
             patches.append({"path": path, "value": replacement})
+
     errors = contract.validate(value, "events/extraction.completed.v1.json")
     assert (not errors) == valid, (name, errors)
+
     if code:
         assert any(e.startswith(code + " ") for e in errors), (name, errors)
+
     CASES.append({"name": name, "operations": patches, "valid": valid, "errorCode": code})
 
 
@@ -101,6 +106,7 @@ partial = [(P + "/reviewStatus", "PARTIALLY_PASSED"), (D + "/quality/verificatio
 def notice_hold(target, code="API_MISMATCH"):
     item = [{"target": target, "extent": "ITEM", "codes": [code], "description": "확인이 필요합니다."}]
     issue = [{"code": code, "target": target, "description": "확인이 필요합니다."}]
+
     return [*partial, (P + "/heldItems", item), (D + "/quality/heldItems", item), (D + "/quality/reviewIssues", issue)]
 
 
@@ -119,6 +125,7 @@ case("api_mismatch_outside_hold", [*notice_hold("/notice/supplyType"), (D + "/qu
 # 섹션 전체를 가리키는 메모(빠진 다른 일정의 「/schedules」 메모)는 접수 일정을 빼지 않음 — 실측 LH 인천부평(2026-10-20)
 section_note = [{"code": "ITEM_DROPPED_NO_EVIDENCE", "target": "/schedules", "description": "근거를 확인하지 못한 항목 1개를 뺐습니다."}]
 case("section_note_keeps_application_windows", [(D + "/quality/notes", section_note)], valid=True)
+
 # 일정 하나를 가리키는 표시 메모(근거 인용이 짧음 등)도 접수 일정을 빼지 않음 — 메모는 값이 틀렸다는 신호가 아님(2026-11-10 재검토, 저장된 gbdc-a909:
 # 인용 하나가 짧다는 메모로 하나뿐인 접수 일정이 빠져 마감일을 잃었음)
 item_note = [{"code": "EVIDENCE_QUOTE_TOO_SHORT", "target": "/schedules/0/endsAt", "description": "근거 인용이 짧습니다."}]

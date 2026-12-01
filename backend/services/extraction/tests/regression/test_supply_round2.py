@@ -105,9 +105,11 @@ def test_long_note_line_above_table_is_not_a_title():
 def merged_count_table(total=None):
     rows = [("형", "구분", "건설", "모집"), ("49", "복도식", "150", "60"), ("", "중앙", "178", "")]
     cells = [(0, 1, 2, 3), (4, 5, 6, 7), (4, 8, 9, 7)]
+
     if total is not None:
         rows.append(("합계", "", "328", total))
         cells.append((10, 11, 12, 13))
+
     return st.Table("1-1", 1, "", rows[0], tuple(rows), tuple(cells))
 
 

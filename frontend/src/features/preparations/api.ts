@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isMember, useSession } from "@/features/auth/session";
 import { api, ApiError, type Problem } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import { pathSegment } from "@/shared/lib/api/path";
 
 export type PreparationStatus = "PREPARING" | "SUBMITTED" | "ARCHIVED";
@@ -143,12 +143,14 @@ export type Preparation = {
 type Page = { items: Preparation[]; nextCursor: string | null; hasNext: boolean };
 
 export const preparationsKey = ["preparations"] as const;
+
 // 경로의 ID는 pathSegment로 넣어요 (「..」 거부, 2026-11-16 보안 감사 4장)
 export const preparationPath = (id: string) => `${endpoints.preparations}/${pathSegment(id)}`;
 
 export function preparationError(error: unknown) {
-  if (error instanceof ApiError)
+  if (error instanceof ApiError) {
     return (error.body as Problem)?.detail ?? (error.body as Problem)?.title ?? "준비 기록을 저장하지 못했어요";
+  }
 
   return "연결을 확인하고 다시 시도해 주세요";
 }
@@ -165,8 +167,14 @@ export function usePreparations(status?: PreparationStatus) {
 
       do {
         const params = new URLSearchParams({ size: "100" });
-        if (status) params.set("status", status);
-        if (cursor) params.set("cursor", cursor);
+
+        if (status) {
+          params.set("status", status);
+        }
+
+        if (cursor) {
+          params.set("cursor", cursor);
+        }
 
         const page: Page = await api.get(`${endpoints.preparations}?${params}`);
         items.push(...page.items);
@@ -205,55 +213,68 @@ export function usePreparation(id: string) {
     ) => {
       const p = query.data;
 
-      if (!p) throw new Error("준비 기록을 먼저 불러와 주세요");
+      if (!p) {
+        throw new Error("준비 기록을 먼저 불러와 주세요");
+      }
 
       const path = preparationPath(p.id);
       const body = { expectedRevision: p.revision, sourceRevision: p.sourceRevision };
 
-      if (action.kind === "status")
+      if (action.kind === "status") {
         return api.patch<Preparation>(path, {
           expectedRevision: p.revision,
           status: action.status,
           restore: action.restore,
         });
+      }
 
-      if (action.kind === "document")
+      if (action.kind === "document") {
         return api.put<Preparation>(`${path}/documents/${pathSegment(action.id)}`, {
           ...body,
           state: action.state,
         });
+      }
 
-      if (action.kind === "acknowledge") return api.post<Preparation>(`${path}/acknowledgements`, body);
+      if (action.kind === "acknowledge") {
+        return api.post<Preparation>(`${path}/acknowledgements`, body);
+      }
 
-      if (action.kind === "task-add")
+      if (action.kind === "task-add") {
         return api.post<Preparation>(`${path}/tasks`, {
           title: action.title,
           dueOn: action.dueOn,
           expectedRevision: p.revision,
         });
+      }
 
-      if (action.kind === "task-update")
+      if (action.kind === "task-update") {
         return api.put<Preparation>(`${path}/tasks/${pathSegment(action.task.id)}`, {
           title: action.task.title,
           dueOn: action.task.dueOn,
           done: action.task.done,
           expectedRevision: p.revision,
         });
+      }
 
-      if (action.kind === "task-delete")
+      if (action.kind === "task-delete") {
         return api.delete<Preparation>(`${path}/tasks/${pathSegment(action.id)}?expectedRevision=${p.revision}`);
+      }
 
       return api.delete<Preparation | null>(path);
     },
 
     onSuccess: (data) => {
-      if (data) client.setQueryData(key, data);
+      if (data) {
+        client.setQueryData(key, data);
+      }
+
       void client.invalidateQueries({ queryKey: preparationsKey });
     },
 
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 409)
+      if (error instanceof ApiError && error.status === 409) {
         void client.invalidateQueries({ queryKey: preparationsKey });
+      }
     },
   });
 

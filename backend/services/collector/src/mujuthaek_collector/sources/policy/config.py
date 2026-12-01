@@ -29,6 +29,7 @@ class PolicySettings:
     @classmethod
     def from_env(cls) -> "PolicySettings":
         categories = os.getenv("POLICY_YOUTH_CATEGORIES", "")
+
         return cls(
             data_go_kr_key=os.getenv("DATA_GO_KR_SERVICE_KEY") or None,
             youth_key=os.getenv("YOUTHCENTER_API_KEY") or None,

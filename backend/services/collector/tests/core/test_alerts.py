@@ -17,6 +17,7 @@ def result(status: str, warnings: list[str] | None = None) -> RunResult:
     r = RunResult("lh")
     r.status = status
     r.warnings = warnings or []
+
     return r
 
 
@@ -27,6 +28,7 @@ def test_third_failure_in_a_row_is_alerted_once(monkeypatch):
 
     for _ in range(4):
         main.alert_on_trouble("lh", result("FAILED", ["예상 못한 오류: TimeoutError"]))
+
     assert rec.sent == [("source.failed:lh", "lh 수집이 3번 연달아 실패했어요")]
 
     main.alert_on_trouble("lh", result("OK"))
@@ -56,8 +58,10 @@ def test_crawled_titles_in_warnings_reach_slack_inert(monkeypatch):
     monkeypatch.setattr(main, "_alerts", QuietAlerts(Fake("https://hooks.example.invalid/x"), "collector", environment="prod"))
     monkeypatch.setattr(main, "_failure_runs", {})
     warnings = ["[P1] ```\n<!channel> 긴급 공지 — 상세를 읽지 못했어요", "[P2] <https://evil.example|여기를 누르세요> & <@U123> — 저장하지 못했어요"]
+
     for _ in range(3):
         main.alert_on_trouble("lh", result("FAILED", warnings))
+
     [text] = texts
     assert "<!channel>" not in text and "<https://evil.example|" not in text and "<@U123>" not in text
     assert "&lt;!channel&gt;" in text and "&lt;https://evil.example|여기를 누르세요&gt; &amp; &lt;@U123&gt;" in text

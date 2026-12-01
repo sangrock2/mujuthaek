@@ -44,41 +44,41 @@ import { routes } from "@/shared/lib/routes";
 
 type Props = { noticeId: string; variant: "web" | "mobile"; rightOffset?: string };
 
-/** 아래에서 이만큼 안이면 「맨 아래에 있다」로 보고 새 메시지를 따라 내려가요 */
+// 아래에서 이만큼 안이면 「맨 아래에 있다」로 보고 새 메시지를 따라 내려가요
 const BOTTOM_SLACK = 60;
-/** 같은 사람이 이 안에 이어 보낸 메시지는 한 묶음 (이름·시각을 한 번만) */
+
+// 같은 사람이 이 안에 이어 보낸 메시지는 한 묶음 (이름·시각을 한 번만)
 const GROUP_GAP_MS = 3 * 60 * 1000;
-/** 글자 수는 한도에 가까워지면 보여 줘요 */
+
+// 글자 수는 한도에 가까워지면 보여 줘요
 const COUNT_FROM = MAX_LENGTH - 50;
 
-/** 모바일 아래 고정 줄의 「이야기」 단추가 보내는 신호: 그 공고의 채팅 창을 열어요 (detail = 공고 ID) */
+// 모바일 아래 고정 줄의 「이야기」 단추가 보내는 신호: 그 공고의 채팅 창을 열어요 (detail = 공고 ID)
 const OPEN_EVENT = "noticechat:open";
-/** PC 오른쪽 단추 묶음의 「이야기」 단추가 보내는 신호: 열려 있으면 닫고, 닫혀 있으면 열어요 (detail = 공고 ID) */
+
+// PC 오른쪽 단추 묶음의 「이야기」 단추가 보내는 신호: 열려 있으면 닫고, 닫혀 있으면 열어요 (detail = 공고 ID)
 const TOGGLE_EVENT = "noticechat:toggle";
-/** 채팅 창이 열리고 닫힐 때 알려요 (detail = { noticeId, open }). PC 단추가 「이야기 닫기」로 바뀌는 데 써요 */
+
+// 채팅 창이 열리고 닫힐 때 알려요 (detail = { noticeId, open }). PC 단추가 「이야기 닫기」로 바뀌는 데 써요
 const STATE_EVENT = "noticechat:state";
 
-/**
- * 「이야기」 단추에 다는 표시 (값 = 공고 ID). 채팅을 닫을 때 연 단추를 못 찾으면(말풍선으로 열어 그 말풍선이 없어졌거나,
- * Safari처럼 눌러도 단추에 포커스가 가지 않는 브라우저) 지금 보이는 이 단추로 포커스를 돌려줘요
- */
+// 「이야기」 단추에 다는 표시 (값 = 공고 ID). 채팅을 닫을 때 연 단추를 못 찾으면(말풍선으로 열어 그 말풍선이 없어졌거나,
+// Safari처럼 눌러도 단추에 포커스가 가지 않는 브라우저) 지금 보이는 이 단추로 포커스를 돌려줘요
 const OPENER_ATTR = "data-notice-chat-opener";
 
-/** 지금 보이는 이 공고의 「이야기」 단추 (웹·모바일 화면이 둘 다 그려져 있어서 보이는 쪽) */
+// 지금 보이는 이 공고의 「이야기」 단추 (웹·모바일 화면이 둘 다 그려져 있어서 보이는 쪽)
 function visibleOpener(noticeId: string) {
   return Array.from(document.querySelectorAll<HTMLElement>(`[${OPENER_ATTR}]`)).find(
     (el) => el.getAttribute(OPENER_ATTR) === noticeId && el.offsetParent !== null,
   );
 }
 
-/**
- * PC 패널 너비. 상세 화면은 채팅이 열리면 본문 기본 폭을 줄여요(DETAIL_MAIN_BASIS_WITH_CHAT).
- * 본문 420 + 간격 28 + 오른쪽 칸 360 + 바깥 여백 64 + 스크롤바 ≈ 890이라, 패널이 「화면 폭 - 900」까지만 차지하면(360~440)
- * 1280px 노트북까지 오른쪽 칸(내 자격 · 관심 등록 · 이야기 닫기)이 본문 옆에 남아요. 그보다 좁으면 오른쪽 칸이 본문 아래로 내려가요
- */
+// PC 패널 너비. 상세 화면은 채팅이 열리면 본문 기본 폭을 줄여요(DETAIL_MAIN_BASIS_WITH_CHAT)
+// 본문 420 + 간격 28 + 오른쪽 칸 360 + 바깥 여백 64 + 스크롤바 ≈ 890이라, 패널이 「화면 폭 - 900」까지만 차지하면(360~440)
+// 1280px 노트북까지 오른쪽 칸(내 자격 · 관심 등록 · 이야기 닫기)이 본문 옆에 남아요. 그보다 좁으면 오른쪽 칸이 본문 아래로 내려가요
 const PANEL_WIDTH = "clamp(360px, 100vw - 900px, 440px)";
 
-/** PC 상세 화면 본문의 기본 폭(px). 채팅 패널이 열린 동안 이만큼으로 줄여서 오른쪽 칸이 본문 아래로 내려가지 않게 해요 */
+// PC 상세 화면 본문의 기본 폭(px). 채팅 패널이 열린 동안 이만큼으로 줄여서 오른쪽 칸이 본문 아래로 내려가지 않게 해요
 export const DETAIL_MAIN_BASIS_WITH_CHAT = 420;
 
 const iconBtn =
@@ -86,32 +86,40 @@ const iconBtn =
 
 export function NoticeChat({ noticeId, variant, rightOffset }: Props) {
   const web = variant === "web";
+
   // 뒤로 가기로 닫기는 모바일 시트만 (PC 패널은 PDF 원문 패널과 함께 열 수 있어서 방문 기록을 쓰지 않아요)
   const { open, show, hide } = usePanel(noticeId, !web);
+
   // 실시간 연결은 채팅 창을 열었을 때만 (닫혀 있으면 방 정보와 첫 쪽만 받아 미리보기에 써요)
   const chat = useNoticeChat(noticeId, { live: open });
+
   // 이 화면(PC 또는 모바일)이 지금 보이는지 가리는 빈 표시. 웹·모바일 화면이 둘 다 그려져 있어서 보이는 쪽 채팅만 움직여요
   const anchor = useRef<HTMLSpanElement>(null);
+
   // 쓰던 글과 답장 대상은 창을 닫았다 열어도 남아요
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
 
-  // 닫히면(X · Esc · 뒤로 가기 · 다시 누르기) 포커스를 연 단추로 돌려줘요 (화면은 움직이지 않게).
+  // 닫히면(X · Esc · 뒤로 가기 · 다시 누르기) 포커스를 연 단추로 돌려줘요 (화면은 움직이지 않게)
   // 연 단추가 없어졌거나(말풍선) 포커스가 없었으면(Safari는 눌러도 단추에 포커스를 주지 않아요) 지금 보이는 「이야기」 단추로
   const returnTo = useRef<HTMLElement | null>(null);
   const wasOpen = useRef(false);
   useEffect(() => {
     if (wasOpen.current && !open) {
       const active = document.activeElement;
+
       if (!active || active === document.body || !document.contains(active)) {
         const from = returnTo.current;
+
         // 연 단추가 남아 있어도 숨겨졌으면(열린 채 PC ↔ 모바일 경계를 넘음) 지금 보이는 단추로
         const usable = from?.isConnected && from !== document.body && from.offsetParent !== null;
         const back = usable ? from : visibleOpener(noticeId);
         back?.focus({ preventScroll: true });
       }
+
       returnTo.current = null;
     }
+
     wasOpen.current = open;
   }, [open, noticeId]);
 
@@ -127,15 +135,24 @@ export function NoticeChat({ noticeId, variant, rightOffset }: Props) {
       show();
     };
     const onOpen = (e: Event) => {
-      if (mineAndVisible(e)) openFrom();
+      if (mineAndVisible(e)) {
+        openFrom();
+      }
     };
     const onToggle = (e: Event) => {
-      if (!mineAndVisible(e)) return;
-      if (open) hide();
-      else openFrom();
+      if (!mineAndVisible(e)) {
+        return;
+      }
+
+      if (open) {
+        hide();
+      } else {
+        openFrom();
+      }
     };
     window.addEventListener(OPEN_EVENT, onOpen);
     window.addEventListener(TOGGLE_EVENT, onToggle);
+
     return () => {
       window.removeEventListener(OPEN_EVENT, onOpen);
       window.removeEventListener(TOGGLE_EVENT, onToggle);
@@ -149,15 +166,21 @@ export function NoticeChat({ noticeId, variant, rightOffset }: Props) {
 
   // 열린 채로 화면 크기가 PC ↔ 모바일 경계(1024px)를 넘으면 닫아요 (보이지 않는 쪽 창이 남지 않게)
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
+
     const wide = window.matchMedia("(min-width: 1024px)");
     const onChange = () => wide.matches !== web && hide();
     wide.addEventListener("change", onChange);
+
     return () => wide.removeEventListener("change", onChange);
   }, [open, web, hide]);
 
   // 방이 없는 공고(404 등)면 채팅을 그리지 않아요. 열린 뒤 다시 받다 실패한 건 그대로 둬요
-  if (chat.roomError && !chat.room) return null;
+  if (chat.roomError && !chat.room) {
+    return null;
+  }
 
   return (
     <>
@@ -185,28 +208,35 @@ export function NoticeChat({ noticeId, variant, rightOffset }: Props) {
   );
 }
 
-/** 채팅 창이 열려 있는지 (STATE_EVENT로 들어요). 단추 글자 · 말풍선 · 상세 화면 본문 폭에 써요 */
+// 채팅 창이 열려 있는지 (STATE_EVENT로 들어요). 단추 글자 · 말풍선 · 상세 화면 본문 폭에 써요
 export function useNoticeChatOpen(noticeId: string) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onState = (e: Event) => {
       const d = (e as CustomEvent<{ noticeId: string; open: boolean }>).detail;
-      if (d.noticeId === noticeId) setOpen(d.open);
+
+      if (d.noticeId === noticeId) {
+        setOpen(d.open);
+      }
     };
     window.addEventListener(STATE_EVENT, onState);
+
     return () => window.removeEventListener(STATE_EVENT, onState);
   }, [noticeId]);
+
   return open;
 }
 
-/** 말풍선은 공고마다 이 기기에서 한 번만 띄워요 */
+// 말풍선은 공고마다 이 기기에서 한 번만 띄워요
 const nudgeKey = (noticeId: string) => `mujuthaek:chat-nudge:${noticeId}`;
-/** 상세를 열고 이만큼 뒤에 떠요 (화면을 먼저 읽게). 저절로 사라지지 않고 X를 누르거나 채팅을 열면 닫혀요 */
+
+// 상세를 열고 이만큼 뒤에 떠요 (화면을 먼저 읽게). 저절로 사라지지 않고 X를 누르거나 채팅을 열면 닫혀요
 const NUDGE_DELAY_MS = 2500;
-/** 말풍선에 보여 줄 최근 이야기 길이. 넘치면 「…」로 줄여요 (한 줄만 보여서) */
+
+// 말풍선에 보여 줄 최근 이야기 길이. 넘치면 「…」로 줄여요 (한 줄만 보여서)
 const NUDGE_PREVIEW_CHARS = 60;
 
-/** 「봤다」고 적어요. 못 적어도 그냥 넘어가요 */
+// 「봤다」고 적어요. 못 적어도 그냥 넘어가요
 function markNudged(noticeId: string) {
   try {
     localStorage.setItem(nudgeKey(noticeId), "1");
@@ -215,12 +245,10 @@ function markNudged(noticeId: string) {
   }
 }
 
-/**
- * 「이야기」 단추에 붙여 띄우는 말풍선 (다른 사람과 이 공고 이야기를 해 보라는 안내). X를 누르거나 채팅을 열 때까지 떠 있어요.
- * 웹·모바일 단추가 둘 다 그려져 있어서, 그때 보이는 단추에서만 띄우고 그때 「봤다」고 적어요.
- * 말풍선이 뜨기 전에 채팅을 열어도 「봤다」로 쳐요 (이미 써 본 사람에게 다시 권하지 않게).
- * 읽기 전용 방(접수 마감 뒤)에는 띄우지 않아요
- */
+// 「이야기」 단추에 붙여 띄우는 말풍선 (다른 사람과 이 공고 이야기를 해 보라는 안내). X를 누르거나 채팅을 열 때까지 떠 있어요
+// 웹·모바일 단추가 둘 다 그려져 있어서, 그때 보이는 단추에서만 띄우고 그때 「봤다」고 적어요
+// 말풍선이 뜨기 전에 채팅을 열어도 「봤다」로 쳐요 (이미 써 본 사람에게 다시 권하지 않게)
+// 읽기 전용 방(접수 마감 뒤)에는 띄우지 않아요
 function useChatNudge(
   noticeId: string,
   anchor: RefObject<HTMLElement | null>,
@@ -231,43 +259,64 @@ function useChatNudge(
   useEffect(() => {
     if (open) {
       markNudged(noticeId);
+
       return;
     }
-    if (!ready) return;
+
+    if (!ready) {
+      return;
+    }
+
     try {
-      if (localStorage.getItem(nudgeKey(noticeId)) !== null) return;
+      if (localStorage.getItem(nudgeKey(noticeId)) !== null) {
+        return;
+      }
     } catch {
       return; // 저장소를 못 쓰면 띄우지 않아요 (계속 뜨지 않게)
     }
+
     const t = setTimeout(() => {
-      if (!anchor.current || anchor.current.offsetParent === null) return;
+      if (!anchor.current || anchor.current.offsetParent === null) {
+        return;
+      }
+
       markNudged(noticeId);
       setVisible(true);
     }, NUDGE_DELAY_MS);
+
     return () => clearTimeout(t);
   }, [noticeId, anchor, ready, open]);
+
   return {
     shown: visible && !open,
-    /** 채팅을 열면서 말풍선을 치워요 (포커스는 채팅 창으로 가요) */
+    // 채팅을 열면서 말풍선을 치워요 (포커스는 채팅 창으로 가요)
     dismiss: () => setVisible(false),
-    /** X로 닫아요. 포커스가 말풍선 안에 있었으면 「이야기」 단추로 옮겨요 (없어진 X에 남아 문서 처음으로 돌아가지 않게) */
+    // X로 닫아요. 포커스가 말풍선 안에 있었으면 「이야기」 단추로 옮겨요 (없어진 X에 남아 문서 처음으로 돌아가지 않게)
     close: () => {
       const inside = document.activeElement?.closest("[data-chat-nudge]");
       setVisible(false);
-      if (inside) anchor.current?.focus({ preventScroll: true });
+
+      if (inside) {
+        anchor.current?.focus({ preventScroll: true });
+      }
     },
   };
 }
 
-/** 말풍선 미리보기 문구: 최근 이야기가 있으면 앞부분만, 없으면 권하는 말 */
+// 말풍선 미리보기 문구: 최근 이야기가 있으면 앞부분만, 없으면 권하는 말
 function nudgePreview(latest: ChatMessage | undefined) {
   const text = latest?.content?.trim();
-  if (!text) return "궁금한 점을 묻고 준비 팁을 나눠 보세요";
+
+  if (!text) {
+    return "궁금한 점을 묻고 준비 팁을 나눠 보세요";
+  }
+
   const short = text.length > NUDGE_PREVIEW_CHARS ? `${text.slice(0, NUDGE_PREVIEW_CHARS)}…` : text;
+
   return `「${short}」`;
 }
 
-/** 말풍선 안쪽: 누르면 채팅이 열리고, X로 닫아요. 최근 이야기가 있으면 한 줄 보여 줘요 */
+// 말풍선 안쪽: 누르면 채팅이 열리고, X로 닫아요. 최근 이야기가 있으면 한 줄 보여 줘요
 function NudgeBody({
   latest,
   onOpen,
@@ -278,9 +327,9 @@ function NudgeBody({
   latest: ChatMessage | undefined;
   onOpen: () => void;
   onDismiss: () => void;
-  /** 꼬리 방향: up(위 단추를 가리켜요) · down(아래 단추를 가리켜요) */
+  // 꼬리 방향: up(위 단추를 가리켜요) · down(아래 단추를 가리켜요)
   arrow: "up" | "down";
-  /** 꼬리 가운데의 가로 위치(px). 없으면 말풍선 가운데예요 */
+  // 꼬리 가운데의 가로 위치(px). 없으면 말풍선 가운데예요
   arrowLeft?: number;
 }) {
   return (
@@ -320,15 +369,13 @@ function NudgeBody({
   );
 }
 
-/** 바깥 여백: 모바일 아래 고정 줄의 좌우 여백과 같아요 (말풍선을 줄 폭에 맞춰요) */
+// 바깥 여백: 모바일 아래 고정 줄의 좌우 여백과 같아요 (말풍선을 줄 폭에 맞춰요)
 const M_BAR_GUTTER = 16;
 
-/**
- * 모바일 아래 고정 줄의 「이야기」 단추. 공고 상세를 끝까지 내리지 않아도 채팅을 열 수 있어요.
- * 목록은 채팅 창과 같은 캐시를 읽어서 요청이 더 가지 않고, 이야기 수를 작은 숫자로 보여 줘요.
- * 처음 보는 공고면 말풍선으로 이야기해 보라고 알려요. 말풍선은 고정 줄 바로 위에 줄 폭만큼 띄우고(단추 순서와 상관없이 화면 안),
- * 꼬리로 이 단추를 가리켜요. 고정 줄(MBottomActions)이 sticky라 말풍선 위치의 기준 상자예요
- */
+// 모바일 아래 고정 줄의 「이야기」 단추. 공고 상세를 끝까지 내리지 않아도 채팅을 열 수 있어요
+// 목록은 채팅 창과 같은 캐시를 읽어서 요청이 더 가지 않고, 이야기 수를 작은 숫자로 보여 줘요
+// 처음 보는 공고면 말풍선으로 이야기해 보라고 알려요. 말풍선은 고정 줄 바로 위에 줄 폭만큼 띄우고(단추 순서와 상관없이 화면 안),
+// 꼬리로 이 단추를 가리켜요. 고정 줄(MBottomActions)이 sticky라 말풍선 위치의 기준 상자예요
 export function MNoticeChatButton({ noticeId }: { noticeId: string }) {
   const chat = useNoticeChat(noticeId, { live: false });
   const open = useNoticeChatOpen(noticeId);
@@ -341,16 +388,27 @@ export function MNoticeChatButton({ noticeId }: { noticeId: string }) {
   );
   const [arrowLeft, setArrowLeft] = useState<number>();
   useLayoutEffect(() => {
-    if (!nudge.shown) return;
+    if (!nudge.shown) {
+      return;
+    }
+
     const measure = () => {
       const b = anchor.current;
-      if (b) setArrowLeft(b.offsetLeft + b.offsetWidth / 2 - M_BAR_GUTTER);
+
+      if (b) {
+        setArrowLeft(b.offsetLeft + b.offsetWidth / 2 - M_BAR_GUTTER);
+      }
     };
     measure();
     window.addEventListener("resize", measure);
+
     return () => window.removeEventListener("resize", measure);
   }, [nudge.shown]);
-  if (chat.roomError && !chat.room) return null;
+
+  if (chat.roomError && !chat.room) {
+    return null;
+  }
+
   const visible = chat.messages.filter((m) => m.status === "VISIBLE");
   const count = visible.length;
   const countLabel = count > 0 ? `${count}${chat.hasOlder ? "+" : ""}` : null;
@@ -358,6 +416,7 @@ export function MNoticeChatButton({ noticeId }: { noticeId: string }) {
     nudge.dismiss();
     window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: noticeId }));
   };
+
   return (
     <span className="flex flex-none">
       {nudge.shown && (
@@ -397,11 +456,9 @@ export function MNoticeChatButton({ noticeId }: { noticeId: string }) {
   );
 }
 
-/**
- * PC 오른쪽 단추 묶음(관심 등록 · 원문 보기 아래)의 「이야기」 단추. 공고를 읽다가 바로 열 수 있어요.
- * 열려 있으면 「이야기 닫기」로 바뀌고 누르면 닫혀요. 모양은 옆 단추에 맞춰 className으로 받아요.
- * 처음 보는 공고면 단추 아래에 안내를 놓고, 판정 안내 · 제보 줄은 그 아래에 보여줘요.
- */
+// PC 오른쪽 단추 묶음(관심 등록 · 원문 보기 아래)의 「이야기」 단추. 공고를 읽다가 바로 열 수 있어요
+// 열려 있으면 「이야기 닫기」로 바뀌고 누르면 닫혀요. 모양은 옆 단추에 맞춰 className으로 받아요
+// 처음 보는 공고면 단추 아래에 안내를 놓고, 판정 안내 · 제보 줄은 그 아래에 보여줘요
 export function WebNoticeChatButton({
   noticeId,
   className,
@@ -418,18 +475,25 @@ export function WebNoticeChatButton({
     !!chat.room && !chat.room.readOnly && !chat.loading,
     open,
   );
-  if (chat.roomError && !chat.room) return null;
+
+  if (chat.roomError && !chat.room) {
+    return null;
+  }
+
   const visible = chat.messages.filter((m) => m.status === "VISIBLE");
   const count = visible.length;
+
   const label = open
     ? "이야기 닫기"
     : count > 0
       ? `이 공고 이야기 ${count}${chat.hasOlder ? "+" : ""}개`
       : "이 공고 이야기";
+
   const toggle = () => {
     nudge.dismiss();
     window.dispatchEvent(new CustomEvent(TOGGLE_EVENT, { detail: noticeId }));
   };
+
   return (
     <div className="relative flex flex-col">
       <button
@@ -457,10 +521,8 @@ export function WebNoticeChatButton({
   );
 }
 
-/**
- * 채팅 창 열고 닫기. withHistory(모바일 시트)면 열 때 같은 주소에 방문 기록을 하나 쌓아 뒤로 가기로 닫혀요.
- * 쌓은 기록에는 표시({ noticeChat })를 남겨서, 다른 창이 쌓은 기록이나 뒤로 가기와 헷갈리지 않아요
- */
+// 채팅 창 열고 닫기. withHistory(모바일 시트)면 열 때 같은 주소에 방문 기록을 하나 쌓아 뒤로 가기로 닫혀요
+// 쌓은 기록에는 표시({ noticeChat })를 남겨서, 다른 창이 쌓은 기록이나 뒤로 가기와 헷갈리지 않아요
 function usePanel(noticeId: string, withHistory: boolean) {
   const [open, setOpen] = useState(false);
   const opened = useRef(false);
@@ -470,31 +532,50 @@ function usePanel(noticeId: string, withHistory: boolean) {
   );
 
   useEffect(() => {
-    if (!open || !withHistory) return;
+    if (!open || !withHistory) {
+      return;
+    }
+
     // 내 기록에서 벗어나면(뒤로 가기) 닫혀요
     const onPop = () => {
-      if (mine()) return;
+      if (mine()) {
+        return;
+      }
+
       opened.current = false;
       setOpen(false);
     };
     window.addEventListener("popstate", onPop);
+
     return () => window.removeEventListener("popstate", onPop);
   }, [open, withHistory, mine]);
 
   const show = useCallback(() => {
-    if (opened.current) return;
+    if (opened.current) {
+      return;
+    }
+
     opened.current = true;
-    if (withHistory) window.history.pushState({ noticeChat: noticeId }, "");
+
+    if (withHistory) {
+      window.history.pushState({ noticeChat: noticeId }, "");
+    }
+
     setOpen(true);
   }, [noticeId, withHistory]);
 
   const hide = useCallback(() => {
-    if (!opened.current) return;
+    if (!opened.current) {
+      return;
+    }
+
     if (withHistory && mine()) {
       // 쌓아 둔 기록을 되돌리면 popstate가 와서 닫혀요
       window.history.back();
+
       return;
     }
+
     opened.current = false;
     setOpen(false);
   }, [withHistory, mine]);
@@ -504,10 +585,8 @@ function usePanel(noticeId: string, withHistory: boolean) {
 
 type Chat = ReturnType<typeof useNoticeChat>;
 
-/**
- * 열린 채팅 창. PC는 오른쪽 패널이고 공고 본문을 그만큼 왼쪽으로 좁혀서 가리지 않아요.
- * 모바일은 아래에서 올라오는 시트이고, 열린 동안 뒤 화면은 누르거나 읽히지 않고 스크롤도 멈춰요
- */
+// 열린 채팅 창. PC는 오른쪽 패널이고 공고 본문을 그만큼 왼쪽으로 좁혀서 가리지 않아요
+// 모바일은 아래에서 올라오는 시트이고, 열린 동안 뒤 화면은 누르거나 읽히지 않고 스크롤도 멈춰요
 function ChatWindow({
   chat,
   noticeId,
@@ -543,22 +622,33 @@ function ChatWindow({
   // Esc로 닫아요. 한글 조합 중이거나 입력칸이 먼저 처리했으면(답장 취소) 닫지 않고, PC는 패널 안에 포커스가 있을 때만
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
-      if (web && !root.current?.contains(document.activeElement)) return;
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) {
+        return;
+      }
+
+      if (web && !root.current?.contains(document.activeElement)) {
+        return;
+      }
+
       e.preventDefault();
       onClose();
     };
     window.addEventListener("keydown", onKey);
+
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, web]);
 
-  // PC: 패널 너비만큼 본문을 좁혀요 (PDF 원문 패널처럼). 패널이 오른쪽 칸(내 자격·관심 등록)을 가리지 않게.
+  // PC: 패널 너비만큼 본문을 좁혀요 (PDF 원문 패널처럼). 패널이 오른쪽 칸(내 자격·관심 등록)을 가리지 않게
   // 상세 화면은 그동안 본문 기본 폭을 줄여서 오른쪽 칸을 본문 옆에 둬요 (PANEL_WIDTH)
   useEffect(() => {
-    if (!web) return;
+    if (!web) {
+      return;
+    }
+
     const body = document.body.style;
     const before = body.paddingRight;
     body.paddingRight = PANEL_WIDTH;
+
     return () => {
       body.paddingRight = before;
     };
@@ -566,7 +656,10 @@ function ChatWindow({
 
   // 모바일: 시트 밖은 inert(누르기·Tab·읽기 막음)로, 뒤 화면 스크롤은 멈춰요
   useEffect(() => {
-    if (web) return;
+    if (web) {
+      return;
+    }
+
     const sheet = root.current;
     const others = [...document.body.children].filter(
       (el): el is HTMLElement => el instanceof HTMLElement && el !== sheet,
@@ -576,6 +669,7 @@ function ChatWindow({
     const html = document.documentElement.style;
     const overflowBefore = html.overflow;
     html.overflow = "hidden";
+
     return () => {
       others.forEach((el, i) => (el.inert = inertBefore[i]));
       html.overflow = overflowBefore;
@@ -683,19 +777,21 @@ function ChatWindow({
   );
 }
 
-/** 날짜 구분선(오늘·어제)을 1분마다 다시 그려요. 처음 그릴 때(서버)는 시각·날짜 없이 (시간대가 달라서) */
+// 날짜 구분선(오늘·어제)을 1분마다 다시 그려요. 처음 그릴 때(서버)는 시각·날짜 없이 (시간대가 달라서)
 function useNow() {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
     tick();
     const t = setInterval(tick, 60 * 1000);
+
     return () => clearInterval(t);
   }, []);
+
   return now;
 }
 
-/** 메시지 목록: 채팅 창의 남은 높이를 채우고 그 안에서 스크롤해요 */
+// 메시지 목록: 채팅 창의 남은 높이를 채우고 그 안에서 스크롤해요
 function MessageList({
   chat,
   now,
@@ -712,6 +808,7 @@ function MessageList({
   const prev = useRef<{ first?: string; last?: string; height: number }>({ height: 0 });
   const { messages } = chat;
   const lastId = messages.at(-1)?.id;
+
   // 위를 보고 있을 때 새 메시지가 오면 「새 메시지」 단추를 띄워요 (맨 아래에서 본 마지막 메시지와 비교)
   const [bottom, setBottom] = useState(true);
   const [seenLast, setSeenLast] = useState<string | undefined>(undefined);
@@ -720,16 +817,25 @@ function MessageList({
   // 새 메시지는 맨 아래에 있을 때(또는 내가 보냈을 때)만 따라 내려가고, 이전 이야기를 불러오면 보던 자리를 지켜요
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
+
+    if (!el) {
+      return;
+    }
+
     const first = messages[0]?.id;
     const last = messages.at(-1)?.id;
     const p = prev.current;
+
     if (p.last && last === p.last && first !== p.first) {
       el.scrollTop += el.scrollHeight - p.height;
     } else if (last !== p.last) {
       const lastMine = messages.length > 0 && chat.isMine(messages[messages.length - 1]);
-      if (!p.last || atBottom.current || lastMine) el.scrollTop = el.scrollHeight;
+
+      if (!p.last || atBottom.current || lastMine) {
+        el.scrollTop = el.scrollHeight;
+      }
     }
+
     prev.current = { first, last, height: el.scrollHeight };
   }, [messages, chat]);
 
@@ -737,24 +843,32 @@ function MessageList({
   const ready = now !== null;
   useLayoutEffect(() => {
     const el = box.current;
-    if (ready && el && atBottom.current) el.scrollTop = el.scrollHeight;
+
+    if (ready && el && atBottom.current) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [ready]);
 
   const loadOlder = () => {
     // 메뉴를 열어 높이가 바뀌었을 수 있어서, 불러오기 직전 높이로 보던 자리를 지켜요
-    if (box.current) prev.current.height = box.current.scrollHeight;
+    if (box.current) {
+      prev.current.height = box.current.scrollHeight;
+    }
+
     chat.loadOlder();
   };
 
   const toBottom = () => {
     const el = box.current;
-    if (el)
+
+    if (el) {
       el.scrollTo({
         top: el.scrollHeight,
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
           ? "instant"
           : "smooth",
       });
+    }
   };
 
   return (
@@ -770,7 +884,10 @@ function MessageList({
           const near = el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_SLACK;
           atBottom.current = near;
           setBottom(near);
-          if (near) setSeenLast(lastId);
+
+          if (near) {
+            setSeenLast(lastId);
+          }
         }}
         className="flex min-h-0 flex-1 flex-col gap-[3px] overflow-y-auto overscroll-contain p-[12px]"
       >
@@ -799,11 +916,13 @@ function MessageList({
           messages.map((m, i) => {
             const before = messages[i - 1];
             const after = messages[i + 1];
+
             // 날짜는 보는 사람 시간대라 브라우저에서만 나눠요
             const newDay =
               now !== null && (!before || chatDayKey(before.createdAt) !== chatDayKey(m.createdAt));
             const nextDay =
               now !== null && !!after && chatDayKey(after.createdAt) !== chatDayKey(m.createdAt);
+
             return (
               <Fragment key={m.id}>
                 {newDay && now !== null && (
@@ -848,16 +967,26 @@ function MessageList({
   );
 }
 
-/** b가 a에 이어지는 같은 사람의 메시지인지 (같은 묶음이면 이름·시각을 한 번만) */
+// b가 a에 이어지는 같은 사람의 메시지인지 (같은 묶음이면 이름·시각을 한 번만)
 function sameRun(
   a: ChatMessage | undefined,
   b: ChatMessage | undefined,
   isMine: (m: ChatMessage) => boolean,
 ) {
-  if (!a || !b || a.status !== "VISIBLE" || b.status !== "VISIBLE") return false;
-  if (isMine(a) !== isMine(b)) return false;
-  if (!isMine(a) && a.authorNickname !== b.authorNickname) return false;
+  if (!a || !b || a.status !== "VISIBLE" || b.status !== "VISIBLE") {
+    return false;
+  }
+
+  if (isMine(a) !== isMine(b)) {
+    return false;
+  }
+
+  if (!isMine(a) && a.authorNickname !== b.authorNickname) {
+    return false;
+  }
+
   const gap = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+
   return Math.abs(gap) <= GROUP_GAP_MS;
 }
 
@@ -879,9 +1008,9 @@ function MessageItem({
 }: {
   message: ChatMessage;
   mine: boolean;
-  /** 묶음의 첫 메시지: 이름과 말풍선 꼬리 */
+  // 묶음의 첫 메시지: 이름과 말풍선 꼬리
   first: boolean;
-  /** 묶음의 마지막 메시지: 시각 */
+  // 묶음의 마지막 메시지: 시각
   last: boolean;
   showTime: boolean;
   canWrite: boolean;
@@ -892,6 +1021,7 @@ function MessageItem({
   onReport: (reason: ChatReportReason, detail?: string) => Promise<void>;
 }) {
   const router = useRouter();
+
   // 좋아요·답장·삭제·신고는 말풍선이나 ⋯를 누르면 열려요 (PC는 마우스를 올리면 ⋯가 보여요)
   const [menu, setMenu] = useState(false);
   const [panel, setPanel] = useState<"none" | "delete" | "report">("none");
@@ -904,14 +1034,21 @@ function MessageItem({
   const run = async (work: () => Promise<void>, done?: string) => {
     setBusy(true);
     setNote(null);
+
     try {
       await work();
       setPanel("none");
       setMenu(false);
-      if (done) setNote(done);
+
+      if (done) {
+        setNote(done);
+      }
     } catch (error) {
       setNote(chatErrorMessage(error));
-      if (error instanceof ApiError && error.code === "CHAT_ALREADY_REPORTED") setPanel("none");
+
+      if (error instanceof ApiError && error.code === "CHAT_ALREADY_REPORTED") {
+        setPanel("none");
+      }
     } finally {
       setBusy(false);
     }
@@ -935,7 +1072,10 @@ function MessageItem({
         <div
           onClick={() => {
             // 글자를 고르는 중이면 메뉴를 열지 않아요
-            if (window.getSelection()?.toString()) return;
+            if (window.getSelection()?.toString()) {
+              return;
+            }
+
             setMenu((v) => !v);
           }}
           className={cn(
@@ -1124,7 +1264,7 @@ function MessageItem({
   );
 }
 
-/** 입력칸. 쓰던 글(text)은 바깥(NoticeChat)이 들고 있어서 창을 닫았다 열어도 남아요 */
+// 입력칸. 쓰던 글(text)은 바깥(NoticeChat)이 들고 있어서 창을 닫았다 열어도 남아요
 function Composer({
   text,
   onText,
@@ -1140,40 +1280,58 @@ function Composer({
 }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** 1분에 5개를 넘겨 막힌 동안 남은 초 */
+
+  // 1분에 5개를 넘겨 막힌 동안 남은 초
   const [wait, setWait] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const content = text.trim();
   const length = [...content].length;
 
   useEffect(() => {
-    if (wait <= 0) return;
+    if (wait <= 0) {
+      return;
+    }
+
     const t = setTimeout(() => setWait((s) => s - 1), 1000);
+
     return () => clearTimeout(t);
   }, [wait]);
 
   useEffect(() => {
-    if (replyTo) input.current?.focus();
+    if (replyTo) {
+      input.current?.focus();
+    }
   }, [replyTo]);
 
   // 한 줄에서 시작해 글이 길어지면 5줄까지 늘어나요
   useLayoutEffect(() => {
     const el = input.current;
-    if (!el) return;
+
+    if (!el) {
+      return;
+    }
+
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }, [text]);
 
   const submit = async () => {
-    if (!content || length > MAX_LENGTH || sending || wait > 0) return;
+    if (!content || length > MAX_LENGTH || sending || wait > 0) {
+      return;
+    }
+
     setSending(true);
     setError(null);
+
     try {
       await onSend(content);
       onText("");
     } catch (e) {
-      if (e instanceof ApiError && e.code === "CHAT_RATE_LIMITED") setWait(e.retryAfter ?? 60);
-      else setError(chatErrorMessage(e));
+      if (e instanceof ApiError && e.code === "CHAT_RATE_LIMITED") {
+        setWait(e.retryAfter ?? 60);
+      } else {
+        setError(chatErrorMessage(e));
+      }
     } finally {
       setSending(false);
     }
@@ -1184,8 +1342,10 @@ function Composer({
     if (e.key === "Escape" && replyTo && !e.nativeEvent.isComposing) {
       e.preventDefault();
       onCancelReply();
+
       return;
     }
+
     // 한글 입력 중(조합 중) Enter는 글자 확정이라 보내지 않아요
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();

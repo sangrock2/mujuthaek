@@ -5,12 +5,12 @@ import { safeAppPath } from "./safeUrl";
 export const routes = {
   main: "/",
   login: "/login",
-  /** 처음 간편 로그인한 뒤 약관 동의 (가입 마무리) */
+  // 처음 간편 로그인한 뒤 약관 동의 (가입 마무리)
   signup: "/signup",
-  /** 간편 로그인 뒤 돌아오는 곳 (백엔드가 보내요) */
+  // 간편 로그인 뒤 돌아오는 곳 (백엔드가 보내요)
   authCallback: "/auth/callback",
   welcome: "/welcome",
-  /** 회원 탈퇴를 마친 뒤 (백엔드가 보내요) */
+  // 회원 탈퇴를 마친 뒤 (백엔드가 보내요)
   withdrawn: "/withdrawn",
   profile: "/profile",
   home: "/home",
@@ -19,7 +19,7 @@ export const routes = {
   homes: "/homes",
   notice: (id: string) => `/notices/${pathSegment(id)}`,
   score: "/score",
-  /** 대출 자격 확인 (정확한 소득·순자산을 이 화면에서만 넣어요) */
+  // 대출 자격 확인 (정확한 소득·순자산을 이 화면에서만 넣어요)
   loans: "/loans",
   alerts: "/alerts",
   me: "/me",
@@ -36,7 +36,7 @@ export const routes = {
   privacy: "/privacy",
   legal: "/legal",
   install: "/install",
-  /** 「무주택자들은 어떻게 만들었나요」 소개 */
+  // 「무주택자들은 어떻게 만들었나요」 소개
   howItWorks: "/how-it-works",
   admin: "/admin",
   adminReview: "/admin/review",
@@ -51,10 +51,10 @@ export const routes = {
 
 export type Mode = "home" | "business";
 
-/** 조건 입력 뒤 돌아갈 곳을 붙인 조건 입력 주소 (예: /homes에서 「조건 수정」) */
+// 조건 입력 뒤 돌아갈 곳을 붙인 조건 입력 주소 (예: /homes에서 「조건 수정」)
 export const profileThen = (next: string) => `${routes.profile}?next=${encodeURIComponent(next)}`;
 
-/** URL 파서가 탭·줄바꿈을 제거한 뒤 외부 주소가 되지 않게 공통 앱 경로 검증을 써요. */
+// URL 파서가 탭·줄바꿈을 제거한 뒤 외부 주소가 되지 않게 공통 앱 경로 검증을 써요
 export function safeNext(value: string | null | undefined): string | null {
   return safeAppPath(value);
 }

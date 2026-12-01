@@ -28,10 +28,13 @@ class Replies:
     def text(self, url, *, data=None, referer=None):
         self.urls.append(url)
         reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+
         if callable(reply):
             reply = reply(self.params())
+
         if isinstance(reply, Exception):
             raise reply
+
         return reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False)
 
 
@@ -46,6 +49,7 @@ def test_open_list_reads_every_page_and_never_keeps_the_key():
     assert pages[0].params["PAN_ST_DT"] == "20231015"  # 3년 전부터 (기간을 안 주면 2개월만 와요)
     assert pages[0].params["CLSG_ST_DT"] == "20261014"  # 마감일 오늘 이후
     assert client.params(0)["serviceKey"] == KEY  # 요청에는 넣어요
+
     for p in pages:
         dumped = json.dumps(p.to_dict(), ensure_ascii=False)
         assert "serviceKey" not in p.params and KEY not in dumped and urllib.parse.quote_plus(KEY) not in dumped
@@ -70,6 +74,7 @@ def test_detail_and_supply_keep_the_body_untouched(list_body, detail_body, suppl
 def test_empty_body_is_retried_then_given_up():
     client = Replies("", "  ", page([], 0))
     assert LhApi(client, KEY).list_page(1).body == page([], 0)
+
     with pytest.raises(httpx.HTTPError, match="빈 응답"):
         LhApi(Replies(""), KEY).list_page(1)
 
@@ -89,12 +94,16 @@ def test_key_or_api_errors_stop_the_run(reply, message):
 def test_errors_from_the_client_never_carry_the_key():
     quoted = urllib.parse.quote_plus(KEY)
     blocked = BlockedError(f"HTTP 429 응답이라 이번 회차를 멈춰요: {config.LIST_URL}?serviceKey={quoted}")
+
     with pytest.raises(BlockedError) as caught:
         LhApi(Replies(blocked), KEY).list_page(1)
+
     assert quoted not in str(caught.value) and "***" in str(caught.value) and caught.value.__cause__ is None
     failed = httpx.ConnectError(f"연결 실패: {config.LIST_URL}?serviceKey={quoted}")
+
     with pytest.raises(httpx.HTTPError) as caught:
         LhApi(Replies(failed), KEY).list_page(1)
+
     assert quoted not in str(caught.value)
     assert redact(f"a {KEY} b {urllib.parse.quote(KEY, safe='')}", KEY) == "a *** b ***"
 

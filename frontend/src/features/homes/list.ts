@@ -12,18 +12,18 @@ export type HomeListState = {
   region: RegionFilter;
   mode: MoveInMode;
   sort: SortOption;
-  /** 지원 불가 공고까지 보기 */
+  // 지원 불가 공고까지 보기
   includeIneligible: boolean;
-  /** 공고 유형 코드로 거르기 (없으면 전부, filters.noticeTypesOf) */
+  // 공고 유형 코드로 거르기 (없으면 전부, filters.noticeTypesOf)
   noticeTypes?: string[];
-  /** 판정으로 거르기 (지원 가능 · 확인 필요 체크) */
+  // 판정으로 거르기 (지원 가능 · 확인 필요 체크)
   showOk: boolean;
   showCheck: boolean;
 };
 
 export type HomeList = {
   listings: HomeListing[];
-  /** "지원할 수 있는 곳 N곳" */
+  // "지원할 수 있는 곳 N곳"
   eligibleCount: number;
   resultCount: number;
   /** 확인 필요 · 지원 불가 개수 (API일 때만) */
@@ -40,7 +40,7 @@ export type HomeList = {
 const byVerdict = (s: HomeListState) => (l: HomeListing) =>
   (l.verdict !== "ok" || s.showOk) && (l.verdict !== "check" || s.showCheck);
 
-/** 목업: 받은 첫 페이지를 지역으로 걸러요 (판정은 목업 값) */
+// 목업: 받은 첫 페이지를 지역으로 걸러요 (판정은 목업 값)
 function useMockList(s: HomeListState): HomeList {
   const { data } = useHomes();
   const visible = data.listings.filter(s.region.matches).filter(byVerdict(s));
@@ -60,7 +60,7 @@ function useMockList(s: HomeListState): HomeList {
   };
 }
 
-/** 실제 API: 지역 거르기 · 판정 · 커서는 서버가 해요 */
+// 실제 API: 지역 거르기 · 판정 · 커서는 서버가 해요
 function useApiList(s: HomeListState): HomeList {
   const q = useNoticeSearch({
     regionCodes: s.region.codes,

@@ -1,30 +1,17 @@
 package kr.mujuthaek.api.area.controller;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
-import kr.mujuthaek.api.area.domain.AreaCriteria;
-import kr.mujuthaek.api.area.domain.AreaTag;
-import kr.mujuthaek.api.area.domain.Coordinate;
-import kr.mujuthaek.api.area.domain.LifeCategory;
-import kr.mujuthaek.api.area.domain.NearestStation;
-import kr.mujuthaek.api.area.domain.SiteDetail;
-import kr.mujuthaek.api.area.domain.SiteScore;
-import kr.mujuthaek.api.area.service.AreaScoreService;
-import kr.mujuthaek.api.area.service.AreaSiteService;
+import java.util.*;
+import kr.mujuthaek.api.area.domain.*;
+import kr.mujuthaek.api.area.domain.enums.*;
+import kr.mujuthaek.api.area.domain.model.*;
+import kr.mujuthaek.api.area.service.*;
 import kr.mujuthaek.api.common.exception.GlobalExceptionHandlerAccess;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -35,10 +22,7 @@ class AreaControllerTest {
 
   private final AreaSiteService sites = mock(AreaSiteService.class);
   private final AreaScoreService scores = mock(AreaScoreService.class);
-  private final MockMvc mvc =
-      MockMvcBuilders.standaloneSetup(new AreaController(sites, scores))
-          .setControllerAdvice(GlobalExceptionHandlerAccess.handler())
-          .build();
+  private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AreaController(sites, scores)).setControllerAdvice(GlobalExceptionHandlerAccess.handler()).build();
   private final UUID site = UUID.randomUUID();
 
   @Test
@@ -65,10 +49,14 @@ class AreaControllerTest {
                         0,
                         7,
                         400L,
-                        40),
+                        40
+                    ),
                     Map.of(LifeCategory.TRANSIT, 90),
                     List.of(AreaTag.STATION, AreaTag.CONVENIENCE),
-                    OffsetDateTime.parse("2026-10-18T03:00:00+09:00"))));
+                    OffsetDateTime.parse("2026-10-18T03:00:00+09:00")
+                )
+            )
+        );
 
     mvc.perform(get("/api/v1/areas/sites/{siteId}", site))
         .andExpect(status().isOk())
@@ -82,27 +70,23 @@ class AreaControllerTest {
         .andExpect(jsonPath("$.calculatedAt").value("2026-10-18T03:00:00+09:00"));
 
     when(sites.site(any())).thenReturn(Optional.empty());
-    mvc.perform(get("/api/v1/areas/sites/{siteId}", UUID.randomUUID()))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("AREA_SITE_NOT_FOUND"));
+    mvc.perform(get("/api/v1/areas/sites/{siteId}", UUID.randomUUID())).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("AREA_SITE_NOT_FOUND"));
   }
 
   @Test
   void scoreIsCalculatedPerRequestAndNeverCached() throws Exception {
-    when(scores.score(
-            eq(List.of(site)),
-            eq(Map.of(LifeCategory.WORK, 5, LifeCategory.TRANSIT, 3)),
-            eq(new Coordinate(37.5216, 126.9243))))
-        .thenReturn(List.of(new SiteScore(site, 82, Map.of(LifeCategory.WORK, 90), 5000L, null)));
+    when(scores.score(eq(List.of(site)), eq(Map.of(LifeCategory.WORK, 5, LifeCategory.TRANSIT, 3)), eq(new Coordinate(37.5216, 126.9243)))
+    ).thenReturn(List.of(new SiteScore(site, 82, Map.of(LifeCategory.WORK, 90), 5000L, null)));
 
     mvc.perform(
-            post("/api/v1/areas/score")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """
+        post("/api/v1/areas/score")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                """
                     {"siteIds": ["%s"], "priorities": {"work": 5, "transit": 3},
-                     "workplace": {"label": "여의도역", "lat": 37.5216, "lng": 126.9243}}"""
-                        .formatted(site)))
+                     "workplace": {"label": "여의도역", "lat": 37.5216, "lng": 126.9243}}""".formatted(site)
+            )
+    )
         .andExpect(status().isOk())
         .andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(jsonPath("$.items[0].siteId").value(site.toString()))
@@ -116,40 +100,23 @@ class AreaControllerTest {
   void withoutPrioritiesOrWorkplaceEveryCategoryCountsTheSame() throws Exception {
     when(scores.score(eq(List.of(site)), eq(Map.of()), isNull())).thenReturn(List.of());
 
-    mvc.perform(
-            post("/api/v1/areas/score")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"siteIds\": [\"%s\"]}".formatted(site)))
-        .andExpect(status().isOk())
+    mvc.perform(post("/api/v1/areas/score").contentType(MediaType.APPLICATION_JSON).content("{\"siteIds\": [\"%s\"]}".formatted(site))).andExpect(status().isOk())
         .andExpect(jsonPath("$.items").isEmpty());
   }
 
   @Test
   void badScoreRequestsAre400() throws Exception {
-    mvc.perform(
-            post("/api/v1/areas/score")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"siteIds\": []}"))
-        .andExpect(status().isBadRequest())
+    mvc.perform(post("/api/v1/areas/score").contentType(MediaType.APPLICATION_JSON).content("{\"siteIds\": []}")).andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-    mvc.perform(
-            post("/api/v1/areas/score")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"siteIds\": [\"%s\"], \"priorities\": {\"park\": 11}}".formatted(site)))
-        .andExpect(status().isBadRequest());
-    mvc.perform(
-            post("/api/v1/areas/score")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"siteIds\": [\"%s\"], \"workplace\": {\"lat\": 91, \"lng\": 0}}"
-                        .formatted(site)))
-        .andExpect(status().isBadRequest());
+
+    mvc.perform(post("/api/v1/areas/score").contentType(MediaType.APPLICATION_JSON).content("{\"siteIds\": [\"%s\"], \"priorities\": {\"park\": 11}}".formatted(site))).andExpect(status().isBadRequest());
+
+    mvc.perform(post("/api/v1/areas/score").contentType(MediaType.APPLICATION_JSON).content("{\"siteIds\": [\"%s\"], \"workplace\": {\"lat\": 91, \"lng\": 0}}".formatted(site))).andExpect(status().isBadRequest());
   }
 
   @Test
   void criteriaAreCachedForADay() throws Exception {
-    when(sites.criteria())
-        .thenReturn(new AreaCriteria("2026.1", List.of(), List.of(), AreaCriteria.SOURCES));
+    when(sites.criteria()).thenReturn(new AreaCriteria("2026.1", List.of(), List.of(), AreaCriteria.SOURCES));
 
     mvc.perform(get("/api/v1/areas/criteria"))
         .andExpect(status().isOk())

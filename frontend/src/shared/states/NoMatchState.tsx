@@ -7,15 +7,15 @@ import { routes } from "@/shared/lib/routes";
 export type NearMiss = { id: string; name: string; change: string; verdict: Verdict };
 
 type NoMatchProps = {
-  /** 아직 확인 못 한 조건 수 */
+  // 아직 확인 못 한 조건 수
   missingCount: number;
-  /** 조금만 달라지면 지원할 수 있는 곳 */
+  // 조금만 달라지면 지원할 수 있는 곳
   nearMisses: NearMiss[];
-  /** '새 공고 알림 받기' (PC) */
+  // '새 공고 알림 받기' (PC)
   onSubscribe?: () => void;
 };
 
-/** 1 · 내 집 · 지원 가능한 공고가 없을 때 (PC) */
+// 1 · 내 집 · 지원 가능한 공고가 없을 때 (PC)
 export function WebNoMatchState({ missingCount, nearMisses, onSubscribe }: NoMatchProps) {
   return (
     <div className="bg-bg rounded-card-lg flex flex-col items-center gap-[18px] px-[32px] py-[56px] text-center">
@@ -72,7 +72,7 @@ export function WebNoMatchState({ missingCount, nearMisses, onSubscribe }: NoMat
   );
 }
 
-/** 1 · 내 집 · 지원 가능한 공고가 없을 때 (모바일) */
+// 1 · 내 집 · 지원 가능한 공고가 없을 때 (모바일)
 export function MNoMatchState({ missingCount, nearMisses }: NoMatchProps) {
   return (
     <section className="rounded-card bg-surface flex flex-col items-center gap-[12px] px-[20px] py-[28px] text-center">

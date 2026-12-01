@@ -51,10 +51,10 @@ const MOBILE_BENEFIT_COUNT = 2;
 
 const card = "rounded-card bg-surface mx-[16px] flex flex-col";
 
-/** 처음에 보여주는 집 수 */
+// 처음에 보여주는 집 수
 const MOBILE_UNIT_COUNT = 5;
 
-/** 실제 API 주택목록: 집을 고르면 가격 · 준비할 돈 · 생활권 · 길찾기 (웹 ApiBlockUnits와 같은 기능) */
+// 실제 API 주택목록: 집을 고르면 가격 · 준비할 돈 · 생활권 · 길찾기 (웹 ApiBlockUnits와 같은 기능)
 function MApiUnits({
   notice,
   judgment,
@@ -86,6 +86,7 @@ function MApiUnits({
   const located = sites.some((s) => s.lat !== null && s.lng !== null);
   const site = sites.find((s) => s.id === selected?.siteId);
   const directions = directionsUrl(site);
+
   // 필터를 바꾸면 처음 몇 집부터 다시 보여요
   const filter = (ok: boolean) => {
     setOnlyOk(ok);
@@ -131,7 +132,10 @@ function MApiUnits({
           selectedSiteId={selected?.siteId}
           onSelectSite={(siteId) => {
             const first = units.find((u) => u.siteId === siteId);
-            if (first) select(first.id);
+
+            if (first) {
+              select(first.id);
+            }
           }}
           className="rounded-tile h-[220px] w-full overflow-hidden"
         />
@@ -149,6 +153,7 @@ function MApiUnits({
           <ul aria-label={g.name} className="m-0 flex list-none flex-col gap-[8px] p-0">
             {g.units.map((u) => {
               const on = selected?.id === u.id;
+
               return (
                 <li key={u.id}>
                   <button
@@ -274,6 +279,7 @@ export function MDetail({ id }: { id: string }) {
   const [lifeSite, setLifeSite] = useState<string>();
   const [allBenefits, setAllBenefits] = useState(false);
   useJudgmentViewed(id, n);
+
   if (!n) {
     return (
       <MPage>
@@ -286,7 +292,8 @@ export function MDetail({ id }: { id: string }) {
   }
   const benefitsAll = relatedBenefits.data ?? n.benefits ?? [];
   const benefits = allBenefits ? benefitsAll : benefitsAll.slice(0, MOBILE_BENEFIT_COUNT);
-  /** 주택목록에서 고른 집 단지의 생활권으로 (웹과 같아요) */
+
+  // 주택목록에서 고른 집 단지의 생활권으로 (웹과 같아요)
   const showLife = (siteId: string) => {
     setLifeSite(siteId);
     scrollToVisible("life");

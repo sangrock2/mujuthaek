@@ -19,8 +19,10 @@ def mask(text: str, secrets: list[str]) -> str:
     for secret in secrets:
         if not secret:
             continue
+
         for form in {secret, urllib.parse.quote(secret, safe=""), urllib.parse.quote_plus(secret)}:
             text = text.replace(form, "***")
+
     return text
 
 
@@ -42,6 +44,7 @@ class MaskedFetcher:
             # 401은 인증키 문제(보조금24는 키 오류를 HTTP 401로 줘요). 정책 탓으로 FAILED를 쌓으면 키를 고쳐도 다시 열지 않아서 회차를 멈춰요
             if error.response.status_code == 401:
                 raise BlockedError(mask(f"인증키가 거부됐어요 (HTTP 401): {error}", self.secrets)) from None
+
             raise ApiError(mask(f"{type(error).__name__}: {error}", self.secrets)) from None
         except httpx.HTTPError as error:
             raise ApiError(mask(f"{type(error).__name__}: {error}", self.secrets)) from None
@@ -51,5 +54,6 @@ class MaskedFetcher:
 
     def close(self) -> None:
         close = getattr(self.inner, "close", None)
+
         if close:
             close()

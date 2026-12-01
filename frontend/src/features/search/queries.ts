@@ -14,7 +14,7 @@ import { toListing, type SearchResponse } from "@/features/homes/search";
 import { readRecent, rememberRecent, subscribeRecent } from "@/features/search/recent";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import { routes } from "@/shared/lib/routes";
 import {
   searchData,
@@ -23,7 +23,7 @@ import {
   type SearchType,
 } from "@/features/search/mocks/search";
 
-/** 지역(동네) 검색은 아직 API가 없어 목업에서만 보여요 */
+// 지역(동네) 검색은 아직 API가 없어 목업에서만 보여요
 export const searchTypes: SearchType[] = USE_MOCKS ? ["공고", "혜택", "지역"] : ["공고", "혜택"];
 
 export type SearchTab = "전체" | SearchType;
@@ -36,7 +36,7 @@ export const resultHref = (r: SearchResult) =>
       ? routes.benefit(r.id)
       : routes.homes);
 
-/** 종류마다 한 번에 받는 수 (서버 최대). 넘으면 검색어로 좁혀 달라고 해요 */
+// 종류마다 한 번에 받는 수 (서버 최대). 넘으면 검색어로 좁혀 달라고 해요
 const SIZE = 100;
 
 const badgeOf = (overall: "ELIGIBLE" | "NEEDS_INPUT" | "INELIGIBLE"): SearchBadge =>
@@ -48,20 +48,25 @@ const badgeOf = (overall: "ELIGIBLE" | "NEEDS_INPUT" | "INELIGIBLE"): SearchBadg
 
 const meta = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
-/**
- * 검색: 검색어로 주거 공고 · 사업공간(공고) 와 혜택 · 사업 지원(혜택)을 찾아 내 판정 배지와 함께 보여줘요.
- * 검색어가 없으면 열린 것 전부(맞춤 목록 순서). 판정 입력은 맞춤 목록과 같은 구간 값이에요. 최근 검색어는 이 기기에만 저장해요
- */
+// 검색: 검색어로 주거 공고 · 사업공간(공고) 와 혜택 · 사업 지원(혜택)을 찾아 내 판정 배지와 함께 보여줘요
+// 검색어가 없으면 열린 것 전부(맞춤 목록 순서). 판정 입력은 맞춤 목록과 같은 구간 값이에요. 최근 검색어는 이 기기에만 저장해요
 export function useSearch() {
   const [query, setQuery] = useState(USE_MOCKS ? searchData.query : "");
   const [recent, setRecent] = useState<string[]>(USE_MOCKS ? searchData.recent : []);
   useEffect(() => {
-    if (USE_MOCKS) return;
+    if (USE_MOCKS) {
+      return;
+    }
+
     const q = new URLSearchParams(window.location.search).get("q");
     // 처음 열 때 한 번만 브라우저 값(주소의 검색어, 최근 검색어)을 읽어요
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (q) setQuery(q);
+    if (q) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setQuery(q);
+    }
+
     setRecent(readRecent());
+
     // 로그아웃·탈퇴로 지우면(이 탭이든 다른 탭이든) 화면의 목록도 비워요
     return subscribeRecent(() => setRecent(readRecent()));
   }, []);
@@ -125,10 +130,14 @@ export function useSearch() {
   });
 
   const results: SearchResult[] = useMemo(() => {
-    if (USE_MOCKS) return searchData.results;
+    if (USE_MOCKS) {
+      return searchData.results;
+    }
+
     return [
       ...(notices.data?.items ?? []).map((it): SearchResult => {
         const l = toListing(it);
+
         return {
           id: it.id,
           type: "공고",
@@ -140,6 +149,7 @@ export function useSearch() {
       }),
       ...(spaces.data?.items ?? []).map((it): SearchResult => {
         const s = toSpaceItem(it);
+
         return {
           id: it.id,
           type: "공고",
@@ -152,6 +162,7 @@ export function useSearch() {
       }),
       ...(benefits.data?.items ?? []).map((it): SearchResult => {
         const b = toBenefit(it);
+
         return {
           id: it.id,
           type: "혜택",
@@ -163,6 +174,7 @@ export function useSearch() {
       }),
       ...(supports.data?.items ?? []).map((it): SearchResult => {
         const s = toSupportItem(it);
+
         return {
           id: it.id,
           type: "혜택",
@@ -178,7 +190,8 @@ export function useSearch() {
 
   const sum = (c?: { eligible: number; needsInput: number; ineligible: number }) =>
     c ? c.eligible + c.needsInput + c.ineligible : 0;
-  /** 종류별 전체 수 (받은 것보다 많을 수 있어요). 혜택 정책은 지원 불가를 빼고 줘요 */
+
+  // 종류별 전체 수 (받은 것보다 많을 수 있어요). 혜택 정책은 지원 불가를 빼고 줘요
   const totals: Record<SearchType, number> = USE_MOCKS
     ? {
         공고: results.filter((r) => r.type === "공고").length,
@@ -194,9 +207,13 @@ export function useSearch() {
       };
 
   const queries = [notices, spaces, benefits, supports];
-  /** 고른 검색어를 최근 검색어 맨 앞에 둬요 (이 기기에만 30일, 최대 8개) */
+
+  // 고른 검색어를 최근 검색어 맨 앞에 둬요 (이 기기에만 30일, 최대 8개)
   const remember = (q = query) => {
-    if (!q.trim() || USE_MOCKS) return;
+    if (!q.trim() || USE_MOCKS) {
+      return;
+    }
+
     setRecent(rememberRecent(q));
   };
 
@@ -209,7 +226,7 @@ export function useSearch() {
     terms: USE_MOCKS ? searchData.terms : keyword.split(/\s+/).filter(Boolean),
     results,
     totals,
-    /** 받은 것보다 더 있는 종류 (검색어로 좁혀 달라고 해요) */
+    // 받은 것보다 더 있는 종류 (검색어로 좁혀 달라고 해요)
     more: {
       공고: Boolean(notices.data?.hasNext || spaces.data?.hasNext),
       혜택: Boolean(benefits.data?.hasNext || supports.data?.hasNext),
@@ -220,25 +237,30 @@ export function useSearch() {
   };
 }
 
-/** 제목을 검색어 기준으로 잘라 강조할 부분을 표시해요 */
+// 제목을 검색어 기준으로 잘라 강조할 부분을 표시해요
 export function splitTitle(text: string, terms: string[]) {
-  if (terms.length === 0) return [{ t: text, hl: false }];
+  if (terms.length === 0) {
+    return [{ t: text, hl: false }];
+  }
+
   const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const re = new RegExp(`(${escaped.join("|")})`, "gi");
   const lower = terms.map((t) => t.toLowerCase());
+
   return text
     .split(re)
     .filter(Boolean)
     .map((t) => ({ t, hl: lower.includes(t.toLowerCase()) }));
 }
 
-/** 분류 탭에 맞는 섹션들 */
+// 분류 탭에 맞는 섹션들
 export function groupResults(
   results: SearchResult[],
   tab: SearchTab,
   totals: Record<SearchType, number>,
 ) {
   const types = tab === "전체" ? searchTypes : [tab];
+
   return types.map((type) => {
     const rows = results.filter((r) => r.type === type);
     return { type, count: Math.max(totals[type], rows.length), rows };

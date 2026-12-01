@@ -24,10 +24,11 @@ import { AboutSection, RuleAction } from "./parts";
 const card = "rounded-card-lg bg-surface flex flex-col";
 const h2 = "tracking-title m-0 text-[22px] font-extrabold";
 
-/** 조건 상태 동그라미: 충족 ✓ · 해당 안 됨 ✕ · 확인 필요 ? */
+// 조건 상태 동그라미: 충족 ✓ · 해당 안 됨 ✕ · 확인 필요 ?
 function RuleMark({ met, notMet, small }: { met: boolean; notMet?: boolean; small?: boolean }) {
   const size = small ? "size-[22px]" : "size-[28px]";
-  if (met)
+
+  if (met) {
     return (
       <span
         className={cn(
@@ -38,7 +39,9 @@ function RuleMark({ met, notMet, small }: { met: boolean; notMet?: boolean; smal
         <Check size={small ? 13 : 16} strokeWidth={3} aria-hidden />
       </span>
     );
-  if (notMet)
+  }
+
+  if (notMet) {
     return (
       <span
         className={cn(
@@ -49,6 +52,8 @@ function RuleMark({ met, notMet, small }: { met: boolean; notMet?: boolean; smal
         <X size={small ? 13 : 16} strokeWidth={3} aria-hidden />
       </span>
     );
+  }
+
   return (
     <span
       aria-hidden
@@ -68,6 +73,7 @@ function RuleList({ rules }: { rules: SpaceDetail["rules"] }) {
     <div className="flex flex-col">
       {rules.map((r, i) => {
         const last = i === rules.length - 1;
+
         return (
           <div
             key={`${i}-${r.label}`}
@@ -117,7 +123,7 @@ function RuleList({ rules }: { rules: SpaceDetail["rules"] }) {
   );
 }
 
-/** 돌아갈 목록: 공간 상세는 사업공간 홈, 사업 지원 상세는 사업 지원 목록 */
+// 돌아갈 목록: 공간 상세는 사업공간 홈, 사업 지원 상세는 사업 지원 목록
 type Back = { href: string; label: string; noun: string };
 
 export function WebSpaceDetail({ id }: { id: string }) {
@@ -168,13 +174,16 @@ function WebBizDetail({
       </WebPage>
     );
   }
+
   return <WebSpaceDetailView data={data} back={back} />;
 }
 
 function WebSpaceDetailView({ data, back }: { data: SpaceDetail; back: Back }) {
   const { checks, toggle, done } = useDocChecks(data.docs.map((d) => d.ready));
+
   // 채팅 패널이 열린 동안은 본문 기본 폭을 줄여서 오른쪽 칸(내 자격 · 이야기 닫기)이 본문 아래로 내려가지 않게 해요
   const chatOpen = useNoticeChatOpen(data.id);
+
   // 모집 정책은 공간 정보 대신 자격 조건이 많아서 넓은 칸에 보여줘요
   const wideRules = data.rules.length > 0 && Boolean(data.summaryNote);
   const met = data.rules.filter((r) => r.met).length;
@@ -264,6 +273,7 @@ function WebSpaceDetailView({ data, back }: { data: SpaceDetail; back: Back }) {
                 </h2>
                 {data.conditions.map((c, i) => {
                   const last = i === data.conditions.length - 1;
+
                   return (
                     <div
                       key={c.label}
@@ -343,6 +353,7 @@ function WebSpaceDetailView({ data, back }: { data: SpaceDetail; back: Back }) {
                 >
                   {data.schedule.map((s) => {
                     const now = s.step === data.currentStep;
+
                     return (
                       <li
                         key={s.step}

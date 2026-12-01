@@ -4,21 +4,21 @@ import { mockQuery } from "@/features/mock-query";
 import { toNotice, type ApiNoticeDetail } from "@/features/notice/detail";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import { notices, type Notice, type NoticeBenefit } from "@/features/notice/mocks/notice";
 
 export const noticeKeys = {
   detail: (id: string) => ["notice", "detail", id] as const,
 };
 
-/** 목업 단계: 없는 id는 첫 공고를 보여줘요 */
+// 목업 단계: 없는 id는 첫 공고를 보여줘요
 export function findNotice(id: string): Notice {
   return notices.find((n) => n.id === id) ?? notices[0];
 }
 
 type NoticeState = { data: Notice | undefined; loading: boolean; error: boolean };
 
-/** 실제 API: 공개 정보라 조금 길게 둬요. enabled가 false면 부르지 않아요 (사업공간 모집 정책은 공고 상세가 없어요) */
+// 실제 API: 공개 정보라 조금 길게 둬요. enabled가 false면 부르지 않아요 (사업공간 모집 정책은 공고 상세가 없어요)
 function useApiNotice(id: string, enabled = true): NoticeState {
   const q = useQuery({
     queryKey: noticeKeys.detail(id),
@@ -26,6 +26,7 @@ function useApiNotice(id: string, enabled = true): NoticeState {
     staleTime: 5 * 60 * 1000,
     enabled,
   });
+
   return { data: q.data, loading: enabled && q.isPending, error: q.isError };
 }
 

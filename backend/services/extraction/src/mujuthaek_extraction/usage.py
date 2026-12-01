@@ -20,6 +20,7 @@ from mujuthaek_extraction.model.pricing import PRICES, cost_usd
 
 FORMAT = 1
 TOKEN_KINDS = ("inputTokens", "cachedTokens", "cacheWriteTokens", "outputTokens", "reasoningTokens")
+
 # 처리 단계 이름 (pipeline·extract가 씁니다)
 STAGES = ("intake", "image_reading", "supply_tables", "sections", "assemble_verify", "recheck", "quarantine", "publish")
 
@@ -38,8 +39,10 @@ class UsageRecorder:
 
     def next_attempt(self, call_name: str) -> int:
         """같은 호출 이름으로 이 공고에서 몇 번째 보내는 요청인지(일시 오류 재시도·형식 재요청·대체 모델 재추출 포함)."""
+
         with self._lock:
             self._sent[call_name] = self._sent.get(call_name, 0) + 1
+
             return self._sent[call_name]
 
     def add_call(self, record: dict[str, Any]) -> None:
@@ -48,6 +51,7 @@ class UsageRecorder:
 
     def record(self, key: str, value: Any) -> None:
         """처리 기록 하나를 summary()의 key 칸에 남깁니다(재확인 채택·거절 요약 등). 같은 key는 덮어씁니다."""
+
         with self._lock:
             self._extra[key] = value
 
@@ -55,10 +59,12 @@ class UsageRecorder:
     def stage(self, name: str) -> Iterator[None]:
         """단계 시간을 더합니다(같은 단계를 여러 번 지나면 합). 예외가 나도 잰 시간은 남깁니다."""
         start = self._clock()
+
         try:
             yield
         finally:
             elapsed = self._clock() - start
+
             with self._lock:
                 self._stages[name] = self._stages.get(name, 0.0) + elapsed
 
@@ -68,6 +74,7 @@ class UsageRecorder:
             stages = {k: round(v, 3) for k, v in self._stages.items()}
             total = self._clock() - self._started
             extra = dict(self._extra)
+
         totals: dict[str, Any] = {
             "calls": len(calls),
             "errors": sum(1 for c in calls if c["error"]),
@@ -76,6 +83,7 @@ class UsageRecorder:
             **{kind: sum(c[kind] or 0 for c in calls) for kind in TOKEN_KINDS},
             "costUsd": round(sum(c["costUsd"] for c in calls), 8),
         }
+
         return {"format": FORMAT, "totalSeconds": round(total, 3), "stages": stages, "totals": totals, "calls": calls, **extra}
 
 
@@ -86,9 +94,12 @@ def timed(usage: UsageRecorder | None, name: str):
 
 def log_fields(summary: dict[str, Any] | None) -> dict[str, Any]:
     """작업 로그 한 줄에 넣을 합계(호출 목록 없이). 원문·오류 문구는 없습니다."""
+
     if not summary:
         return {}
+
     totals = summary.get("totals") or {}
+
     return {
         "seconds": summary.get("totalSeconds"),
         "stages": summary.get("stages"),
@@ -119,14 +130,18 @@ class MeteredModel:
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         attempt = self.usage.next_attempt(request.call_name)
+
         with self._gate or nullcontext():
             start = self._clock()  # 차례를 기다린 시간은 호출 시간에 넣지 않아요
+
             try:
                 response = self.model.complete(request)
             except ModelError as error:
                 self.usage.add_call(self._record(request, attempt, self._clock() - start, None, error))
                 raise
+
             self.usage.add_call(self._record(request, attempt, self._clock() - start, response, None))
+
         return response
 
     def _record(self, request: ModelRequest, attempt: int, seconds: float, response: ModelResponse | None, error: ModelError | None) -> dict[str, Any]:
@@ -142,9 +157,12 @@ class MeteredModel:
             "cacheHit": False,
             "costUsd": 0.0,
         }
+
         if error is not None:
             record.update(error=error_code(error), maybeBilled=error.maybe_billed)
+
             return record
+
         assert response is not None
         record.update(
             inputTokens=response.input_tokens,
@@ -155,6 +173,8 @@ class MeteredModel:
             stopReason=response.stop_reason.value,
             cacheHit=response.cache_hit,
         )
+
         if not response.cache_hit and self.label in PRICES:
             record["costUsd"] = round(cost_usd(self.label, response), 8)
+
         return record

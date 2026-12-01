@@ -27,7 +27,7 @@ import {
   SpaceTypeTag,
 } from "./parts";
 
-/** 첫 화면에 보여 줄 사업 지원 수 (웹 오른쪽 칸과 같아요) */
+// 첫 화면에 보여 줄 사업 지원 수 (웹 오른쪽 칸과 같아요)
 const SUPPORT_PREVIEW_COUNT = 3;
 
 export function MBusiness() {

@@ -3,7 +3,7 @@
 
 export const KAKAO_MAP_KEY = process.env.NEXT_PUBLIC_KAKAO_MAP_KEY ?? "";
 
-/** 쓰는 부분만 적은 카카오맵 타입 */
+// 쓰는 부분만 적은 카카오맵 타입
 export type KakaoLatLng = { getLat(): number; getLng(): number };
 export type KakaoBounds = { getSouthWest(): KakaoLatLng; getNorthEast(): KakaoLatLng };
 export type KakaoMap = {
@@ -43,13 +43,23 @@ declare global {
 
 let loading: Promise<KakaoMaps> | null = null;
 
-/** SDK를 불러와 kakao.maps를 돌려줘요. 키가 없거나 못 불러오면 실패해요 */
+// SDK를 불러와 kakao.maps를 돌려줘요. 키가 없거나 못 불러오면 실패해요
 export function loadKakaoMaps(): Promise<KakaoMaps> {
-  if (!KAKAO_MAP_KEY) return Promise.reject(new Error("NEXT_PUBLIC_KAKAO_MAP_KEY가 없어요"));
-  if (loading) return loading;
+  if (!KAKAO_MAP_KEY) {
+    return Promise.reject(new Error("NEXT_PUBLIC_KAKAO_MAP_KEY가 없어요"));
+  }
+
+  if (loading) {
+    return loading;
+  }
+
   loading = new Promise<KakaoMaps>((resolve, reject) => {
     const ready = () => window.kakao!.maps.load(() => resolve(window.kakao!.maps));
-    if (window.kakao?.maps) return ready();
+
+    if (window.kakao?.maps) {
+      return ready();
+    }
+
     const script = document.createElement("script");
     script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(KAKAO_MAP_KEY)}&autoload=false`;
     script.async = true;
@@ -60,5 +70,6 @@ export function loadKakaoMaps(): Promise<KakaoMaps> {
     loading = null; // 다음에 다시 시도해요
     throw e;
   });
+
   return loading;
 }

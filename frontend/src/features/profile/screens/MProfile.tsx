@@ -23,7 +23,7 @@ import { useSession } from "@/features/auth/session";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
 
-/** 받기 전·실패면 「–」 */
+// 받기 전·실패면 「–」
 const count = (n: number | null) => (n === null ? "–" : n);
 const titles = ["기본 정보를 알려주세요", "가족 · 소득 · 자산", "주택 · 생활권"];
 

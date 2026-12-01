@@ -126,6 +126,7 @@ def test_fixed_end_date_with_an_early_end_condition_stays_fixed():
     fixed = fix_format_slips({"schedules": [schedule]})["schedules"][0]
     assert (fixed["endStatus"], fixed["endCondition"], fixed["endsAt"]["value"]) == ("FIXED", None, "2026-11-12T16:00:00+09:00")
     assert fixed["timeNote"] == "공가 소진 시 주택개방이 종료돼요."
+
     # 끝 날짜가 없는 조건부 종료는 그대로입니다
     open_ended = {"endsAt": None, "endStatus": "CONDITIONAL", "endCondition": "예산 소진 시 마감", "timeNote": None}
     assert fix_format_slips({"schedules": [open_ended]})["schedules"][0]["endStatus"] == "CONDITIONAL"

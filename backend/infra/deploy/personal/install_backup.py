@@ -31,9 +31,11 @@ RandomizedDelaySec=5min
 [Install]
 WantedBy=timers.target
 """
+
 for suffix, body in [("service", service), ("timer", timer)]:
     target = Path(f"/etc/systemd/system/mujuthaek-personal-backup.{suffix}")
     target.write_text(body)
     target.chmod(0o644)
+
 subprocess.run(["systemctl", "daemon-reload"], check=True)
 subprocess.run(["systemctl", "enable", "--now", "mujuthaek-personal-backup.timer"], check=True)

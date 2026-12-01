@@ -83,6 +83,7 @@ def lease_table(second_sign="(+)8,000"):
         (10, 26, 27, 28, 14, 29, 30, 31, 32, 33),
         (10, 26, 27, 34, 14, 35, 36, 37, 38, 39),
     )
+
     return st.Table("4-1", 4, "(단위: 천원, 원)", rows[0], rows, cells)
 
 
@@ -114,10 +115,12 @@ def lease_part(second_sign="(+)8,000"):
 def test_merged_contract_payment_is_added_once_per_group_with_its_own_row_quoted():
     part, groups = lease_part()
     quotes = {q["ref"]: q["text"] for q in part["quotes"]}
+
     for name in ("가상대학생", "가상청년"):
         contracts = [p for p in groups[name]["prices"] if p["kind"] == "CONTRACT_PAYMENT"]
         assert len(contracts) == 1 and contracts[0]["priceStage"] == "STANDARD"  # 전환안 보조 줄에 복제하지 않음
         assert any("500 (정액)" in quotes[ref] for ref in contracts[0]["quoteRefs"])  # 값이 적힌 원래 행도 근거
+
     assert to_krw("500 (정액)", "천원").amount_krw == 500_000
     assert to_krw("500 (만원)", "천원").amount_krw is None  # 괄호 안 단위는 떼지 않음
     assert to_krw("500 (미정)", "천원").amount_krw is None
@@ -162,6 +165,7 @@ def test_runaway_is_found_inside_string_values_only():
     looping = json.dumps({"quotes": [{"ref": "q1", "text": row * 4}]}, ensure_ascii=False)
     assert runaway(looping)
     assert runaway('{"quotes": [{"ref": "q1", "text": "' + row * 30)  # 잘려 닫히지 않은 글
+
     # 항목마다 같은 JSON 틀이 되풀이되는 것은 폭주가 아님
     scope = {"level": "NOTICE", "locationIds": [], "supplyGroupIds": [], "targetGroups": [], "supplyCategory": "ALL", "resolution": "RESOLVED"}
     items = [{"id": f"d{i}", "scope": scope} for i in range(40)]
@@ -182,6 +186,7 @@ def documents_part(data, ids):
     part = ai_part(data, ("requiredDocuments",))
     template = part["requiredDocuments"][0]
     part["requiredDocuments"] = [{**copy.deepcopy(template), "id": i, "name": f"{template['name']} {i}"} for i in ids]  # 이름이 같으면 결합할 때 합쳐짐
+
     return part
 
 
@@ -194,6 +199,7 @@ def split_script(data, documents):
     sections = {call.name: call.sections for call in (*RULES.calls, *RULES.split_calls[0][1])}
     script = {name: [json.dumps(ai_part(data, s), ensure_ascii=False)] for name, s in sections.items() if name != "conditions"}
     script["documents"] = documents
+
     return script
 
 
@@ -244,6 +250,7 @@ def test_complete_items_are_salvaged_from_a_cut_response():
     assert [d["id"] for d in salvaged["requiredDocuments"]] == ["a"]
     assert salvaged["coverage"]["requiredDocuments"]["status"] == "PARTIAL"
     assert salvaged["quotes"] == whole["quotes"]
+
     # 인용 목록 안에서 잘리면 살릴 항목이 없습니다
     assert salvage_truncated(text[: text.index('"requiredDocuments"') - 30], ("requiredDocuments",)) is None
 
@@ -263,6 +270,7 @@ def test_quote_marks_and_table_aid_lines_do_not_hide_a_real_quote():
     both = "| 본인 직접 신청할 때 | ① 본인 신분증(가상 신분증만 인정) | 배우자가 대리 신청할 때 | ① 배우자의 신분증 |"
     [(start, end)] = candidates(text, both)[0]  # 두 행 사이 읽기 줄을 건너뜀
     assert text[start:end].startswith("본인 직접") and text[start:end].endswith("배우자의 신분증")  # 범위는 원문 위치(사이 읽기 줄 포함)
+
     # 글자(숫자·낱말)가 다르면 여전히 찾지 못합니다
     assert not candidates(text, "| 본인 직접 신청할 때 | ② 본인 신분증(가상 신분증만 인정) |")[0]
 

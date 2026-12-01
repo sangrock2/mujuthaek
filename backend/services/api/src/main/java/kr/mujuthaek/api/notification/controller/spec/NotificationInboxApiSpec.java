@@ -1,14 +1,13 @@
 package kr.mujuthaek.api.notification.controller.spec;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
+import kr.mujuthaek.api.common.openapi.constants.ApiSpecMessages;
+import io.swagger.v3.oas.annotations.*;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
 import kr.mujuthaek.api.common.dto.response.CursorPageResponse;
-import kr.mujuthaek.api.notification.dto.response.NotificationItemResponse;
-import kr.mujuthaek.api.notification.dto.response.UnreadCountResponse;
-import kr.mujuthaek.api.user.service.LoginUser;
+import kr.mujuthaek.api.notification.dto.response.*;
+import kr.mujuthaek.api.user.service.model.LoginUser;
 import org.springframework.http.ResponseEntity;
 
 @Tag(name = "알림함", description = "내 알림 목록과 읽음 처리예요. 로그인한 회원만 부를 수 있고, 알림은 90일 동안 남아요.")
@@ -20,12 +19,13 @@ public interface NotificationInboxApiSpec {
   @ApiResponse(responseCode = "200", description = "알림 목록")
   @ApiResponse(
       responseCode = "400",
-      description = "VALIDATION_FAILED — size가 1~100 밖이에요. INVALID_CURSOR — cursor가 올바르지 않아요")
+      description = ApiSpecMessages.INVALID_PAGE_SIZE_OR_CURSOR)
   CursorPageResponse<NotificationItemResponse> list(
       @Parameter(hidden = true) LoginUser user,
-      @Parameter(description = "이전 응답의 nextCursor. 첫 요청이면 비워요") String cursor,
-      @Parameter(description = "한 번에 받을 개수 (기본 20, 1~100)", example = "20") Integer size,
-      @Parameter(description = "true면 안 읽은 알림만") boolean unread);
+      @Parameter(description = ApiSpecMessages.NEXT_CURSOR_PARAMETER) String cursor,
+      @Parameter(description = ApiSpecMessages.PAGE_SIZE_PARAMETER, example = "20") Integer size,
+      @Parameter(description = "true면 안 읽은 알림만") boolean unread
+  );
 
   @Operation(summary = "안 읽은 알림 수")
   UnreadCountResponse unreadCount(@Parameter(hidden = true) LoginUser user);
@@ -33,8 +33,7 @@ public interface NotificationInboxApiSpec {
   @Operation(summary = "알림 하나 읽음", description = "이미 읽었어도 204예요.")
   @ApiResponse(responseCode = "204", description = "읽음으로 바꿨어요")
   @ApiResponse(responseCode = "404", description = "NOTIFICATION_NOT_FOUND — 내 알림이 아니거나 없어요")
-  ResponseEntity<Void> markRead(
-      @Parameter(hidden = true) LoginUser user, @Parameter(description = "알림 ID") UUID id);
+  ResponseEntity<Void> markRead(@Parameter(hidden = true) LoginUser user, @Parameter(description = "알림 ID") UUID id);
 
   @Operation(summary = "내 알림 모두 읽음", description = "안 읽은 알림이 없어도 204예요.")
   @ApiResponse(responseCode = "204", description = "모두 읽음으로 바꿨어요")

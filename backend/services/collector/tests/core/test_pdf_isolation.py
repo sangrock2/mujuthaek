@@ -18,9 +18,11 @@ def test_concurrent_jobs_share_one_pdf_memory_budget(monkeypatch, tmp_path):
         calls.append(True)
         entered.set()
         assert release.wait(3)
+
         return SimpleNamespace(returncode=0, stdout=b'[null, "bounded"]')
 
     monkeypatch.setattr(text, "run_converter", run)
+
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(text.pdf_text, tmp_path / "one.pdf")
         assert entered.wait(3)
@@ -28,6 +30,7 @@ def test_concurrent_jobs_share_one_pdf_memory_budget(monkeypatch, tmp_path):
         assert len(calls) == 1
         release.set()
         assert first.result() == second.result() == (None, "bounded")
+
     assert len(calls) == 2
 
 
@@ -41,14 +44,19 @@ def pdf_document(stream: bytes, *, compressed=False) -> bytes:
     ]
     data = bytearray(b"%PDF-1.4\n")
     offsets = [0]
+
     for number, obj in enumerate(objects, 1):
         offsets.append(len(data))
         data.extend(f"{number} 0 obj\n".encode() + obj + b"\nendobj\n")
+
     xref = len(data)
     data.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode())
+
     for offset in offsets[1:]:
         data.extend(f"{offset:010d} 00000 n \n".encode())
+
     data.extend(f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+
     return bytes(data)
 
 
@@ -68,7 +76,8 @@ def test_small_compressed_pdf_cannot_exhaust_parent_memory():
     assert len(payload) < 256 * 1024
     value, status = text.extract_text(payload, "pdf")
     assert value is None and "한도 초과" in status
-    # 부모는 계속 살아 있고 다음 정상 문서를 처리할 수 있어야 해요.
+
+    # 부모는 계속 살아 있고 다음 정상 문서를 처리할 수 있어야 해요
     assert text.extract_text(pdf_document(b"BT /F1 10 Tf (" + b"Safe notice " * 30 + b") Tj ET"), "pdf")[0]
 
 
@@ -92,6 +101,8 @@ def test_pdf_page_cache_is_closed_even_on_text_failure(monkeypatch, tmp_path):
     import pdfplumber
 
     monkeypatch.setattr(pdfplumber, "open", lambda path: PDF())
+
     with pytest.raises(ValueError, match="synthetic"):
         text._pdf_text(tmp_path / "source.pdf")
+
     assert closed == [True]

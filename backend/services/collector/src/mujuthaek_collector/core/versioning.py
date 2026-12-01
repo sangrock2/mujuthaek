@@ -9,8 +9,10 @@ def sha256_hex(data: bytes) -> str:
 
 def content_hash(body_text: str, file_hashes: list[str]) -> str:
     digest = hashlib.sha256(body_text.encode("utf-8"))
+
     for value in sorted(file_hashes):
         digest.update(value.encode("ascii"))
+
     return digest.hexdigest()
 
 

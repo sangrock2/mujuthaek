@@ -59,6 +59,7 @@ SCOPE_OPTIONAL = {"supplyCategory": "생략하면 ALL", "resolution": "생략하
 def item_schema(section: str, documents: tuple[str, ...]) -> dict[str, Any]:
     schema = _inline_all(_unroll(copy.deepcopy(call_schema((section,), list(documents))), TOOL_DEPTH))
     node = schema["properties"][section]
+
     return _first_descriptions(_relax(node if section == "notice" else node["items"], top=True))
 
 
@@ -70,22 +71,27 @@ def _unroll(schema: dict[str, Any], depth: int) -> dict[str, Any]:
     used = _reachable(_refs({k: v for k, v in schema.items() if k != "$defs"}), defs)
     cyclic = {name for name in used if name in _reachable(_refs(defs[name]), defs)}
     copies = {name: _collapse(_retarget(defs[name], cyclic, None)) for name in cyclic}
+
     for _ in range(depth - 1):
         copies = {name: _collapse(_inline(defs[name], copies)) for name in cyclic}
+
     rest = _collapse(_inline({k: v for k, v in schema.items() if k != "$defs"}, copies))
     new_defs = {name: _collapse(_inline(defs[name], copies)) for name in used if name not in cyclic}
+
     return {**rest, "$defs": new_defs} if new_defs else rest
 
 
 def add_tool(section: str, documents: tuple[str, ...]) -> StructuredTool:
     """add_<섹션>: 항목들을 넣습니다(notice는 항목 하나). 넣는 즉시 형식·근거를 검사해 틀린 항목만 「위치: 이유」로 돌려줍니다."""
     item = item_schema(section, documents)
+
     if section == "notice":
 
         def run_notice(item: dict[str, Any], runtime: ToolRuntime[SectionContext, Any], **unknown: Any) -> str:
             return _add(runtime.context, section, [item], unknown)
 
         schema = {"type": "object", "properties": {"item": item}, "required": ["item"]}
+
         return StructuredTool.from_function(func=run_notice, name="add_notice", description="공고(notice) 항목 하나를 넣습니다.", args_schema=schema)
 
     def run(items: list[dict[str, Any]], runtime: ToolRuntime[SectionContext, Any], **unknown: Any) -> str:
@@ -96,6 +102,7 @@ def add_tool(section: str, documents: tuple[str, ...]) -> StructuredTool:
         f"{section} 항목을 넣습니다(맡은 항목을 한 차례에 다: 호출 하나에 50개 안팎까지, 더 많으면 같은 차례에 여러 번). "
         "값이 있는 칸만 적고 근거 evidence를 붙입니다."
     )
+
     return StructuredTool.from_function(func=run, name=f"add_{section}", description=description, args_schema=schema)
 
 
@@ -104,16 +111,22 @@ def _add(context: SectionContext, section: str, items: Any, unknown: dict[str, A
     담긴 것이 없는 맨 위 군더더기 칸(_junk)은 무시하고 알립니다. 옮길 곳을 정하지 못한 맨 위 근거나 내용이 있는 다른 모르는 인자가 있으면
     예전처럼 아무것도 넣지 않습니다."""
     junk = sorted(name for name, value in unknown.items() if name != "evidence" and _junk(value))
+
     for name in junk:
         del unknown[name]
+
     stray = unknown.pop("evidence") if set(unknown) == {"evidence"} else None
     items, stray, tucked = tuck_evidence(context.document, items, stray)
+
     if stray is not None:
         unknown["evidence"] = stray
+
     if unknown:
         return unknown_args(unknown)
+
     if junk:
         tucked = [*tucked, f"도구 인자 맨 위의 알 수 없는 칸({', '.join(junk)})은 담긴 것이 없어 무시했습니다(항목은 items 안에만 적습니다)"]
+
     return add(context, section, items, tucked)
 
 
@@ -132,6 +145,7 @@ def unknown_args(unknown: dict[str, Any]) -> str:
     """도구 인자 맨 위에 모르는 칸이 오면 넣지 않고 고칠 방법을 돌려줍니다(2026-11-06 23건 측정: evidence를 항목 밖에 적어 TypeError로 측정이 멈춤)."""
     names = ", ".join(sorted(unknown))
     message = f"알 수 없는 인자 {names}: 항목은 items 목록에 넣고, 근거(evidence)는 항목마다 그 안에 넣습니다. 아무것도 넣지 않았습니다."
+
     return json.dumps(
         {"error": "BAD_ARGS", "message": message},
         ensure_ascii=False,
@@ -154,55 +168,78 @@ def _first_descriptions(schema: dict[str, Any]) -> dict[str, Any]:
     schema = json.loads(json.dumps(schema, ensure_ascii=False))
     seen: set[str] = set()
     queue: deque[Any] = deque([schema])
+
     while queue:
         node = queue.popleft()
+
         if isinstance(node, list):
             queue.extend(node)
             continue
+
         if not isinstance(node, dict):
             continue
+
         text = node.get("description")
+
         if isinstance(text, str):
             if text in seen:
                 del node["description"]
+
             seen.add(text)
+
         for key, value in node.items():
             queue.extend(value.values() if key == "properties" and isinstance(value, dict) else [value])
+
     return schema
 
 
 def _relax(node: Any, top: bool = False) -> Any:
     if isinstance(node, list):
         return [_relax(child) for child in node]
+
     if not isinstance(node, dict):
         return node
+
     node = {k: v for k, v in node.items() if k not in DROPPED and not _quiet(k, v)}
+
     if "allOf" in node:
         node["allOf"] = [entry for entry in (_relax(e) for e in node["allOf"]) if entry]
+
         if not node["allOf"]:
             del node["allOf"]
+
     properties = node.get("properties")
+
     if isinstance(properties, dict):
         properties = {name: _relax(child) for name, child in properties.items() if name != "quoteRefs"}
         had_refs = "quoteRefs" in node["properties"]
+
         if had_refs:
             properties["evidence"] = EVIDENCE
+
         required = [name for name in node.get("required", []) if name in properties and not _optional(properties[name])]
+
         if had_refs and top:
             required.append("evidence")
+
         if top and "originalText" in properties:
             properties["originalText"] = {**properties["originalText"], "description": ORIGINAL_TEXT}
             required = [name for name in required if name != "originalText"]
+
         if top and isinstance(properties.get("scope"), dict):
             properties["scope"] = _optional_scope(properties["scope"])
             required = [name for name in required if name != "scope"]
+
         node["properties"], node["required"] = properties, required
+
     for key in ("items", "additionalProperties"):
         if isinstance(node.get(key), dict):
             node[key] = _relax(node[key])
+
     for key in ("anyOf", "oneOf"):
         if isinstance(node.get(key), list):
             node[key] = [_relax(child) for child in node[key]]
+
     return node
 
 
@@ -212,27 +249,34 @@ def _optional_scope(node: dict[str, Any]) -> dict[str, Any]:
         name: {**child, "description": SCOPE_OPTIONAL[name]} if name in SCOPE_OPTIONAL else child for name, child in (node.get("properties") or {}).items()
     }
     required = [name for name in node.get("required", []) if name not in SCOPE_OPTIONAL]
+
     return {**node, "description": SCOPE, "properties": properties, "required": required}
 
 
 def _optional(node: dict[str, Any]) -> bool:
     """생략해도 코드가 채우는 칸: null을 허용하거나 목록."""
     kinds = _kinds(node)
+
     return "null" in kinds or kinds == {"array"}
 
 
 def _kinds(node: Any) -> set[str]:
     if not isinstance(node, dict):
         return set()
+
     found: set[str] = set()
     kind = node.get("type")
+
     if isinstance(kind, str):
         found.add(kind)
     elif isinstance(kind, list):
         found.update(kind)
+
     for key in ("anyOf", "oneOf"):
         for child in node.get(key, []):
             found |= _kinds(child)
+
     if node.get("const", 0) is None or None in (node.get("enum") or []):
         found.add("null")
+
     return found

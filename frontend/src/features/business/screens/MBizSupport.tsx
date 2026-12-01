@@ -85,6 +85,7 @@ export function MBizSupport() {
             </>
           );
           const box = "bg-surface text-text flex flex-col gap-[8px] rounded-[22px] p-[18px]";
+
           // 상세 주소가 없는 지원은 눌러도 갈 곳이 없어서 글로만 보여요 (웹과 같아요)
           return it.href ? (
             <Link key={it.id} href={it.href} className={cn(box, "hover:text-text no-underline")}>

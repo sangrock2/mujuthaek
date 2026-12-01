@@ -21,7 +21,8 @@ test("인증·refresh 회전·계정 분리·타인 수정 방지", async ({ pag
     page.getByRole("heading", { name: "E2E 청년 주거 신청 공고", exact: true }),
   ).toBeVisible();
   await page.goto("/me");
-  // 로그아웃 응답의 쿠키 삭제가 다음 테스트 계정의 쿠키를 지우지 않도록 완료 후 이동을 기다려요.
+
+  // 로그아웃 응답의 쿠키 삭제가 다음 테스트 계정의 쿠키를 지우지 않도록 완료 후 이동을 기다려요
   await Promise.all([
     page.waitForURL("/"),
     page.getByRole("button", { name: "로그아웃", exact: true }).click(),
@@ -36,7 +37,8 @@ test("인증·refresh 회전·계정 분리·타인 수정 방지", async ({ pag
       })
     ).status(),
   ).toBe(404);
-  // 제목이 없는 초기 렌더만 보고 이동하면 진행 중인 쿠키 회전 응답을 끊을 수 있어요.
+
+  // 제목이 없는 초기 렌더만 보고 이동하면 진행 중인 쿠키 회전 응답을 끊을 수 있어요
   const deniedDetail = page.waitForResponse(
     (response) =>
       response.url().endsWith(`/api/users/me/preparations/${p.id}`) &&

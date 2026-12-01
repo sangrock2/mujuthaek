@@ -16,7 +16,7 @@ type Props = {
   loading: boolean;
   error: boolean;
   variant: "web" | "mobile";
-  /** 근거 원문 열기 (쪽) */
+  // 근거 원문 열기 (쪽)
   onOpenOriginal: (page?: number) => void;
   onOpenReview?: (id: string) => void;
 };
@@ -35,6 +35,7 @@ function Status({
   review: Review;
 }) {
   const text = web ? "text-[15px]" : "text-[14px]";
+
   if (item.status === "met") {
     return (
       <span
@@ -48,6 +49,7 @@ function Status({
       </span>
     );
   }
+
   if (item.status === "notMet") {
     return (
       <span
@@ -100,7 +102,7 @@ function Row({
   );
 }
 
-/** 충족·해당 안 됨으로 확실히 판정된 조건만 펼쳐 두고, 확인이 필요한 조건은 접어 둬요 */
+// 충족·해당 안 됨으로 확실히 판정된 조건만 펼쳐 두고, 확인이 필요한 조건은 접어 둬요
 function Items({
   items,
   web,
@@ -114,6 +116,7 @@ function Items({
 }) {
   const decided = items.filter((i) => i.status !== "unknown");
   const unsure = items.filter((i) => i.status === "unknown");
+
   return (
     <>
       {decided.map((item, i) => (
@@ -161,19 +164,25 @@ function Items({
   );
 }
 
-/** 대상이 이보다 많으면 칩 대신 셀렉트 (40개 넘는 공고도 있어요) */
+// 대상이 이보다 많으면 칩 대신 셀렉트 (40개 넘는 공고도 있어요)
 const MAX_CHIPS = 6;
 
-/** 「일반공급 1순위 가목」처럼 앞 낱말이 같은 대상이 둘 이상이면 그 낱말로 묶어요 */
+// 「일반공급 1순위 가목」처럼 앞 낱말이 같은 대상이 둘 이상이면 그 낱말로 묶어요
 function targetGroups(targets: JudgedTarget[]) {
   const head = (name: string) => name.split(" ")[0];
   const counts = new Map<string, number>();
-  for (const t of targets) counts.set(head(t.name), (counts.get(head(t.name)) ?? 0) + 1);
+
+  for (const t of targets) {
+    counts.set(head(t.name), (counts.get(head(t.name)) ?? 0) + 1);
+  }
+
   const groups = new Map<string, JudgedTarget[]>();
+
   for (const t of targets) {
     const key = (counts.get(head(t.name)) ?? 0) > 1 ? head(t.name) : "그 밖의 대상";
     groups.set(key, [...(groups.get(key) ?? []), t]);
   }
+
   return [...groups.entries()];
 }
 
@@ -287,6 +296,7 @@ export function EligibilityCard({
           >
             {targets.map((t) => {
               const on = t.id === target?.id;
+
               return (
                 <button
                   key={t.id}

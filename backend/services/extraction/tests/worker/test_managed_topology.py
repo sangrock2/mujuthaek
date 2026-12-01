@@ -24,6 +24,8 @@ def test_managed_retry_cannot_bypass_topic_permissions_using_default_exchange(mo
     assert published["routing_key"] == worker.POLICY_DLQ
     assert published["body"] == b"payload"
     assert published["mandatory"] and published["properties"].delivery_mode == 2
+
     with pytest.raises(ValueError):
         worker.publish_to_owned_queue(channel, "mujuthaek.notification", b"payload", None)
+
     assert channel.basic_publish.call_count == 1

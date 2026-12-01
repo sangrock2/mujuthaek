@@ -68,6 +68,7 @@ function QualityRow({
 
 export function AdminWebHome() {
   const { data } = useAdminOverview();
+
   // 받은 권한의 화면 숫자만 보여 줘요 (권한이 없는 숫자는 서버가 막아서 0처럼 보이면 안 돼요)
   const permissions = useAdminMe().data?.permissions ?? [];
   const can = (href: string) => canOpen(permissions, href);
@@ -141,6 +142,7 @@ export function AdminWebHome() {
             {todos.map((todo, i) => {
               const { icon: Icon, tone, href } = todoStyle[todo.kind];
               const last = i === todos.length - 1;
+
               return (
                 <Link
                   key={todo.id}

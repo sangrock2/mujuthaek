@@ -81,6 +81,7 @@ class MaterialFile:
     document_id: str
     name: str
     data: bytes
+
     # 이벤트의 fileType(pdf, hwp, hwpx, xlsx, xlsm, xls). PDF·엑셀 읽기는 이름 끝이 아니라 이 값으로 정합니다
     # (이름 끝에 공백이 있거나 확장자가 없는 첨부도 있음). 빈 값은 형식을 모름
     file_type: str = ""
@@ -96,6 +97,7 @@ class ExtractionMaterial:
     units_document_id: str | None
     files: tuple[MaterialFile, ...]
     pdf_pages: tuple[dict[str, Any], ...] = ()  # 첨부 PDF의 쪽·표 구조 JSON (저장·확인용, AI에는 render 글자로 전달)
+
     # 첨부 엑셀 시트: {"documentId", "name", "sheet", "rows"}. 행은 원문(text)에 붙인 「| … |」 줄과 같은 칸이라 공급표 해석기가 그대로 옮깁니다
     sheets: tuple[dict[str, Any], ...] = ()
 

@@ -1,8 +1,6 @@
 """Separate host release credentials from application S3 credentials; never print keys."""
 import json
 import argparse
-import os
-from pathlib import Path
 from aws_personal import AWS, RUNTIME
 from private_files import write_private_file
 
@@ -14,16 +12,21 @@ bucket = 'arn:aws:s3:::mujuthaek-personal-659355919826-raw'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--block-app-access', action='store_true', help='Run after the host-only credentials are installed and verified')
 args = parser.parse_args()
+
 if args.block_app_access:
     deny = {'Version': '2012-10-17', 'Statement': [{'Effect': 'Deny', 'Action': 's3:*', 'Resource': bucket + '/deployments/*'}]}
     aws.call('iam', 'put-user-policy', '--user-name', 'mujuthaek-personal-runtime-20261113',
              '--policy-name', 'NoReleaseAccess', '--policy-document', json.dumps(deny))
     raise SystemExit('Application credentials cannot access deployment objects')
+
 if path.exists():
     raise SystemExit('Host credentials already exist; do not create another key')
+
 users = aws.call('iam', 'list-users')['Users']
+
 if any(u['UserName'] == user for u in users):
     raise RuntimeError('Inspect existing host user before creating credentials')
+
 aws.call('iam', 'create-user', '--user-name', user, '--tags', 'Key=Project,Value=mujuthaek-personal')
 policy = {'Version': '2012-10-17', 'Statement': [
     {'Effect': 'Allow', 'Action': 's3:GetObject', 'Resource': bucket + '/deployments/*'},

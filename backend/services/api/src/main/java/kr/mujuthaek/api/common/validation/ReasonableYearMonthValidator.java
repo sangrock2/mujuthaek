@@ -1,10 +1,9 @@
 package kr.mujuthaek.api.common.validation;
 
-import jakarta.validation.ConstraintValidator;
-import jakarta.validation.ConstraintValidatorContext;
+import jakarta.validation.*;
 import java.time.YearMonth;
 
-/** {@link ReasonableDate}: YearMonth */
+// {@link ReasonableDate}: YearMonth
 public class ReasonableYearMonthValidator
     implements ConstraintValidator<ReasonableDate, YearMonth> {
 

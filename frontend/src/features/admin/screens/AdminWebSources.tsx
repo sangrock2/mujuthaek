@@ -59,23 +59,30 @@ function SummaryTile({
 export function AdminWebSources() {
   const { data, isError } = useAdminSources();
   const [sel, setSel] = useState("gh");
-  // 다시 수집을 요청한 때의 기준 시각(asOf). 다음 새로고침(asOf가 바뀜)부터는 실제 상태를 보여요.
+
+  // 다시 수집을 요청한 때의 기준 시각(asOf). 다음 새로고침(asOf가 바뀜)부터는 실제 상태를 보여요
   // 예전엔 true로 남아 수집이 실패해도 「수집 중」이 계속 보였어요
   const [rerun, setRerun] = useState<Record<string, string>>({});
   const [paused, setPaused] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const setCounts = useSetAdminCounts();
   const live = !USE_MOCKS;
+
   // 수집기 관리자 API로 지금 다시 수집·멈춤·다시 켜기를 보내요
   const act = async (code: string, action: "run" | "pause" | "resume") => {
-    if (!live) return true;
+    if (!live) {
+      return true;
+    }
+
     try {
       setError(null);
       await sourceAction(code, action);
       setCounts({});
+
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+
       return false;
     }
   };
@@ -88,7 +95,8 @@ export function AdminWebSources() {
         ? "paused"
         : r.st;
   const cur = data.rows.find((r) => r.id === sel) ?? data.rows[0];
-  if (!cur)
+
+  if (!cur) {
     return (
       <div role={isError ? "alert" : undefined} className="text-text-sub p-[24px] text-[15px]">
         {isError
@@ -96,6 +104,8 @@ export function AdminWebSources() {
           : "수집 현황을 불러오는 중이에요…"}
       </div>
     );
+  }
+
   const curSt = ST[stOf(cur)];
   const hasIssue = !!cur.issue && rerun[cur.id] !== data.asOf;
 
@@ -143,6 +153,7 @@ export function AdminWebSources() {
               {data.rows.map((r) => {
                 const on = r.id === cur.id;
                 const st = ST[stOf(r)];
+
                 return (
                   <button
                     key={r.id}
@@ -222,7 +233,9 @@ export function AdminWebSources() {
             <button
               type="button"
               onClick={async () => {
-                if (await act(cur.id, "run")) setRerun({ ...rerun, [cur.id]: data.asOf });
+                if (await act(cur.id, "run")) {
+                  setRerun({ ...rerun, [cur.id]: data.asOf });
+                }
               }}
               className="rounded-control bg-brand inline-flex min-h-[48px] cursor-pointer items-center gap-[6px] border-0 px-[18px] text-[15px] font-extrabold text-white"
             >
@@ -233,8 +246,10 @@ export function AdminWebSources() {
               type="button"
               onClick={async () => {
                 const now = paused[cur.id] ?? data.enabled?.[cur.id] === false;
-                if (await act(cur.id, now ? "resume" : "pause"))
+
+                if (await act(cur.id, now ? "resume" : "pause")) {
                   setPaused({ ...paused, [cur.id]: !now });
+                }
               }}
               className="rounded-control bg-fill text-text min-h-[48px] cursor-pointer border-0 px-[18px] text-[15px] font-bold"
             >

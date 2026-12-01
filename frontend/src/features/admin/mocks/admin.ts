@@ -1,15 +1,15 @@
-// 화면용 예시 데이터 (디자인 AdminWebHome · AdminWebReview · AdminWebSources · AdminWebCriteria · AdminWebReports). 실제 값은 API에서 받아요.
+// 화면용 예시 데이터 (디자인 AdminWebHome · AdminWebReview · AdminWebSources · AdminWebCriteria · AdminWebReports). 실제 값은 API에서 받아요
 import { routes } from "@/shared/lib/routes";
 
-/* 사이드바 숫자 */
-/** 사이드바 숫자. null이면 그 숫자를 받지 못한 것(숫자 표시를 숨겨요) */
+// 사이드바 숫자
+// 사이드바 숫자. null이면 그 숫자를 받지 못한 것(숫자 표시를 숨겨요)
 export type AdminCounts = {
   reviewPending: number | null;
   sourceIssues: number | null;
   newReports: number | null;
-  /** 검토 전 채팅 신고가 있는 메시지 수 */
+  // 검토 전 채팅 신고가 있는 메시지 수
   chatReports: number | null;
-  /** 처리 전 중복 의심 사업 수 */
+  // 처리 전 중복 의심 사업 수
   policyDuplicates: number | null;
 };
 
@@ -23,14 +23,14 @@ export const adminCounts: AdminCounts = {
 
 export const adminOperator = "김○○";
 
-/* 개요 */
+// 개요
 export type AdminTodoKind = "deadline" | "source" | "report" | "criteria";
 
 export type AdminTodo = { id: string; kind: AdminTodoKind; title: string; desc: string };
 
 export type AdminOverview = {
   asOf: string;
-  /** count가 null이면 불러오지 못한 숫자예요 (화면은 「-」) */
+  // count가 null이면 불러오지 못한 숫자예요 (화면은 「-」)
   review: { count: number | null; oldest: string };
   collected: { count: number | null; note: string };
   issues: { count: number | null; note: string };
@@ -93,7 +93,7 @@ export const adminOverview: AdminOverview = {
   today: { approved: 31, editedApproved: 5, rejected: 1, replied: 4 },
 };
 
-/* 검수 */
+// 검수
 export type ReviewReason = "must" | "low" | "format";
 export type SourcePartKind = "ok" | "low" | "plain";
 
@@ -113,9 +113,9 @@ export type ReviewItem = {
     label: string;
     value: string;
     conf: number;
-    /** 백엔드 칸 상태: HELD(확인 전까지 안 보임)·CHECK(확인 필요)·EMPTY(값 없음). 없으면 문제 없음 */
+    // 백엔드 칸 상태: HELD(확인 전까지 안 보임)·CHECK(확인 필요)·EMPTY(값 없음). 없으면 문제 없음
     status?: "HELD" | "CHECK" | "EMPTY";
-    /** 그 칸을 보는 이유 */
+    // 그 칸을 보는 이유
     why?: string;
   }[];
   impact: string;
@@ -284,7 +284,7 @@ export const reviewQueue: { total: number; items: ReviewItem[] } = {
   ],
 };
 
-/* 수집 현황 */
+// 수집 현황
 export type SourceStatus = "ok" | "late" | "fail";
 export type SourceRun = { at: string; text: string; tone: "normal" | "fail" | "late" };
 
@@ -493,7 +493,7 @@ export const adminSources: {
   ],
 };
 
-/* 기준값 */
+// 기준값
 export type AdminCriteria = {
   incomeBase: number[];
   rulesCount: number;
@@ -539,7 +539,7 @@ export const adminCriteria: AdminCriteria = {
   ],
 };
 
-/* 제보 */
+// 제보
 export type ReportStatus = "new" | "doing" | "done";
 
 export type ReportItem = {
@@ -555,16 +555,16 @@ export type ReportItem = {
   age: string;
   groupCount: number;
   link: string;
-  /** 일반 제보(공고·혜택·사업에 묶이지 않음): 볼 화면이 없고 검수로 보낼 수 없어요 */
+  // 일반 제보(공고·혜택·사업에 묶이지 않음): 볼 화면이 없고 검수로 보낼 수 없어요
   general?: boolean;
   notes: { text: string; meta: string }[];
   reply: string;
 };
 
 export const adminReports: {
-  /** 목록에 없는 이전 처리 완료 건수 */
+  // 목록에 없는 이전 처리 완료 건수
   doneBefore: number;
-  /** 목록에 없는 새 제보 건수 */
+  // 목록에 없는 새 제보 건수
   newBefore: number;
   items: ReportItem[];
 } = {

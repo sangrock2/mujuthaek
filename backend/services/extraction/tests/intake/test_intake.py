@@ -54,6 +54,7 @@ def make_event(**payload_overrides):
         "reprocess": False,
     }
     payload.update(payload_overrides)
+
     return {
         "eventId": "01929a3e-0000-7000-8000-0000000000e1",
         "eventType": "raw.notice.collected",
@@ -78,6 +79,7 @@ def contract_validator(pointer):
     schemas = [json.loads(p.read_text(encoding="utf-8")) for p in root.glob("*.v1.json")]
     registry = Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas if "$id" in s)
     base = "https://mujuthaek.kr/contracts/schemas/"
+
     return Draft202012Validator({"$ref": base + pointer}, registry=registry, format_checker=FormatChecker())
 
 
@@ -96,8 +98,10 @@ def test_ready_separates_trusted_context_from_ai_material(reader):
     assert [d["id"] for d in result.context.documents] == ["text", "units", "file-1"]
     text = make_event()["payload"]["text"]
     assert result.context.documents[0]["sha256"] == hashlib.sha256(text.encode()).hexdigest()
-    # AI 자료에는 식별자·해시가 들어가지 않습니다.
+
+    # AI 자료에는 식별자·해시가 들어가지 않습니다
     material = repr(result.material)
+
     for secret in (RAW_POST_ID, "0000000000e1", PDF_SHA):
         assert secret not in material
 
@@ -105,10 +109,13 @@ def test_ready_separates_trusted_context_from_ai_material(reader):
 def test_context_matches_extracted_notice_contract(reader):
     context = build_intake(make_event(), reader).context
     errors = list(contract_validator("extracted-notice.v1.json#/properties/input").iter_errors(context.input))
+
     for ref in context.source_references:
         errors += contract_validator("notice-common.v1.json#/$defs/sourceReference").iter_errors(ref)
+
     for document in context.documents:
         errors += contract_validator("notice-common.v1.json#/$defs/document").iter_errors(document)
+
     assert [e.message for e in errors] == []
 
 
@@ -188,7 +195,7 @@ def test_missing_detail_url_stays_null(reader):
         lambda e: e.update(traceId=123),
         lambda e: e["payload"]["files"][0].update(sha256="AB" * 32),
         lambda e: e["payload"]["files"][0].update(sha256="ab" * 32 + "\n"),
-        # JSON Schema format: uuid가 거부하는 표기는 어댑터도 거부합니다.
+        # JSON Schema format: uuid가 거부하는 표기는 어댑터도 거부합니다
         lambda e: e["payload"].update(rawPostId=RAW_POST_ID.replace("-", "")),
         lambda e: e["payload"].update(rawPostId="{" + RAW_POST_ID + "}"),
         lambda e: e.update(eventId="urn:uuid:" + RAW_POST_ID),
@@ -408,6 +415,7 @@ def api_reference(**overrides):
         body=body,
     )
     values.update(overrides)
+
     return ApiReference(**values)
 
 
@@ -518,6 +526,7 @@ def test_only_hidden_rows_of_an_attached_spreadsheet_send_the_notice_to_review(m
     def intake(hidden, hidden_rows):
         listing = SimpleNamespace(truncated=False, rows=1, text="주택형 | 임대보증금", sheets=(), hidden=hidden, hidden_rows=hidden_rows)
         monkeypatch.setattr(adapter, "read_xlsx", lambda data: listing)
+
         return build_intake(make_event(files=files), InMemorySourceReader(files={"raw/x/a.xlsx": data}), require_pdf=False)
 
     assert "SPREADSHEET_HIDDEN_PARTS" not in codes(intake(hidden=2, hidden_rows=0))
@@ -564,6 +573,8 @@ def test_image_pages_cache_keeps_results_not_pdf_bytes(monkeypatch):
     data = b"%PDF-1.7 image"
     assert pdf_reader.image_pages(data) == pdf_reader.image_pages(bytes(data)) == ((1, 0.5),) and len(calls) == 1
     assert list(pdf_reader._image_cache) == [hashlib.sha256(data).hexdigest()]
+
     for n in range(pdf_reader.IMAGE_CACHE_SIZE + 5):
         pdf_reader.image_pages(b"pdf-%d" % n)
+
     assert len(pdf_reader._image_cache) == pdf_reader.IMAGE_CACHE_SIZE

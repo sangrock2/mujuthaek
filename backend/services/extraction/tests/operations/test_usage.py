@@ -39,13 +39,18 @@ def test_metered_calls_record_time_tokens_cost_and_error_codes():
     clock = Clock()
     usage = UsageRecorder(clock=clock)
     metered = MeteredModel(model, usage, "gpt-6-luna", clock=clock)
+
     with pytest.raises(ModelError):
         metered.complete(REQUEST)
+
     assert metered.complete(REQUEST) is paid  # 응답은 그대로 돌려줍니다
+
     with pytest.raises(ModelError):
         metered.complete(ModelRequest("v", "documents", "지시", "원문", "할 일", {}, 100))
+
     with usage.stage("sections"):
         pass
+
     summary = usage.summary()
     first, second, third = summary["calls"]
     assert (first["call"], first["attempt"], first["error"], first["costUsd"]) == ("structure", 1, "HTTP_429", 0.0)
@@ -85,6 +90,7 @@ def test_providers_report_reasoning_and_cached_tokens():
             "output": [{"type": "message", "content": [{"type": "output_text", "text": "{}"}]}],
             "usage": {"input_tokens": 10, "output_tokens": 7, "input_tokens_details": {"cached_tokens": 4}, "output_tokens_details": {"reasoning_tokens": 5}},
         }
+
         return io.BytesIO(json.dumps(answer).encode())
 
     response = OpenAIResponsesModel("test-key-not-real", opener=openai_opener).complete(REQUEST)
@@ -97,6 +103,7 @@ def test_providers_report_reasoning_and_cached_tokens():
             "prompt_tokens_details": {"cached_tokens": 8},
             "completion_tokens_details": {"reasoning_tokens": 2},
         }
+
         return io.BytesIO(json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": "{}"}}], "usage": usage}).encode())
 
     response = LocalChatModel("http://localhost:1/v1", opener=local_opener).complete(REQUEST)
@@ -135,6 +142,7 @@ class FakeCursor:
     def execute(self, sql, params=()):
         self.conn.executed.append((sql, params))
         self._row = ("claimed",) if sql.startswith("insert into processed_events") else None
+
         return self
 
     def fetchone(self):
@@ -196,8 +204,10 @@ def test_job_log_line_has_usage_totals(caplog):
     summary["totals"].update(calls=5, inputTokens=1234, costUsd=0.01)
     processor.settings = SimpleNamespace(db_url=None, model_mode="recorded", notice_budget_usd=0.5)  # 비용 장부 없음
     processor.run = lambda raw_event, store=None, ledger=None: Outcome("COMPLETED", usage=summary)
+
     with caplog.at_level(logging.INFO, logger="mujuthaek_extraction.worker"):
         processor._handle(Store(), raw_event(), "e-1")
+
     [record] = [r for r in caplog.records if r.getMessage() == "작업 저장"]
     assert (record.calls, record.inputTokens, record.estimatedCostUsd) == (5, 1234, 0.01)
     assert set(log_fields(summary)) <= set(vars(record))

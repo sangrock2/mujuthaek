@@ -1,27 +1,20 @@
 package kr.mujuthaek.api.area.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
+import java.io.*;
 import java.time.LocalDate;
-import java.util.Map;
-import java.util.UUID;
-import kr.mujuthaek.api.area.domain.AreaLoadReport;
-import kr.mujuthaek.api.area.domain.AreaLoadRequest;
-import kr.mujuthaek.api.area.domain.AreaSource;
+import java.util.*;
+import kr.mujuthaek.api.area.domain.*;
+import kr.mujuthaek.api.area.domain.enums.*;
+import kr.mujuthaek.api.area.domain.model.*;
 import kr.mujuthaek.api.area.event.AreaBaseDataLoaded;
-import kr.mujuthaek.api.area.repository.PostgresAreaBaseDataLoader;
-import kr.mujuthaek.api.area.repository.S3AreaFileStore;
+import kr.mujuthaek.api.area.repository.*;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -34,17 +27,16 @@ class AreaSourceLoadServiceTest {
   final S3AreaFileStore files = mock(S3AreaFileStore.class);
   final PostgresAreaBaseDataLoader loader = mock(PostgresAreaBaseDataLoader.class);
   final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-  final AreaSourceLoadService service =
-      new AreaSourceLoadService(files, loader, events, mock(PlatformTransactionManager.class));
+  final AreaSourceLoadService service = new AreaSourceLoadService(files, loader, events, mock(PlatformTransactionManager.class));
 
   @Test
   void announcesChangedDataOnly() {
     when(files.open(KEY)).thenAnswer(i -> new ByteArrayInputStream(new byte[0]));
+
     UUID runId = UUID.randomUUID();
+
     when(loader.load(any(), any()))
-        .thenReturn(
-            new AreaLoadReport(
-                runId, AreaLoadReport.Status.SUCCEEDED, 9, 0, 0, 0, 0, 0, 7, 2, Map.of(), null))
+        .thenReturn(new AreaLoadReport(runId, AreaLoadStatus.SUCCEEDED, 9, 0, 0, 0, 0, 0, 7, 2, Map.of(), null))
         .thenReturn(succeeded(0))
         .thenReturn(AreaLoadReport.skipped(UUID.randomUUID()))
         .thenReturn(AreaLoadReport.failed(UUID.randomUUID(), "칸 없음"));
@@ -67,6 +59,7 @@ class AreaSourceLoadServiceTest {
     AreaLoadReport report = service.load(command());
 
     assertThat(report.rowsInserted()).isEqualTo(3);
+
     var request = ArgumentCaptor.forClass(AreaLoadRequest.class);
     verify(loader).load(request.capture(), eq(content));
     assertThat(request.getValue().scope()).isEqualTo("강원");
@@ -78,7 +71,7 @@ class AreaSourceLoadServiceTest {
     when(files.open(KEY)).thenReturn(new ByteArrayInputStream(new byte[0]));
     when(loader.load(any(), any())).thenReturn(AreaLoadReport.failed(UUID.randomUUID(), "칸 없음"));
 
-    assertThat(service.load(command()).status()).isEqualTo(AreaLoadReport.Status.FAILED);
+    assertThat(service.load(command()).status()).isEqualTo(AreaLoadStatus.FAILED);
   }
 
   @Test
@@ -95,7 +88,9 @@ class AreaSourceLoadServiceTest {
               public void close() throws IOException {
                 throw new IOException("연결 끊김");
               }
-            });
+            }
+        );
+
     when(loader.load(any(), any())).thenReturn(succeeded(0));
 
     assertThatThrownBy(() -> service.load(command())).isInstanceOf(UncheckedIOException.class);
@@ -103,13 +98,14 @@ class AreaSourceLoadServiceTest {
 
   static AreaSourceLoadService.Command command() {
     return new AreaSourceLoadService.Command(
-        AreaSource.STORES, "강원", KEY, "ab".repeat(32), LocalDate.of(2026, 6, 30), false);
+        AreaSource.STORES, "강원", KEY, "ab".repeat(32), LocalDate.of(2026, 6, 30), false
+    );
   }
 
   static AreaLoadReport succeeded(int inserted) {
     return new AreaLoadReport(
         UUID.randomUUID(),
-        AreaLoadReport.Status.SUCCEEDED,
+        AreaLoadStatus.SUCCEEDED,
         inserted,
         0,
         0,
@@ -119,6 +115,7 @@ class AreaSourceLoadServiceTest {
         0,
         0,
         Map.of(),
-        null);
+        null
+    );
   }
 }

@@ -25,6 +25,7 @@ def raw_event(**overrides):
         "files": [],
         "reprocess": False,
     } | overrides
+
     return {
         "eventId": "01929a3e-0000-7000-8000-0000000000e1",
         "eventType": "raw.notice.collected",

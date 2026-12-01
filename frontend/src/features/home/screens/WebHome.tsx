@@ -140,6 +140,7 @@ export function WebHome() {
                 )}
                 {data.news.map((item) => {
                   const Icon = newsIcon[item.kind];
+
                   return (
                     <Link
                       key={item.id}

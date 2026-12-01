@@ -66,6 +66,7 @@ def central(api, web, detail=s.BOKJIRO_CENTRAL_DETAIL, attachments="ALWAYS"):
     api.pages[detail_urls(source, source.parse_list(s.BOKJIRO_CENTRAL_LIST).items[0])[0]] = detail
     web.files["https://www.bokjiro.go.kr/files/form/청년전세임대_안내문.pdf"] = PDF
     web.files["https://www.bokjiro.go.kr/files/form/download.do?id=77"] = HWP
+
     return source
 
 
@@ -75,6 +76,7 @@ def youth(api, web, policy=s.YOUTH_POLICY, page=s.ORIGIN_PAGE):
     web.pages["https://www.incheon.go.kr/board/view.do?id=3301"] = page
     web.files["https://www.incheon.go.kr/cmm/fms/FileDown.do?atchFileId=F1&fileSn=0"] = HWP
     web.files["https://www.incheon.go.kr/cmm/fms/FileDown.do?atchFileId=F1&fileSn=1"] = HWP + b"form"
+
     return source
 
 
@@ -171,6 +173,7 @@ def test_kstartup_uses_list_only(api, web, policy_store, file_store, policy_sett
 
 def kstartup_page(title: str) -> str:
     """K-Startup 상세 화면 모양 (본문의 '입주공간 및 이용료'). 첨부 링크는 /afile/이라 받지 않아요."""
+
     return (
         f"<html><body><div id='contents'><h3>{title}</h3><div class='box'>"
         "<p>우수한 기술력을 보유하고 성장성이 유망한 서울시 기술 창업기업을 지원하기 위해 신규 입주기업 모집을 아래와 같이 진행합니다.</p>"
@@ -193,8 +196,10 @@ def test_space_recruitment_is_classified_at_list_and_sent_with_its_field(api, we
 
     web.pages[space["detl_pg_url"]] = kstartup_page(space["biz_pbanc_nm"])  # 사업공간 모집은 상세 화면 본문을 읽어요
     run(source, api, web, policy_store, file_store, replace(policy_settings, detail_limit=10))
+
     for event in policy_store.events:
         validate_event(event)
+
     fields = {e["payload"]["policyId"]: e["payload"]["field"] for e in policy_store.events}
     assert fields == {"179540": "STARTUP_SUPPORT", "179600": "SPACE_RECRUITMENT"}
     assert policy_store.by_key("179600").field == "SPACE_RECRUITMENT"
@@ -292,10 +297,12 @@ def test_origin_page_text_is_added_when_relevant(api, web, policy_store, file_st
     web.files["https://www.incheon.go.kr/cnportal/cmmn/file/fileDown.do?atchFileId=abc&fileSn=1"] = b"%PDF-1.4 scan"
     monkeypatch_text = pipeline.extract_text
     pipeline.extract_text = lambda data, ext: (None, "PDF에 글자가 거의 없음 (스캔본 가능성)")  # 카드뉴스 같은 그림 PDF
+
     try:
         run(source, api, web, policy_store, file_store, policy_settings)
     finally:
         pipeline.extract_text = monkeypatch_text
+
     version = policy_store.versions[0]
     assert "[원문 화면: https://www.incheon.go.kr/board/view.do?id=3301]" in version.full_text and "영농정착지원금" in version.full_text
     assert version.origin_text_url == "https://www.incheon.go.kr/board/view.do?id=3301"
@@ -368,6 +375,7 @@ def local_with_birth(api, web):
     api.pages[detail_urls(source, item)[0]] = s.BOKJIRO_LOCAL_DETAIL
     web.pages["https://www.yeonsu.go.kr/notice/view.do?id=901"] = "<p>공고 본문만 있고 첨부는 없어요</p>"
     web.pages[f"{BOKJIRO_VIEW}?wlfareInfoId=WLF00005123&wlfareInfoReldBztpCd=02"] = "<p>복지로 화면</p>"
+
     return source
 
 
@@ -451,9 +459,11 @@ def test_gov24_does_not_open_origin(api, web, policy_store, file_store, policy_s
     """보조금24 원문(www.gov.kr)은 robots.txt 금지라 열지 않아요 (attachments = NEVER). 내용은 API 칸으로 채워요."""
     source = Gov24Source(KEY)
     api.pages[list_url(source, 1)] = s.GOV24_LIST
+
     for item in source.parse_list(s.GOV24_LIST).items:
         detail_url, conditions_url = detail_urls(source, item)
         api.pages[detail_url], api.pages[conditions_url] = s.gov24_detail(item.policy_id), s.gov24_conditions(item.policy_id)
+
     result = run(source, api, web, policy_store, file_store, policy_settings)
     assert result.status == "SUCCESS" and result.new_count == 2 and not result.warnings
     assert web.requested == []  # robots.txt도 묻지 않아요
@@ -514,18 +524,22 @@ def test_http_401_blocks_without_failing_policies(api, web, policy_store, file_s
     source = Gov24Source(KEY)
     api.pages[list_url(source, 1)] = s.GOV24_LIST
     items = source.parse_list(s.GOV24_LIST).items
+
     for item in items:
         for url in detail_urls(source, item):
             request = httpx.Request("GET", url)
             api.pages[url] = httpx.HTTPStatusError(f"HTTP 401: {url}", request=request, response=httpx.Response(401, request=request))
+
     for _ in range(MAX_ATTEMPTS + 1):
         result = run(source, api, web, policy_store, file_store, policy_settings)
         assert result.status == "BLOCKED" and not any(KEY in w for w in result.warnings)
+
     assert {(p.status, p.attempts) for p in policy_store.policies.values()} == {("PENDING", 0)}
 
     for item in items:  # 키를 고치면 밀린 정책을 처리해요
         detail_url, conditions_url = detail_urls(source, item)
         api.pages[detail_url], api.pages[conditions_url] = s.gov24_detail(item.policy_id), s.gov24_conditions(item.policy_id)
+
     fixed = run(source, api, web, policy_store, file_store, policy_settings)
     assert fixed.status == "SUCCESS" and {p.status for p in policy_store.policies.values()} == {"DONE"}
 
@@ -541,9 +555,11 @@ def test_broken_detail_marks_only_that_policy_failed(api, web, policy_store, fil
 def test_detail_limit_leaves_rest_pending(api, web, policy_store, file_store, policy_settings):
     source = Gov24Source(KEY)
     api.pages[list_url(source, 1)] = s.GOV24_LIST
+
     for item in source.parse_list(s.GOV24_LIST).items:
         detail_url, conditions_url = detail_urls(source, item)
         api.pages[detail_url], api.pages[conditions_url] = s.gov24_detail(item.policy_id), s.gov24_conditions(item.policy_id)
+
     run(source, api, web, policy_store, file_store, replace(policy_settings, detail_limit=1))
     assert sorted(p.status for p in policy_store.policies.values()) == ["DONE", "PENDING"]
 
@@ -589,6 +605,7 @@ def gov24_with_unrelated():
         }
     )
     data["totalCount"] = data["currentCount"] = 3
+
     return json.dumps(data, ensure_ascii=False)
 
 
@@ -603,9 +620,11 @@ def bulk_body(rows):
 def test_gov24_skips_policies_without_settle_words(api, web, policy_store, file_store, policy_settings):
     source = Gov24Source(KEY)
     api.pages[list_url(source, 1)] = gov24_with_unrelated()
+
     for item in source.parse_list(s.GOV24_LIST).items:
         detail_url, conditions_url = detail_urls(source, item)
         api.pages[detail_url], api.pages[conditions_url] = s.gov24_detail(item.policy_id), s.gov24_conditions(item.policy_id)
+
     web.pages["https://www.gov.kr/portal/rcvfvrSvc/dtlEx/000000465790"] = BlockedError("robots.txt가 막은 주소라 요청하지 않아요")
     assert run(source, api, web, policy_store, file_store, policy_settings).new_count == 2  # 정책이 적어서 정책마다 받아요
     assert policy_store.by_key("105100000001").status == "SKIPPED"  # 서비스분야는 주거·자립이지만 이주 단어가 없어요
@@ -632,9 +651,11 @@ def test_gov24_falls_back_to_each_policy_when_bulk_fails(api, web, policy_store,
     source = Gov24Source(KEY)
     api.pages[list_url(source, 1)] = s.GOV24_LIST
     api.pages[bulk_url(source, "serviceDetail")] = "<html>점검 중</html>"
+
     for item in source.parse_list(s.GOV24_LIST).items:
         detail_url, conditions_url = detail_urls(source, item)
         api.pages[detail_url], api.pages[conditions_url] = s.gov24_detail(item.policy_id), s.gov24_conditions(item.policy_id)
+
     web.pages["https://www.gov.kr/portal/rcvfvrSvc/dtlEx/000000465790"] = BlockedError("robots.txt가 막은 주소라 요청하지 않아요")
     result = run(source, api, web, policy_store, file_store, policy_settings)
     assert result.new_count == 2 and any("한꺼번에 받지 못해" in w for w in result.warnings)
@@ -751,9 +772,11 @@ def test_a_flaky_attachment_does_not_flip_the_policy_version(api, web, policy_st
     source = central(api, web)
     url = "https://www.bokjiro.go.kr/files/form/청년전세임대_안내문.pdf"
     web.files[url] = httpx.ConnectError("연결 끊김")
+
     for attempt in range(1, MAX_ATTEMPTS):
         assert run(source, api, web, policy_store, file_store, policy_settings).new_count == 0
         assert (policy_store.by_key("WLF00001188").status, policy_store.by_key("WLF00001188").attempts) == ("FAILED", attempt)
+
     assert run(source, api, web, policy_store, file_store, policy_settings).new_count == 1  # 마지막 시도: 처음이라 그 파일 없이
     assert policy_store.versions[-1].files == []
 
@@ -764,8 +787,10 @@ def test_a_flaky_attachment_does_not_flip_the_policy_version(api, web, policy_st
 
     web.files[url] = httpx.ConnectError("연결 끊김")
     policy_store.by_key("WLF00001188").status = "PENDING"
+
     for _ in range(MAX_ATTEMPTS - 1):
         assert run(source, api, web, policy_store, file_store, policy_settings).new_count == 0
+
     assert run(source, api, web, policy_store, file_store, policy_settings).new_count == 0  # 이전 첨부를 이어 써 내용이 같음
     assert len(policy_store.versions) == 2 and policy_store.by_key("WLF00001188").status == "DONE"
     assert policy_store.by_key("WLF00001188").attempts == 0
@@ -787,6 +812,7 @@ def test_links_that_are_not_public_http_are_dropped_with_one_warning_per_field(a
     dropped = [w for w in result.warnings if "http(s) 주소가 아니어서" in w]
     assert len(dropped) == 1 and "신청 주소" in dropped[0]  # 같은 칸은 회차에 한 번
     assert not any("javascript" in w or "evil.example" in w for w in result.warnings)  # 경고·슬랙 알림에 주소 자체는 넣지 않아요
+
     for event in policy_store.events:
         validate_event(event)  # 계약 raw.policy.collected의 detailUrl·applyUrl은 http(s) 패턴이에요
         assert event["payload"]["detailUrl"].startswith("https://www.youthcenter.go.kr/")

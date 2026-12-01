@@ -62,6 +62,7 @@ def test_joined_table_rows_quote_is_found_cell_by_cell():
         "대상자 : 가상 세대 전원 * 가상급여수급자는 가상 금융 동의서 작성 제외",
         "가상 금융정보 제공 동의서 [붙임2]",
     ]
+
     # 칸 안에서 낱말을 빼먹은 조각이 있으면 나누지 않습니다
     broken = "가상 개인정보 동의서 [붙임1] | 대상자 : 가상 세대 * 가상급여수급자는 작성 제외 | 1통"
     assert split_joined_quote(text, broken, NormalizedText(text)) is None

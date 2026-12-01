@@ -15,9 +15,11 @@ def entry(row, kind="rent"):
 
 def set_block(body, name, rows):
     body = copy.deepcopy(body)
+
     for block in body:
         if name in block:
             block[name] = rows
+
     return body
 
 
@@ -41,9 +43,11 @@ def test_body_text_ignores_response_time_but_sees_real_changes(detail_body, supp
     moved = set_block(detail_body, "dsSplScdl", [{"SBSC_ACP_ST_DT": "2026.09.29", "SBSC_ACP_CLSG_DT": "2026.10.30"}])
     assert body_text(moved, supply_body, []) != before
     renamed = copy.deepcopy(detail_body)
+
     for block in renamed:
         for f in block.get("dsAhflInfo", []):
             f["CMN_AHFL_NM"] = f["CMN_AHFL_NM"].replace("공고문", "공고문(수정)")
+
     assert body_text(renamed, supply_body, []) != before  # LH가 같은 공고 안에서 공고문을 바꾼 경우
 
 

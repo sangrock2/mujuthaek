@@ -7,7 +7,7 @@ import type { NoticeSite } from "@/features/notice/mocks/notice";
 
 type Props = {
   sites: NoticeSite[];
-  /** 고른 집의 단지 (강조하고 가운데로) */
+  // 고른 집의 단지 (강조하고 가운데로)
   selectedSiteId?: string;
   onSelectSite?: (siteId: string) => void;
   className?: string;
@@ -16,7 +16,7 @@ type Props = {
 const pin =
   "rounded-pill cursor-pointer border-0 px-[10px] py-[6px] text-[13px] font-extrabold whitespace-nowrap shadow-[0_4px_10px_rgba(25,31,40,0.2)]";
 
-/** 공고 단지·건물 위치 (카카오맵). 호마다 좌표가 없어서 단지 단위로 보여줘요 */
+// 공고 단지·건물 위치 (카카오맵). 호마다 좌표가 없어서 단지 단위로 보여줘요
 export function SitesMap({ sites, selectedSiteId, onSelectSite, className }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [maps, setMaps] = useState<KakaoMaps | null>(null);
@@ -31,6 +31,7 @@ export function SitesMap({ sites, selectedSiteId, onSelectSite, className }: Pro
       (k) => alive && setMaps(k),
       () => alive && setFailed(true),
     );
+
     return () => {
       alive = false;
     };
@@ -38,27 +39,37 @@ export function SitesMap({ sites, selectedSiteId, onSelectSite, className }: Pro
 
   // 지도는 한 번만 만들고, 처음엔 모든 단지가 보이게 맞춰요
   useEffect(() => {
-    if (!maps || !box.current || located.length === 0) return;
+    if (!maps || !box.current || located.length === 0) {
+      return;
+    }
+
     const m = new maps.Map(box.current, {
       center: new maps.LatLng(located[0].lat!, located[0].lng!),
       level: 4,
     });
+
     if (located.length > 1) {
       const bounds = new maps.LatLngBounds();
       located.forEach((s) => bounds.extend(new maps.LatLng(s.lat!, s.lng!)));
       m.setBounds(bounds);
     }
+
     setMap(m);
   }, [maps, located]);
 
   // 고른 단지로 옮기기
   useEffect(() => {
-    if (maps && map && focus) map.panTo(new maps.LatLng(focus.lat!, focus.lng!));
+    if (maps && map && focus) {
+      map.panTo(new maps.LatLng(focus.lat!, focus.lng!));
+    }
   }, [maps, map, focus]);
 
   // 단지 표시
   useEffect(() => {
-    if (!maps || !map) return;
+    if (!maps || !map) {
+      return;
+    }
+
     const overlays = located.map((s) => {
       const el = document.createElement("button");
       el.type = "button";
@@ -69,6 +80,7 @@ export function SitesMap({ sites, selectedSiteId, onSelectSite, className }: Pro
       );
       el.className = cn(pin, s.id === focus?.id ? "bg-brand text-white" : "bg-surface text-text");
       el.addEventListener("click", () => onSelectSite?.(s.id));
+
       return new maps.CustomOverlay({
         position: new maps.LatLng(s.lat!, s.lng!),
         content: el,
@@ -78,6 +90,7 @@ export function SitesMap({ sites, selectedSiteId, onSelectSite, className }: Pro
       });
     });
     overlays.forEach((o) => o.setMap(map));
+
     return () => overlays.forEach((o) => o.setMap(null));
   }, [maps, map, located, focus, onSelectSite]);
 

@@ -30,7 +30,8 @@ from langchain.agents.middleware.types import hook_config
 from langchain_core.messages import AIMessage, HumanMessage
 
 ISSUES_SHOWN = 20
-# 형식·계약·근거 오류: 원문과 상관없이 객관적인 결함이라 고침(그대로 두면 값이 빠지거나 사람 확인으로 감). 근거를 바꾸는 고치기는 값을 바꾸지 않음.
+
+# 형식·계약·근거 오류: 원문과 상관없이 객관적인 결함이라 고침(그대로 두면 값이 빠지거나 사람 확인으로 감). 근거를 바꾸는 고치기는 값을 바꾸지 않음
 # 조건식 없음(CRITERION_NOT_STRUCTURED)·예외 의심 같은 판단 경고는 넣지 않음: 「자산기준: 배제」처럼 원문상 조건식이 없는 게 맞을 때 없는 값을 넣게 됨
 MUST_FIX = (
     "FORMAT_",
@@ -60,6 +61,7 @@ CHECK_GUIDE = (
     "확인할 것: 의심 경고입니다. 원문과 대조해 실제로 틀렸거나 빠졌을 때만 고치고, 원문상 맞으면 그대로 둡니다(그 항목만 사람이 확인). "
     "경고를 없애려고 원문에 없는 값·예외를 넣거나 맞는 값을 바꾸지 않습니다. 「다시」 표시는 한 번 고쳐 보고도 남은 것이라 더 고치지 않습니다."
 )
+
 # 경고 옆에 다시 보여 주는 고치는 법(공통 지시의 그 규칙). 2026-11-06 23건 측정: 대상군·출생자녀 수에 따라 한도가 달라지는 자산 기준을
 # 「하나의 조건식으로 표현할 수 없다」며 글로만 남기고 경고를 받고도 그대로 둠(V1은 기본 한도 + 자녀 수별 예외로 넣음, 16값 차이)
 HOW_TO = {
@@ -77,7 +79,7 @@ HOW_TO = {
         "YOUNGEST_CHILD_AGE_YEARS(HOUSEHOLD, 「6세 이하」는 LTE 6, 「만7세 미만」은 LT 7)를 넣습니다. 이 속성에 자녀가 있어야 한다는 뜻이 들어 있어 "
         "CHILD_COUNT GTE 1은 빼도 됩니다. 「2세가 되는 날을 포함」처럼 경계일을 따로 정했으면 원문 표현대로 넣습니다(경계일은 사람이 확인)."
     ),
-    # 2026-11-09 23건 sh-311087: 일정표 밖 번호 붙은 글 줄의 계약체결·입주기간을 일정 담당이 넣지 않음(consistency._check_schedule_rows).
+    # 2026-11-09 23건 sh-311087: 일정표 밖 번호 붙은 글 줄의 계약체결·입주기간을 일정 담당이 넣지 않음(consistency._check_schedule_rows)
     # 같은 날 남은 놓침: 풀린 순서도(umca-4439)·일정 표의 단계 낱말 없는 칸(gh-809)·연도 없는 날짜(gndc-1239)
     "SCHEDULE_OMISSION_SUSPECTED": (
         "원문에 날짜가 적힌 단계(계약 체결·입주 기간·자격 조사·발표 등, 일정표 밖 「나. 계약체결: …」 같은 글 줄 포함)는 일정으로 넣습니다. "
@@ -122,7 +124,7 @@ HOW_TO = {
         "적용되는 값을 기본 조건식으로, 맞벌이·가구원 수·출생자녀 수 행은 그 조건의 exceptions(REPLACE)로 넣고 표 행을 evidence로 인용합니다. "
         "원문상 그 대상이 이번 모집의 신청 자격이 아니면(가점·임대조건 표, 이번에 공급하지 않는 유형) 그대로 둡니다."
     ),
-    # 2026-11-11 유료 확인 jbdc-16011: 선정 담당이 「신혼부부 특별공급 가점항목」 표(행마다 「3명 이상 : 3점 2명 : 2점 1명 : 1점」) 6행을 통째로 빠뜨림.
+    # 2026-11-11 유료 확인 jbdc-16011: 선정 담당이 「신혼부부 특별공급 가점항목」 표(행마다 「3명 이상 : 3점 2명 : 2점 1명 : 1점」) 6행을 통째로 빠뜨림
     # 빠진 것 의심 안내(OMISSION_GUIDE)는 배점표를 「맡은 섹션이 아닌 것」의 예로 들어, 선정 담당에게는 맡은 섹션임을 따로 알립니다
     "SCORING_OMISSION_SUSPECTED": (
         "선정 담당에게 배점(가점)표의 점수 행은 맡은 섹션입니다. 배점표의 점수 행마다 가점 항목(SCORING)을 두고 그 행을 근거로 인용합니다. "
@@ -135,6 +137,7 @@ HOW_TO = {
         "신청할 수 있는 사람 전체의 상한만 조건식으로 둡니다(앞 단계 기준과 구간은 description에). 원문이 그 소득 구간의 신청자만 받는 공급이면 그대로 둡니다."
     ),
 }
+
 # 구간마다 따로 둔 자격 조건(구간 조건 없이 값만 다름·구간을 기준과 그리고로 묶음)의 고치는 법: 둘 다 같은 고침
 TIER_HOW_TO = (
     "자격 조건은 모두 함께 적용됩니다. 가구원 수·자녀 수(출생자녀 수) 구간마다 기준값이 다르면 그 대상의 그 기준은 조건 하나로 둡니다: 구간 하나"
@@ -147,8 +150,9 @@ END_GUIDE = (
     "원문에 없는 값은 report_missing으로 적습니다. set_coverage(PARTIAL)는 원문에 있는데 넣지 못한 항목이 있을 때만 씁니다(섹션 전체가 사람 확인으로 감). "
     "고치는 차례에 finish도 함께 부르고, 고칠 것이 없으면 finish만 부릅니다."
 )
+
 # 빠진 것 의심(원문 행·단계·대상·서류 이름이 어느 항목에도 없음)은 「확인할 것」이라 담당이 한 번 보고 넘기면 그대로 끝났음(2026-11-09 유료 측정
-# jbdc-16011: 자격 담당이 기준표 21행 누락 메모를 「소득표 일부는 가점 기준」으로 보고 끝냄 — 그 행은 공급단계·맞벌이별 소득 기준).
+# jbdc-16011: 자격 담당이 기준표 21행 누락 메모를 「소득표 일부는 가점 기준」으로 보고 끝냄 — 그 행은 공급단계·맞벌이별 소득 기준)
 # 끝내기를 한 번 거두고 그 메모만 모아 행마다 정하게 합니다. 두 번째 끝내기는 받습니다(담당 판단, 이유는 끝내기 요약에)
 OMISSION_CODES = frozenset(
     {
@@ -166,6 +170,7 @@ OMISSION_GUIDE = (
     "(신청 자격 기준·제출 서류·일정 단계)이면 넣습니다. 아니면(머리글·안내 문장·배점표처럼 맡은 섹션이 아닌 것) 넣지 않는 이유를 finish 요약에 "
     "하나씩 짧게 적고 다시 finish를 부릅니다. 경고를 없애려고 원문에 없는 값을 넣지 않습니다."
 )
+
 # 끝내기를 거두면 담당은 넣는 차례와 다시 끝내는 차례가 들 수 있음: 호출 상한까지 두 차례가 남을 때만 거둠. 상한에 끊기면 넣은 항목은 두고
 # 섹션 전체가 사람 확인으로 감(2026-11-09 유료 측정: 자격 담당 23개 중 2개가 상한 10번에 닿음)
 GATE_CALLS = 2
@@ -185,54 +190,73 @@ class VerifyMiddleware(AgentMiddleware):
     def before_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
         context = runtime.context
         draft = getattr(context, "draft", None)
+
         if draft is None or context.check is None:
             return None
+
         changed = draft.version != self.seen
+
         if not changed and not draft.finished:
             return None  # 초안이 그대로인 차례(실패한 고치기만) 뒤에는 다시 알리지 않음
+
         if changed:
             self.seen = draft.version
             self.issues = context.check()
+
         issues = self.issues
         fresh = [issue for issue in issues if issue_key(issue) not in self.reported]
+
         # 한 번만 알린 고칠 것이 남은 채 끝내기: 같은 차례에 부른 고치기가 실패해도 담당은 그 결과를 못 보고 끝남(2026-11-08 최종 비교
-        # bmc-106: 거절된 소득·자산·자동차 조건 3개의 고치기가 모두 실패한 차례에 finish도 불러 28값이 빠짐, 23건 중 5개 담당이 같은 꼴).
+        # bmc-106: 거절된 소득·자산·자동차 조건 3개의 고치기가 모두 실패한 차례에 finish도 불러 28값이 빠짐, 23건 중 5개 담당이 같은 꼴)
         # 「다시」로 한 번 더 알리고 끝내기를 거둡니다. 「다시」로 알린 뒤에도 남으면 끝냄(고칠 것 안내대로 두 번 고쳐 보고 둠)
         unsettled = [issue for issue in issues if must_fix(issue) and issue_key(issue) not in self.repeated and not _chosen(issue, draft)]
         room = self.calls is not None and self.calls - _model_calls(state) >= GATE_CALLS
         missing = [issue for issue in issues if str(issue.get("code")) in OMISSION_CODES and issue_key(issue) not in self.gated] if room else []
+
         if draft.finished and not fresh and not unsettled and not missing:
             return {"jump_to": "end"}  # 끝내기를 불렀고 새 문제·다시 알릴 고칠 것·정하지 않은 빠진 것 의심이 없음: 모델을 다시 부르지 않음
+
         if draft.finished and not fresh and not unsettled:
             draft.finished = None  # 빠진 것 의심만 남은 끝내기: 거두고 그 메모만 모아 알림(한 번)
             self.gated |= {issue_key(issue) for issue in missing}
+
             return {"messages": [HumanMessage(omission_report(draft, missing))]}
+
         draft.finished = None  # 새 문제가 있거나 고칠 것이 남았으면 끝내기를 거두고 알림
         marked = [{**issue, "다시": True} if issue_key(issue) in self.reported else issue for issue in issues]
         self.repeated |= {issue_key(issue) for issue in issues if issue_key(issue) in self.reported}
         self.reported |= {issue_key(issue) for issue in issues}
+
         return {"messages": [HumanMessage(report(draft, marked))]}
 
 
 def report(draft: Any, issues: list[dict[str, Any]]) -> str:
     counts = {section: len(draft.items.get(section, [])) for section in draft.sections}
     lines = ["# 검증 결과(프로그램이 지금 초안을 V1 결합·검증기로 본 것)", f"맡은 섹션 항목 수: {json.dumps(counts, ensure_ascii=False)}"]
+
     if not issues:
         lines.append("맡은 섹션에 남은 문제가 없습니다. 원문에서 빠뜨린 항목이 없으면 finish를 부릅니다.")
+
         return "\n".join(lines)
+
     # 섹션 전체에 걸친 문제(범위·기준표 누락 메모, 위치 「/quality/coverage/…」)를 항목별 문제보다 먼저: 항목 경고가 20개 가까우면 뒤에 붙은
     # 섹션 문제를 담당이 놓침(2026-11-07 유료 확인 jbdc-16011: 기준표 메모가 「확인할 것」 18개 속에 섞임)
     ordered = sorted(issues, key=lambda issue: not str(issue.get("target") or "").startswith("/quality/coverage/"))
     fix = [issue for issue in ordered if must_fix(issue)]
     check = [issue for issue in ordered if not must_fix(issue)]
+
     for title, group, guide in (("고칠 것", fix, FIX_GUIDE), ("확인할 것", check, CHECK_GUIDE)):
         if group:
             shown = f" (앞 {ISSUES_SHOWN}개)" if len(group) > ISSUES_SHOWN else ""
             lines += [f"## {title} {len(group)}개{shown}", guide, *(json.dumps(issue, ensure_ascii=False) for issue in group[:ISSUES_SHOWN])]
+
     hints = [f"- {code}: {HOW_TO[code]}" for code in dict.fromkeys(str(issue.get("code")) for issue in issues) if code in HOW_TO]
+
     if hints:
         lines += ["## 고치는 법", *hints]
+
     lines.append(END_GUIDE)
+
     return "\n".join(lines)
 
 
@@ -242,8 +266,10 @@ def omission_report(draft: Any, issues: list[dict[str, Any]]) -> str:
     lines = ["# 끝내기 전 확인(빠진 것 의심)", f"맡은 섹션 항목 수: {json.dumps(counts, ensure_ascii=False)}", OMISSION_GUIDE]
     lines += [json.dumps(issue, ensure_ascii=False) for issue in issues[:ISSUES_SHOWN]]
     hints = [f"- {code}: {HOW_TO[code]}" for code in dict.fromkeys(str(issue.get("code")) for issue in issues) if code in HOW_TO]
+
     if hints:
         lines += ["## 고치는 법", *hints]
+
     return "\n".join(lines)
 
 
@@ -261,6 +287,7 @@ def _chosen(issue: dict[str, Any], draft: Any) -> bool:
     target = str(issue.get("target") or "")
     section = target.rsplit("/", 1)[-1]
     partial = (draft.coverage.get(section) or {}).get("status") == "PARTIAL"
+
     return issue.get("code") == "CONTRACT_INCOMPLETE_EXTRACTION" and target.startswith("/quality/coverage/") and partial
 
 
@@ -268,4 +295,5 @@ def issue_key(issue: dict[str, Any]) -> tuple[str, str, str]:
     """같은 문제인지: 코드·항목 id·항목 안 위치(항목을 빼면 목록 순번이 바뀌므로 순번은 빼고 셈)."""
     tokens = str(issue.get("target") or "").strip("/").split("/")
     inside = "/".join(tokens[2:]) if issue.get("item") and len(tokens) >= 2 and tokens[1].isdigit() else "/".join(tokens)
+
     return str(issue.get("code")), str(issue.get("item") or ""), inside

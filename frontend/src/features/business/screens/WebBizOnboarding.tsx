@@ -16,7 +16,7 @@ import {
 import { useBizOnboardingForm } from "@/features/business/state";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
-import { applicantTypes, stageOptions, type StageOption } from "./onboarding";
+import { applicantTypes, stageOptions, type StageOption } from "./constants/onboarding";
 
 const control =
   "rounded-control border-line bg-surface text-text min-h-[56px] border border-solid text-[17px]";

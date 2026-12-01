@@ -23,6 +23,7 @@ BARE_HOST = re.compile(r"^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?$", re.I
 def _nodes(value: Any):
     if isinstance(value, dict):
         yield value
+
         for child in value.values():
             yield from _nodes(child)
     elif isinstance(value, list):
@@ -32,23 +33,30 @@ def _nodes(value: Any):
 
 def fix_format_slips(part: Any) -> Any:
     """AI 출력 조각에서 모듈 설명에 적은 형식 실수만 제자리에서 고치고 같은 객체를 돌려줍니다."""
+
     if not isinstance(part, dict):
         return part
+
     for item in part.get("selectionRules") or []:
         if isinstance(item, dict) and item.get("kind") != "TIE_BREAK" and item.get("order") is not None:
             item["order"] = None
+
     for section in ("eligibility", "selectionRules"):
         for node in _nodes(part.get(section)):
             # 조건식이 있는 구조화 조건의 사유 칸은 계약상 비어야 합니다. 「조건을 구조화했어요.」 같은 채움 글도 원문 사실이 아니라 비웁니다
             # (2026-11-05 실측 sh-311087: 다시 요청한 선정 답의 소득·자산 배점 6행이 이 글 때문에 형식 오류로 모두 빠짐)
             reason = node.get("reason")
+
             if node.get("status") == "STRUCTURED" and (reason == "" or (isinstance(reason, str) and node.get("expression"))):
                 node["reason"] = None
+
     for section, key in (("guidance", "url"), ("schedules", "applicationUrl")):
         for item in part.get(section) or []:
             url = item.get(key) if isinstance(item, dict) else None
+
             if isinstance(url, str) and BARE_HOST.match(url.strip()):
                 item[key] = "https://" + url.strip()
+
     for item in part.get("schedules") or []:
         if (
             isinstance(item, dict)
@@ -65,13 +73,16 @@ def fix_format_slips(part: Any) -> Any:
             note = item.get("timeNote")
             item["timeNote"] = condition if not isinstance(note, str) or not note.strip() else f"{note.strip()} {condition}"
             item["endStatus"], item["endCondition"] = "FIXED", None
+
     for item in part.get("eligibility") or []:
         if isinstance(item, dict) and item.get("exceptionsStatus") == "PRESENT" and item.get("exceptions") == []:
             item["exceptionsStatus"] = "NOT_REVIEWED"
+
     for node in _nodes({k: v for k, v in part.items() if k != "quotes"}):
         if node.get("level") == "NOTICE" and isinstance(node.get("supplyGroupIds"), list) and isinstance(node.get("locationIds"), list):
             if node["supplyGroupIds"]:
                 node["level"] = "SUPPLY_GROUP"
             elif node["locationIds"]:
                 node["level"] = "LOCATION"
+
     return part

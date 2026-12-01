@@ -93,6 +93,7 @@ MERGED_QUESTION = "질문 두 개가 하나로 합쳐져 있어 첫 질문만 �
 ATTACHED = "근거가 첨부·별도 공고문을 가리켜 본문만으로는 범위를 알 수 없습니다"
 UNDEFINED = "질문이 기대는 분야·유형·자격의 범위가 본문에 정의되어 있지 않습니다"
 COMMON_EXCLUSION = "대상군을 지목하지 않은 제외 단락의 문장인데 한 대상군에만 걸려 있습니다(대상군 배치 확인 필요)"
+
 # 기준일을 대신 정한 틀: 조건 사유는 「〈왜〉 〈쓴 날짜〉을 기준일로 썼습니다. 이 조건은 기준일에 따라 달라집니다」, 안내는 머리말로 시작
 NO_REFERENCE_DATE = "이 조건은 기준일에 따라 달라집니다"
 JUDGING_DATE_NOTE = "기준일 안내:"
@@ -149,6 +150,7 @@ KIND_NAMES = {
     "EXCLUDED_STATUS": "제외 대상 아님",
     "OTHER": "기타 조건",
 }
+
 # 사업 중인 기업이어야 갖출 수 있는 유형(사람에게 붙는 여성·장애인·대학생·경력단절여성·국가유공자는 빼고)
 BUSINESS_STATUS = set(STATUS_NAMES) - {"WOMAN", "DISABLED", "STUDENT", "CAREER_BREAK_WOMAN", "NATIONAL_MERIT"}
 
@@ -168,20 +170,26 @@ def _numbers(text: str) -> set[str]:
 def _has_number(quote: str, value: float | int | None) -> bool:
     if value is None:
         return True
+
     number = int(value) if float(value).is_integer() else value
+
     return str(number) in _numbers(quote) or str(value) in (quote or "")
 
 
 def _has_date(quote: str, value: str | None) -> bool:
     """「2023년 1월 23일」「'23.1.23.」「2023-01-23」 어느 꼴이든 연·월·일 숫자가 근거 문장에 있는지."""
+
     if not value:
         return True
+
     try:
         day = date.fromisoformat(value)
     except ValueError:
         return False
+
     numbers = {n.lstrip("0") or "0" for n in _numbers(quote)}
     year_ok = str(day.year) in numbers or str(day.year % 100) in numbers
+
     return year_ok and str(day.month) in numbers and str(day.day) in numbers
 
 
@@ -198,28 +206,38 @@ def _amounts(quote: str) -> tuple[list[int], int]:
     found = list(_AMOUNT.finditer(text))
     clean: list[int] = []
     unclean = 0
+
     for n, match in enumerate(found):
         number, fraction, unit, won = match.group(1), match.group(2) or "", match.group(3), match.group(4)
+
         if unit is None and won is None:
             continue  # 「2025년」「3년」 같은 금액 아닌 숫자
+
         mixed = (unit == "억" and n + 1 < len(found) and found[n + 1].start() == match.end()) or (
             n > 0 and found[n - 1].group(3) == "억" and found[n - 1].end() == match.start()
         )  # 「1억 5000만원」: 억 뒤에 바로 숫자가 이어짐
+
         if mixed or unit not in _WON_UNITS or (unit is None and fraction):
             unclean += 1
             continue
+
         value = Decimal(number.replace(",", "") + fraction) * _WON_UNITS[unit]
+
         if value != value.to_integral_value():
             unclean += 1
             continue
+
         clean.append(int(value))
+
     return clean, unclean
 
 
 def _has_won(quote: str, won: int | None) -> bool:
     """금액이 단위와 함께(「N원」「N만 원」「N억 원」) 근거 문장에 있는지. 섞인 표기(「1억 5천만원」)는 맞다고 보지 않습니다."""
+
     if won is None:
         return True
+
     return won in _amounts(quote)[0]
 
 
@@ -234,15 +252,19 @@ _RANGE_PAIRS = (
 
 def _half_range(quote: str, low: Any, high: Any, dash: re.Pattern[str], others: bool) -> bool:
     """최소·최대 중 하나만 뽑았는데 근거 문장이 범위(「19~39세」「이상…이하」「부터…까지」)이거나 쓰지 않은 같은 종류 숫자(others)가 있으면 True."""
+
     if (low is None) == (high is None):
         return False
+
     text = unicodedata.normalize("NFKC", quote or "")
+
     return bool(dash.search(text)) or any(a.search(text) and b.search(text) for a, b in _RANGE_PAIRS) or others
 
 
 def _age_half_range(quote: str, min_age: int | None, max_age: int | None) -> bool:
     used = {v for a in (min_age, max_age) if a is not None for v in (a - 1, a, a + 1)}  # 초과·미만이면 숫자가 하나 다름
     ages = {int(n) for n in re.findall(r"(\d+)\s*(?:세|살)", unicodedata.normalize("NFKC", quote or ""))}
+
     return _half_range(quote, min_age, max_age, _AGE_DASH, bool(ages - used))
 
 
@@ -264,13 +286,15 @@ NO_DIRECTION = "질문 방향(예·아니오 중 어느 답이 충족인지)을 
 
 
 # 시도 정식 이름 ↔ 약칭 대응은 지역표(regions.SIDO_NAMES)의 것을 씁니다. 앞 두 글자 비교는 「충청남도」↔「충남」을 놓쳐 공간 위치를 잃었음
-# (리뷰 2026-10-23). 「광주」는 경기도 광주시와 구별할 수 없어 광주광역시의 약칭으로 쓰지 않습니다(지역표와 같은 이유).
+# (리뷰 2026-10-23). 「광주」는 경기도 광주시와 구별할 수 없어 광주광역시의 약칭으로 쓰지 않습니다(지역표와 같은 이유)
 
 
 def _place_named(token: str, plain: str) -> bool:
     """시군구 이하 이름 하나가 근거 문장에 있는지: 이름 전체(「남구」≠「북구」), 시·군은 끝 글자를 뗀 이름도(「고양시」↔「고양」, 두 글자 이상)."""
+
     if token in plain:
         return True
+
     return token[-1] in "시군" and len(token) >= 3 and token[:-1] in plain
 
 
@@ -279,17 +303,22 @@ def region_named(name: str, quote: str) -> bool:
     시군구 이하는 이름 전체(시·군은 끝 글자를 뗀 이름도)."""
     tokens = [_norm(t) for t in str(name).split() if t.strip()]
     plain = _norm(quote)
+
     if not tokens:
         return False
+
     if tokens[0] in SIDO_NAMES:
         return any(same in plain for same in SIDO_NAMES[tokens[0]]) and all(_place_named(t, plain) for t in tokens[1:])
+
     return all(_place_named(t, plain) for t in tokens)
 
 
 def _year_count(quote: str, years: Any) -> bool:
     """「7년차 이하」「7년 차」처럼 햇수를 차수로 적었는지. 「N년 이내」(만 N년째 포함)와 경계가 달라 확정하지 않습니다."""
+
     if not _sane_years(years):
         return False
+
     return bool(re.search(rf"(?<!\d){int(years)}\s*년\s*차", unicodedata.normalize("NFKC", quote or "")))
 
 
@@ -311,26 +340,36 @@ def _short(text: str, size: int) -> str:
     """보여 줄 글을 size 글자 안으로: 괄호 중간에서 끊지 않고, 목록이면 구분 기호에서 끊고 「…」를 붙입니다
     (리뷰 2026-10-23: 길 이름이 「…정보통신(IT」에서 잘렸음)."""
     text = re.sub(r"\s+", " ", text or "").strip()
+
     if len(text) <= size:
         return text
+
     cut = text[:size]
+
     if cut.count("(") > cut.count(")") and cut.rfind("(") >= 4:
         cut = cut[: cut.rfind("(")]
+
     at = max(cut.rfind(","), cut.rfind("·"), cut.rfind("ㆍ"), cut.rfind(" "))
+
     if at >= size // 2:
         cut = cut[:at]
+
     return cut.rstrip(" ,·ㆍ/(") + "…"
 
 
 def _list_of(quote: str | None) -> str | None:
     """근거 문장 안의 나열(괄호 안 목록, 쌍점 뒤 목록, 문장 자체가 목록) 하나. 없으면 None."""
     text = _BULLET.sub("", unicodedata.normalize("NFKC", quote or "")).strip()
+
     for found in re.finditer(r"\(([^()]{4,})\)", text):
         if _LIST_SEP.search(found.group(1)):
             return found.group(1).strip()
+
     parts = re.split(r"[:：]", text, maxsplit=1)
+
     if len(parts) == 2 and _LIST_SEP.search(parts[1]):
         return parts[1].strip()
+
     return text if len(_LIST_SEP.findall(text)) >= 2 else None
 
 
@@ -338,58 +377,82 @@ def _continued(quote: str | None, text: str) -> str:
     """근거 문장 + 원문에서 근거 문장이 줄 끝에서 끝나고 바로 다음 줄이 괄호로 시작하면 그 줄(「… 제외 업종」 다음 줄
     「(숙박 및 음식점업, 금융 및 보험업 등)」). 목록이 다음 줄로 넘어간 경우만 봅니다."""
     target = _norm(quote or "")
+
     if len(target) < 4:
         return quote or ""
+
     lines = (text or "").splitlines()
+
     for n, line in enumerate(lines[:-1]):
         flat = _norm(unicodedata.normalize("NFKC", line))
+
         if flat.endswith(target) and lines[n + 1].strip().startswith(("(", "（")):
             return f"{quote} {lines[n + 1].strip()}"
+
     return quote or ""
 
 
 def with_list(question: str, quote: str | None) -> str:
     """「모집분야에 해당하나요?」처럼 다른 곳을 가리키는 질문이면 근거 문장의 목록을 질문 뒤에 붙입니다(질문만 읽고 답할 수 있게).
     목록의 첫 항목이 이미 질문에 있으면 그대로."""
+
     if not _REFERS.search(question or ""):
         return question
+
     items = _list_of(quote)
+
     if not items:
         return question
+
     first = _norm(_LIST_SEP.split(items)[0])
+
     if not first or first in _norm(question):
         return question
+
     return f"{question.rstrip()} (원문 목록: {_short(items, 70)})"
 
 
 def exception_clause(quote: str | None, text: str) -> str | None:
     """근거 문장의 예외 단서: 근거 문장 안, 같은 줄의 근거 뒤, 바로 다음 주석 줄 순서로 찾아 그 문장을 돌려줍니다. 없으면 None."""
+
     if not quote:
         return None
+
     plain = unicodedata.normalize("NFKC", quote)
+
     if found := _EXCEPTION.search(plain):
         return _clip(plain[max(0, found.start() - 30) :] if found.start() > 30 else plain)
+
     target = _norm(quote)
+
     if len(target) < 4:
         return None
+
     lines = [unicodedata.normalize("NFKC", line) for line in (text or "").splitlines()]
+
     for n, line in enumerate(lines):
         flat = _norm(line)
         at = flat.find(target)
+
         if at < 0:
             continue
+
         rest = flat[at + len(target) :]
+
         if re.search(r"다만|예외|제외하지않|^\(?단[,:：]", rest):
             return _clip(line)
+
         following = next((other.strip() for other in lines[n + 1 :] if other.strip()), "")
         bare = _BULLET.sub("", following)
+
         if following and (_ANNOTATION.match(following) or _ANNOTATION.match(bare)) and _EXCEPTION.search(following):
             return _clip(bare or following)
+
     return None
 
 
 # 예외 단서가 무엇을 풀어 주는지: 같은 근거 문장으로 조건을 여러 개 만들었을 때 예외 표시는 그 예외가 말하는 조건에만 붙입니다
-# (리뷰 2026-10-23: 「창업 7년 미만 기업(단, 업력 3년 초과는 문의)」의 예외가 같은 문장의 사업자 조건에도 번졌음).
+# (리뷰 2026-10-23: 「창업 7년 미만 기업(단, 업력 3년 초과는 문의)」의 예외가 같은 문장의 사업자 조건에도 번졌음)
 # 예외가 어느 조건도 말하지 않으면 모두에 붙입니다(안전 쪽)
 _EXCEPTION_TOPICS = {
     "AGE": re.compile(r"세|나이|연령"),
@@ -410,6 +473,7 @@ def _exception_topic(item: dict[str, Any], clause: str) -> bool:
     """예외 문장(예외 단서부터 뒤, 근거 문장 앞부분은 빼고)이 이 조건의 대상을 말하는지."""
     found = _EXCEPTION_TOPICS.get(item["kind"])
     marker = _EXCEPTION.search(clause)
+
     return bool(found and found.search(clause[marker.start() :] if marker else clause))
 
 
@@ -430,32 +494,44 @@ def _heading(text: str) -> str | None:
     """머리말이면 "EXCLUDE"(제외 머리말)·"OTHER"(신청 대상 같은 다른 머리말), 아니면 None. 「신청 제외 대상: …」처럼 쌍점 앞 머리말도 봅니다."""
     body = _HEAD_MARKS.sub("", unicodedata.normalize("NFKC", text)).strip()
     head = _norm(re.split(r"[:：]", body, maxsplit=1)[0])
+
     if _HEAD_BARE.fullmatch(head):
         return "EXCLUDE"
+
     if not head or len(head) > 14 or not _HEAD_NOUN.search(head):
         return None
+
     return "EXCLUDE" if _HEAD_EXCLUDE.search(head) else "OTHER"
 
 
 def exclusion_heading(quote: str | None, text: str) -> str | None:
     """근거 문장이 원문에서 제외 머리말 아래에 있으면 그 머리말(가장 가까운 머리말이 제외 머리말일 때만). 여러 곳에 있으면 한 곳이라도."""
     target = _norm(quote or "")
+
     if len(target) < 4:
         return None
+
     lines = (text or "").splitlines()
+
     for n, line in enumerate(lines):
         flat = _norm(unicodedata.normalize("NFKC", line))
         at = flat.find(target)
+
         if at < 0:
             continue
+
         # 같은 줄 근거 앞(「신청 제외 대상: ‧ …」)부터, 그다음 위 줄들
         before = [flat[:at], *(_norm(unicodedata.normalize("NFKC", lines[k])) for k in range(n - 1, max(-1, n - 1 - _LOOK_BACK), -1))]
+
         for candidate in before:
             kind = _heading(candidate) if candidate else None
+
             if kind == "EXCLUDE":
                 return re.split(r"[:：]", _HEAD_MARKS.sub("", candidate), maxsplit=1)[0]
+
             if kind == "OTHER":
                 break
+
     return None
 
 
@@ -488,16 +564,20 @@ _LAW = re.compile(
     r"(?:법|법률|시행령|시행규칙|고시)\s*[」』]?\s*(?:제\s*\d+\s*조(?:\s*제\s*\d+\s*항)?\s*(?:의|에)?|에\s*(?:따른|따라|의한|명기된|규정된|정한|해당)|"
     r"에서\s*(?:정한|정하는|규정한|규정하는))"
 )
+
 # 예시 목록: 구분 기호로 나열하거나 「… 등」으로 예를 듦(「등록」「등급」은 아님)
 _LIST_SEP = re.compile(r"[,，·ㆍ、/]")
 _EXAMPLES = re.compile(r"[,，·ㆍ、/]|[가-힣A-Za-z)]\s*등(?:의|을|를|과|이|에)?(?![가-힣])")
+
 # 열린 목록: 구분 기호로 나열하고 「등」으로 끝남(「AI, 전기전자, 콘텐츠 등」)
 _OPEN_LIST = re.compile(r"[,，·ㆍ、/][^,，·ㆍ、/\n]{1,30}?\s*등(?:의|을|를|과|이|에)?(?![가-힣])")
+
 # 심사에서 판단할 말
 _EVALUATIVE = re.compile(
     r"우수(?:한|하)|유망(?:한|하)|역량\s*(?:이\s*)?(?:있|갖춘|을\s*갖춘)|경쟁력\s*(?:이\s*)?(?:있|갖춘|을\s*갖춘)|혁신적|(?<!부)적합(?:한|하다)|탁월|뛰어난|"
     r"가능성\s*(?:이\s*)?(?:높|있|큰)"
 )
+
 # 질문이 다른 곳(목록)을 가리킴
 _REFERS = re.compile(r"(?:모집|지원|대상|해당|제외|입주)\s*(?:분야|업종|업태)|아래|다음\s*(?:분야|업종|항목)|위\s*(?:의\s*)?(?:분야|업종)")
 
@@ -505,8 +585,10 @@ _REFERS = re.compile(r"(?:모집|지원|대상|해당|제외|입주)\s*(?:분야
 def _quote_lines(quote: str | None, text: str) -> str:
     """근거 문장이 들어 있는 원문 줄들(근거 밖 같은 줄의 「(공고문 4page 참조)」까지 보려고)."""
     target = _norm(quote or "")
+
     if len(target) < 4:
         return ""
+
     return "\n".join(line for line in (text or "").splitlines() if target in _norm(line))
 
 
@@ -529,98 +611,140 @@ class Meta:
         self.age_lines: list[str] = []  # 목록 정보 나이 줄(원문 그대로)
         self.lines: list[str] = []  # 본문에서 뺀 목록 정보 줄
         self.youth_unflagged: tuple[int | None, int | None] | None = None  # 제한 여부가 「제한 없음」인데 남은 나이 값
+
         if any(f in record for f in YOUTH_AGE_FIELDS):
             self.values += [str(record[f]) for f in YOUTH_AGE_FIELDS if str(record.get(f) or "").strip()]
             self.youth = _youth_ages(record)
+
             if str(record.get("sprtTrgtAgeLmtYn") or "").strip().upper() != "Y":
                 self.youth_unflagged = _youth_ages(record, flagged=False)
+
         if not self.values:
             self.body = text or ""
+
             return
+
         body: list[str] = []
         head = None
+
         for line in (text or "").splitlines():
             if head is not None:
                 self.lines.append(line)
                 self.values.append(line)
+
                 if head == "대상연령":
                     self.ages.append(line)
                     self.age_lines.append(line.strip())
+
                 head = None
                 continue
+
             if found := _META_LINE.match(line):
                 self.lines.append(line)
                 self.values.append(found.group(2))
+
                 if "연령" in found.group(1):
                     self.age_lines.append(line.strip())
+
                 if _norm(found.group(1)) == "대상연령":
                     self.ages.append(found.group(2))
+
                 continue
+
             if _norm(line) in _META_HEADS:
                 head = _norm(line)
                 continue
+
             body.append(line)
+
         self.body = "\n".join(body)
 
     def only(self, quote: str | None) -> bool:
         """근거 문장이 목록 정보 값 안에만 있고 본문에는 없는지."""
+
         if not self.values or not quote:
             return False
+
         body = _norm(self.body)
         whole = _norm(unicodedata.normalize("NFKC", quote))
+
         if len(whole) >= 4 and whole not in body and any(whole in _norm(line) for line in self.lines):
             return True  # 목록 줄 통째(「지원 대상 최소 연령: 15」): 값이 짧은 숫자라 본문의 다른 숫자와 헷갈리지 않게
+
         target = _norm(_META_LABEL.sub("", unicodedata.normalize("NFKC", quote)))
+
         return len(target) >= 2 and any(target in _norm(v) for v in self.values) and target not in _norm(self.body)
 
     def age_range(self) -> tuple[int | None, int | None] | None:
         """목록 정보 「대상 연령」 구간을 합친 (최소, 최대). 칸이 없거나, 모르는 값이거나, 세 구간 모두(제한 없음)거나, 끊긴 구간이면 None.
         온통청년은 지원 대상 최소·최대 연령(제한 여부가 Y일 때만)."""
+
         if self.youth is not None:
             return self.youth
+
         ranges = set()
+
         for raw in self.ages:
             bands = [re.sub(r"\s+", " ", b).strip() for b in raw.split(",") if b.strip()]
+
             if not bands or any(b not in AGE_BANDS for b in bands):
                 return None
+
             ranges.add(tuple(sorted(bands, key=lambda b: AGE_BANDS[b][0] or 0)))
+
         if len(ranges) != 1:
             return None
+
         bands = list(ranges.pop())
+
         if len(bands) == len(AGE_BANDS):
             return None
+
         spans = [AGE_BANDS[b] for b in bands]
+
         if any((low[1] or 0) + 1 != (high[0] or 0) for low, high in zip(spans, spans[1:], strict=False)):
             return None
+
         return spans[0][0], spans[-1][1]
 
 
 def _youth_ages(record: dict[str, Any], *, flagged: bool = True) -> tuple[int | None, int | None] | None:
     """온통청년 지원 대상 최소·최대 연령: 제한 여부(sprtTrgtAgeLmtYn)가 Y이고 숫자일 때만(flagged False면 제한 여부를 보지 않음).
     0은 제한 없음, 최대 99세 이상도 위 끝 제한 없음으로 봅니다."""
+
     if flagged and str(record.get("sprtTrgtAgeLmtYn") or "").strip().upper() != "Y":
         return None
+
     ages = []
+
     for field in YOUTH_AGE_FIELDS:
         raw = str(record.get(field) or "").strip()
+
         if raw and not raw.isdigit():
             return None
+
         ages.append(int(raw) if raw and int(raw) > 0 else None)
+
     low, high = ages
+
     if not flagged and high is not None and high >= 99:
         high = None
+
     if (low is None and high is None) or (low is not None and high is not None and low > high):
         return None
+
     return low, high
 
 
 def _valid_day(value: Any) -> bool:
     if value is None:
         return True
+
     try:
         date.fromisoformat(str(value))
     except ValueError:
         return False
+
     return True
 
 
@@ -639,12 +763,16 @@ def _years_ago(day: date, years: int) -> date:
 def opened_range(reference: date, years: int, rule: str) -> tuple[str | None, str | None]:
     """틀 문서 「업력 날짜 정하는 법」: N년 이내 = N년 전 같은 날~기준일, 미만 = 다음 날부터, 이상 = ~N년 전 같은 날, 초과 = ~전날."""
     back = _years_ago(reference, years)
+
     if rule == "WITHIN":
         return back.isoformat(), reference.isoformat()
+
     if rule == "UNDER":
         return (back + timedelta(days=1)).isoformat(), reference.isoformat()
+
     if rule == "AT_LEAST":
         return None, back.isoformat()
+
     return None, (back - timedelta(days=1)).isoformat()  # OVER
 
 
@@ -660,10 +788,13 @@ class _Builder:
 
     def new_id(self, base: str) -> str:
         name, n = base, 1
+
         while name in self.used:
             n += 1
             name = f"{base}-{n}"
+
         self.used.add(name)
+
         return name
 
     def base(self, kind: str, quote: str | None) -> dict[str, Any]:
@@ -677,21 +808,26 @@ class _Builder:
 
     def ask(self, item: dict[str, Any], quote: str, reasons: list[str]) -> dict[str, Any]:
         item = item | {"question": (item.get("question") or "").strip() or None}  # 공백뿐인 질문은 틀 읽기가 거절함
+
         if item["question"] and len(re.findall(r"[?？]", item["question"])) >= 2:
-            # 「…체납 중인가요? 단, … 예외에 해당하면 신청할 수 있나요?」: 두 질문의 답 방향이 달라 한 답으로 읽을 수 없음(리뷰 2026-10-23).
+            # 「…체납 중인가요? 단, … 예외에 해당하면 신청할 수 있나요?」: 두 질문의 답 방향이 달라 한 답으로 읽을 수 없음(리뷰 2026-10-23)
             # 첫 질문만 남기고 예외는 아래 criterion()이 원문 예외 문장과 답 방향을 붙임
             item = item | {"question": re.split(r"(?<=[?？])", item["question"], maxsplit=1)[0].strip()}
             reasons = [*reasons, MERGED_QUESTION]
+
         if item.get("question") and not item.get("metWhen") and item["kind"] not in EXCLUDING_KINDS:
             reasons = [*reasons, NO_DIRECTION]  # AI가 쓴 질문의 답 방향을 모름(「신청 제외 대상에 해당하나요?」가 YES로 채워지면 뜻이 뒤집힘)
+
         met = item.get("metWhen") or ("NO" if item["kind"] in EXCLUDING_KINDS else "YES")
         question = item.get("question") or (f"다음 신청 제외 대상에 해당하나요? 「{quote}」" if met == "NO" else f"다음 조건에 해당하나요? 「{quote}」")
+
         return self.flag(self.base("ASK", quote) | {"question": question, "metWhen": met}, reasons)
 
     def reference(self) -> date | None:
         """판정 기준일: 「공고일 기준」이면 공고일, 찍힌 기준일이면 그 날, 문구가 없으면 None. 근거 문장에 그 날짜가 있어야 씁니다."""
         rule = self.answer["referenceRule"]
         found = self.answer["announcedOn"] if rule == "ANNOUNCEMENT" else self.answer["referenceDate"] if rule == "EXPLICIT" else None
+
         return self._checked_date(found)
 
     def announced(self) -> date | None:
@@ -700,6 +836,7 @@ class _Builder:
     def _checked_date(self, found: dict[str, Any] | None) -> date | None:
         if not found or not found.get("date") or not _quoted(found.get("quote"), self.text) or not _has_date(found["quote"], found["date"]):
             return None
+
         try:
             return date.fromisoformat(found["date"])
         except ValueError:
@@ -707,11 +844,15 @@ class _Builder:
 
     def region_codes(self, names: list[str]) -> list[str] | None:
         codes = []
+
         for name in names:
             match = self.regions.lookup(name) if self.regions is not None else None
+
             if match is None or match.code is None or match.note:
                 return None
+
             codes.append(match.code)
+
         return list(dict.fromkeys(codes)) or None
 
     def criterion(self, item: dict[str, Any], reference: date | None, *, exception: bool = True) -> dict[str, Any]:
@@ -719,10 +860,12 @@ class _Builder:
         False면 같은 문장의 다른 조건이 그 예외를 가져감), 제외 문장인데 「예」가 충족이거나, 첨부·미정의 용어에 기대면 확인 필요."""
         made = self._criterion(item, reference)
         reasons = []
+
         if self.meta.only(item["quote"]):
             reasons.append(META_ONLY)
         elif made["kind"] == "AGE" and (ages := self.meta.age_range()) is not None and ages != (made["minAge"], made["maxAge"]):
             reasons.append(META_CONFLICT)
+
         if (
             made["kind"] == "ASK"
             and made["metWhen"] == "YES"
@@ -730,58 +873,83 @@ class _Builder:
             and (item["kind"] in EXCLUDING_KINDS or excluding_quote(item["quote"], self.text))
         ):
             reasons.append(DIRECTION)  # 뒤집지 않음: 질문이 정말 제외 상태를 묻는지 코드가 알 수 없음
+
         if item["kind"] in _MEMBERSHIP_KINDS and made["kind"] != "INDUSTRY":
             said = f"{item.get('question') or ''}\n{item['quote']}\n{_quote_lines(item['quote'], self.text)}"
+
             if _ATTACHED.search(unicodedata.normalize("NFKC", said)):
                 reasons.append(ATTACHED)
+
             reasons += _scope_reasons(item, made, _continued(item["quote"], self.text))
+
         if self.date_reason and _date_dependent(item, made):
             reasons.append(self.date_reason)
+
         if made["kind"] == "ASK":
             made = made | {"question": with_list(made["question"], _continued(item["quote"], self.text))}
+
         if exception and (clause := exception_clause(item["quote"], self.text)) is not None:
             reasons.append(EXCEPTION)
+
             if made["kind"] == "ASK":
                 # 답 방향을 한쪽으로: 예외로 신청할 수 있는 사람이 어느 답을 해야 하는지 질문의 충족 방향에 맞춰 적음(리뷰 2026-10-23)
                 answer = "아니오" if made["metWhen"] == "NO" else "예"
                 made = made | {"question": f"{made['question']} (공고의 예외: 「{clause}」 — 이 예외로 신청할 수 있으면 '{answer}')"}
+
         return self.flag(made, reasons) if reasons else made
 
     def _criterion(self, item: dict[str, Any], reference: date | None) -> dict[str, Any]:
         """AI 조건 하나 → 틀 조건 하나(못 담으면 질문)."""
         quote, kind = item["quote"], item["kind"]
         reasons = [] if _quoted(quote, self.text) else [QUOTE_MISSING]
+
         if self.truncated:
             reasons.append(TRUNCATED)
+
         if item["group"] is not None and item["group"] not in self.keys:
             reasons.append("대상군을 정하지 못했습니다")  # 없는 대상군을 가리킨 조건은 공통으로 두되 확인 필요
+
         if kind == "AGE" and (item["minAge"] is not None or item["maxAge"] is not None):
             if item["minAge"] is not None and item["maxAge"] is not None and item["minAge"] > item["maxAge"]:
                 return self.ask(item, quote, reasons + [INVERTED])
+
             seen = _has_number(quote, item["minAge"]) and (_has_number(quote, item["maxAge"]) or _has_number(quote, (item["maxAge"] or 0) + 1))
             seen = seen and (item["minAge"] is None or bool(LOWER.search(quote))) and (item["maxAge"] is None or bool(UPPER.search(quote)))
+
             if seen and _age_half_range(quote, item["minAge"], item["maxAge"]):
                 reasons = [*reasons, RANGE_PART]  # 값은 근거 문장에 있지만 범위·여러 구간 중 한쪽만 읽음(리뷰 2026-10-23: 사유가 「값이 없음」으로 나갔음)
             elif not seen:
                 reasons = [*reasons, VALUE_MISSING]
+
             return self.flag(self.base("AGE", quote) | {"minAge": item["minAge"], "maxAge": item["maxAge"]}, reasons)
+
         if kind == "REGION" and moving_place(quote):
             reasons = [*reasons, INTENT_REGION]  # 앞으로 둘·옮길 곳은 지금의 지역 요건으로 확정하지 않음(리뷰 2026-10-23)
+
         if kind == "REGION" and _JURISDICTION.search(quote or "") and (made := self.jurisdiction_region(item, quote, reasons)) is not None:
             return made
+
         if kind == "REGION" and item["regionNames"] and item["regionBasis"]:
             codes = self.region_codes(item["regionNames"])
+
             if codes is None:
                 return self.ask(item, quote, reasons + [NO_REGION])
+
             missing = [t for n in item["regionNames"] for t in str(n).split() if not region_named(t, quote)]
+
             if missing:  # 사유에 빠진 이름을 적음(「경기도」를 AI가 더했는지 원문에서 바로 볼 수 있게)
                 reasons = [*reasons, f"{VALUE_MISSING}: 근거 문장에 「{', '.join(missing)}」이 없습니다"]
+
             return self.flag(self.base("REGION", quote) | {"basis": item["regionBasis"], "regionCodes": codes}, reasons)
+
         if kind in ("PRE_FOUNDER", "REGISTERED"):
             made = self.base("BUSINESS_REGISTRATION", quote) | {"require": "NOT_REGISTERED" if kind == "PRE_FOUNDER" else "REGISTERED"}
+
             return self.flag(made if self.startup else made | {"closedWithinYears": None}, reasons)
+
         if kind == "BUSINESS_AGE" and self.startup:
             return self.business_age(item, quote, reasons, reference)
+
         if kind == "BUSINESS_AGE" and _sane_years(item["years"]) and item["yearsRule"] and not item["question"]:
             # 사업공간 틀에는 업력 칸이 「N개월 이상」뿐이라 질문으로. 문장 전체 대신 업력만 묻습니다
             years = f"{item['years']:g}"
@@ -793,13 +961,18 @@ class _Builder:
             }[item["yearsRule"]]
             seen = _has_number(quote, item["years"]) and bool(YEARS_WORDS[item["yearsRule"]].search(quote))
             reasons = reasons + ([] if seen else [VALUE_MISSING]) + ([YEAR_COUNT] if _year_count(quote, item["years"]) else [])
+
             return self.ask(item | {"question": question, "metWhen": "YES"}, quote, reasons)
+
         if kind in ("NO_RECENT_CLOSURE", "CLOSURE_REQUIRED") and self.startup:
             return self.closure(item, quote, reasons, reference)
+
         if kind == "CLOSURE_REQUIRED" and not self.startup and _sane_years(item["closedYears"]):
             seen = _has_number(quote, item["closedYears"])
             made = self.base("BUSINESS_REGISTRATION", quote) | {"require": "CLOSED", "closedWithinYears": int(item["closedYears"])}
+
             return self.flag(made, reasons + ([] if seen else [VALUE_MISSING]))
+
         if (
             kind == "REVENUE"
             and self.startup
@@ -809,36 +982,52 @@ class _Builder:
         ):
             if any(isinstance(w, int) and w < 0 for w in (item["revenueMinWon"], item["revenueMaxWon"])):
                 return self.ask(item, quote, reasons + [VALUE_MISSING])
+
             if item["revenueMinWon"] and item["revenueMaxWon"] and item["revenueMinWon"] > item["revenueMaxWon"]:
                 return self.ask(item, quote, reasons + [INVERTED])
+
             seen = _has_won(quote, item["revenueMinWon"]) and _has_won(quote, item["revenueMaxWon"])
             seen = seen and (not item["revenueMinWon"] or bool(LOWER.search(quote))) and (not item["revenueMaxWon"] or bool(UPPER.search(quote)))
+
             if seen and _won_half_range(quote, item["revenueMinWon"] or None, item["revenueMaxWon"] or None):
                 reasons = [*reasons, RANGE_PART]
+
             # 「전년도」면 기준일 연도 − 1, 숫자 연도면 근거 문장에 그 연도가 있어야 함
             prior = "전년도" in quote and reference is not None and item["revenueYear"] == reference.year - 1
             seen = seen and (prior or str(item["revenueYear"]) in quote or str(item["revenueYear"] % 100) in _numbers(quote))
             made = self.base("REVENUE", quote) | {"year": item["revenueYear"], "minWon": item["revenueMinWon"], "maxWon": item["revenueMaxWon"]}
+
             return self.flag(made, reasons + ([] if seen else [VALUE_MISSING]))
+
         if kind in ("INDUSTRY_EXCLUDE", "INDUSTRY_ONLY") and item["industryCodes"]:
             codes = list(dict.fromkeys(item["industryCodes"]))
+
             if all(re.fullmatch(r"[0-9]{2,5}", c) and c in _numbers(quote) for c in codes):
                 mode = "EXCLUDE" if kind == "INDUSTRY_EXCLUDE" else "ONLY"
+
                 return self.flag(self.base("INDUSTRY", quote) | {"mode": mode, "revision": 11, "codes": codes, "maybeCodes": []}, reasons)
+
         if kind in ("STATUS", "EXCLUDED_STATUS") and item["statusCodes" if kind == "STATUS" else "excludedCodes"]:
             allowed = (STARTUP_STATUS if kind == "STATUS" else STARTUP_EXCLUDED) if self.startup else (SPACE_STATUS if kind == "STATUS" else SPACE_EXCLUDED)
             codes = list(dict.fromkeys(item["statusCodes" if kind == "STATUS" else "excludedCodes"]))
+
             if all(c in allowed for c in codes):
                 return self.flag(self.base(kind, quote) | {"anyOf": codes}, reasons)
+
             if not (item["question"] or "").strip():
                 # 틀에 없는 코드가 섞임: 문장 통째 질문 대신 코드의 한국어 이름으로 묻는 질문 하나(리뷰 2026-10-23: 통째 질문이 같은 문장으로
                 # 이미 만든 조건·다른 길과 겹쳤음)
                 names = ", ".join((STATUS_NAMES if kind == "STATUS" else EXCLUDED_NAMES)[c] for c in codes)
+
                 if kind == "STATUS":
                     question = f"{names}에 해당하나요?" if len(codes) == 1 else f"다음 중 하나에 해당하나요? {names}"
+
                     return self.ask(item | {"question": question, "metWhen": "YES"}, quote, reasons)
+
                 question = f"다음 신청 제외 대상({names})에 해당하나요?" if len(codes) == 1 else f"다음 신청 제외 대상 중 하나에 해당하나요? {names}"
+
                 return self.ask(item | {"question": question, "metWhen": "NO"}, quote, reasons)
+
         return self.ask(item, quote, reasons)
 
     def jurisdiction_region(self, item: dict[str, Any], quote: str, reasons: list[str]) -> dict[str, Any] | None:
@@ -846,51 +1035,73 @@ class _Builder:
         적지 않았으면) 그 시군구로 확정. 정하지 못하면 확인 필요(사유 「관내가 어디인지 정하지 못함」). 근거에 지명이 있으면 None(보통 길로)
         (리뷰 2026-10-23: 「관내 주소지」를 「AI가 값을 바꿨을 수 있음」으로 걸었음)."""
         names = item["regionNames"] or []
+
         if names and all(region_named(t, quote) for n in names for t in str(n).split()):
             return None
+
         basis = item["regionBasis"]
         codes = self.region_codes(names) if names else None
+
         if basis and self.jurisdiction is not None and (not names or codes == [self.jurisdiction]):
             return self.flag(self.base("REGION", quote) | {"basis": basis, "regionCodes": [self.jurisdiction]}, reasons)
+
         if basis and codes is not None:
             return self.flag(self.base("REGION", quote) | {"basis": basis, "regionCodes": codes}, reasons + [JURISDICTION_UNKNOWN])
+
         return self.ask(item, quote, reasons + [JURISDICTION_UNKNOWN])
 
     def business_age(self, item: dict[str, Any], quote: str, reasons: list[str], reference: date | None) -> dict[str, Any]:
         if item["openedFrom"] or item["openedTo"]:
             if not (_valid_day(item["openedFrom"]) and _valid_day(item["openedTo"])):
                 return self.ask(item, quote, reasons + [VALUE_MISSING])  # 「2023.10.07」처럼 형식이 틀리면 틀 검사에 걸려 틀 전체가 버려짐
+
             if _after(item["openedFrom"], item["openedTo"]):
                 return self.ask(item, quote, reasons + [INVERTED])
+
             seen = _has_date(quote, item["openedFrom"]) and _has_date(quote, item["openedTo"])
             made = self.base("BUSINESS_AGE", quote) | {"openedFrom": item["openedFrom"], "openedTo": item["openedTo"]}
+
             return self.flag(made, reasons + ([] if seen else [VALUE_MISSING]))
+
         years, rule = item["years"], item["yearsRule"]
+
         if not _sane_years(years) or not rule:
             return self.ask(item, quote, reasons)
+
         if reference is None:
             return self.ask(item, quote, reasons + [NO_REFERENCE])
+
         opened_from, opened_to = opened_range(reference, int(years), rule)
         made = self.base("BUSINESS_AGE", quote) | {"openedFrom": opened_from, "openedTo": opened_to}
         seen = _has_number(quote, years) and bool(YEARS_WORDS[rule].search(quote))
+
         return self.flag(made, reasons + ([] if seen else [VALUE_MISSING]) + ([YEAR_COUNT] if _year_count(quote, years) else []))
 
     def closure(self, item: dict[str, Any], quote: str, reasons: list[str], reference: date | None) -> dict[str, Any]:
         mode = "NONE" if item["kind"] == "NO_RECENT_CLOSURE" else "ANY"
+
         if item["closedFrom"] or item["closedTo"]:
             if not (_valid_day(item["closedFrom"]) and _valid_day(item["closedTo"])):
                 return self.ask(item, quote, reasons + [VALUE_MISSING])
+
             if _after(item["closedFrom"], item["closedTo"]):
                 return self.ask(item, quote, reasons + [INVERTED])
+
             seen = _has_date(quote, item["closedFrom"]) and _has_date(quote, item["closedTo"])
             made = self.base("CLOSURE", quote) | {"mode": mode, "closedFrom": item["closedFrom"], "closedTo": item["closedTo"]}
+
             return self.flag(made, reasons + ([] if seen else [VALUE_MISSING]))
+
         years = item["closedYears"]
+
         if _sane_years(years) and reference is not None:
             made = self.base("CLOSURE", quote) | {"mode": mode, "closedFrom": _years_ago(reference, int(years)).isoformat(), "closedTo": None}
+
             return self.flag(made, reasons + ([] if _has_number(quote, years) else [VALUE_MISSING]))
+
         if years is None and mode == "ANY":
             return self.flag(self.base("CLOSURE", quote) | {"mode": "ANY", "closedFrom": None, "closedTo": None}, reasons)
+
         return self.ask(item, quote, reasons + ([] if reference is not None else [NO_REFERENCE]))
 
     def criteria(self, items: list[dict[str, Any]], reference: date | None) -> list[dict[str, Any]]:
@@ -904,56 +1115,74 @@ class _Builder:
             return self.criterion(item, reference, exception=id(item) not in unexcepted)
 
         # 제외 사유끼리 묶은 anyOf는 「또는」을 길로 잘못 읽은 것: 「A 또는 B인 자 제외」는 A도 B도 아니어야 해요(실측 2026-10-26
-        # 관광기업지원센터: 「채무불이행으로 규제 중인 자 또는 휴/폐업 중인 사업자」가 「셋 중 하나만 아니면 됨」이 되어 채무불이행이어도 충족).
+        # 관광기업지원센터: 「채무불이행으로 규제 중인 자 또는 휴/폐업 중인 사업자」가 「셋 중 하나만 아니면 됨」이 되어 채무불이행이어도 충족)
         # 길이 모두 제외 조건이면 묶지 않고 하나하나 공통으로 둡니다
         exclusion_only = {key for key in {i["anyOf"] for i in items if i["anyOf"]} if all(_exclusion(i) for i in items if i["anyOf"] == key)}
+
         for item in items:
             if _nationwide(item) and not item["anyOf"]:
                 continue  # 「전국 소재」 지역 조건은 제한이 아님(실측 2026-10-22 서초: 지역 코드로 못 바꿔 의미 없는 확인 필요 질문이 됨)
+
             if item["anyOf"] and item["anyOf"] not in exclusion_only:
                 if item["anyOf"] not in bundles:
                     bundles[item["anyOf"]] = []
                     made.append({"_bundle": item["anyOf"]})
+
                 bundles[item["anyOf"]].append(item)
             else:
                 made.append(convert(item))
+
         out = []
+
         for entry in made:
             if "_bundle" not in entry:
                 out.append(entry)
                 continue
+
             paths: dict[str, list[dict[str, Any]]] = {}
+
             for n, member in enumerate(bundles[entry["_bundle"]]):
                 paths.setdefault(member.get("option") or f"_{n}", []).append(member)
+
             if len(paths) == 1:
                 out.extend(convert(m) for m in next(iter(paths.values())))
                 continue
+
             options = [{"label": _path_label(path, n), "criteria": [convert(m) for m in path]} for n, path in enumerate(paths.values(), 1)]
             out.append(self.base("ANY_OF", None) | {"options": options})
+
         return _without_repeats(_merge_closure_questions(_merge_exclusions(out)))
 
     def exception_bystanders(self, items: list[dict[str, Any]]) -> set[int]:
         """같은 근거 문장으로 만든 조건이 여럿이고 예외 단서가 그중 일부 조건만 말하면, 나머지 조건(id)은 예외 표시를 받지 않습니다."""
         shared: dict[str, list[dict[str, Any]]] = {}
+
         for item in items:
             if len(_norm(item["quote"])) >= 4:
                 shared.setdefault(_norm(item["quote"]), []).append(item)
+
         out: set[int] = set()
+
         for same in shared.values():
             if len(same) < 2 or (clause := exception_clause(same[0]["quote"], self.text)) is None:
                 continue
+
             owners = {id(i) for i in same if _exception_topic(i, clause)}
+
             if owners:
                 out |= {id(i) for i in same if id(i) not in owners}
+
         return out
 
     def build(self, reference: date | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
         keys = {g["key"]: g for g in self.answer["groups"]}
         group_ids = {key: self.new_id(f"group-{key}") for key in keys}
         conditions, moved_notes = [], []
+
         for c in self.answer["conditions"]:
             if c["kind"] == "AGE" and self.meta.only(c["quote"]):
                 continue  # 목록 정보에만 있는 나이는 아래에서 목록 정보 구간으로 한 번만(공고마다 다르게 나오지 않게)
+
             if c["kind"] == "REGION" and not c["anyOf"] and not _nationwide(c) and future_place(c["quote"]):
                 # 앞으로 둘·옮길 곳(「사업장을 두고자 하는」「입주 후 전입」)은 지금의 지역 요건이 아님: 입주 뒤 의무 안내로
                 moved_notes.append(
@@ -966,7 +1195,9 @@ class _Builder:
                     }
                 )
                 continue
+
             conditions.append(c)
+
         common_items = [c for c in conditions if c["group"] not in keys]
         groups = [
             {
@@ -977,26 +1208,34 @@ class _Builder:
             for key, group in keys.items()
         ] or [{"id": self.new_id("all"), "name": "전체", "criteria": []}]
         common = self.criteria(common_items, reference)
+
         if (age := self.meta_age([*common, *(c for g in groups for c in g["criteria"])])) is not None:
             common.insert(0, age)
+
         common += self.criteria_from_notes(common)
         common = check_directions(check_placement(common, groups, self.text), groups, self.text)
         common += self.attached_criteria([*common, *(c for g in groups for c in g["criteria"])])
         self.fill_empty_groups(groups, group_ids)
         self.add_registration(groups, group_ids)
+
         if self.truncated:
             # 뒷부분에 자격 조건이 있을 수 있음(리뷰 2026-10-22: 조건 0개면 자동 통과로 나갔음)
             question = "공고 글이 길어 뒷부분을 읽지 못했습니다. 원문의 나머지 신청 자격도 갖추었나요?"
             common.append(self.flag(self.base("ASK", None) | {"question": question, "metWhen": "YES"}, [TRUNCATED]))
+
         preferences = []
+
         for item in self.answer["preferences"]:
             quote = item["quote"]
             reasons = [] if _quoted(quote, self.text) else [QUOTE_MISSING]
             points = item["points"] if item["effect"] == "BONUS_POINTS" and isinstance(item["points"], int | float) and item["points"] > 0 else None
+
             if item["effect"] == "BONUS_POINTS" and points is None:
                 continue  # 점수 없는 가점은 틀에 담을 수 없어 안내로
+
             if points is not None and not _has_number(quote, points):
                 reasons = [*reasons, VALUE_MISSING]  # 근거 문장은 「가점 3점」인데 점수가 다름
+
             question = (item["question"] or "").strip() or f"다음에 해당하나요? 「{quote}」"  # 공백뿐인 질문은 틀 읽기가 거절함
             ask = self.flag(self.base("ASK", quote) | {"question": question, "metWhen": "YES"}, reasons)
             preferences.append(
@@ -1011,6 +1250,7 @@ class _Builder:
                     "page": None,
                 }
             )
+
         notes = [
             {
                 "kind": n["kind"],
@@ -1022,22 +1262,29 @@ class _Builder:
             for n in self.answer["notes"]
             if n["text"].strip()
         ] + moved_notes
+
         return common, groups, _merged_preferences(preferences), notes
 
     def meta_age(self, made: list[dict[str, Any]]) -> dict[str, Any] | None:
         """본문 나이가 없을 때 목록 정보 나이 하나(확인 필요). 온통청년 나이 제한 여부가 「제한 없음」인데 나이 값이 있으면 버리지 않고
         엇갈림 사유를 더해 둡니다(사용자 결정 2026-10-23: 제목이 「청년농」인데 나이가 빠져 49세 초과도 통과로 보였음)."""
+
         if any(c["kind"] == "AGE" for c in _every(made)):
             return None
+
         reasons = [META_ONLY]
+
         if (ages := self.meta.age_range()) is None:
             if (ages := self.meta.youth_unflagged) is None:
                 return None
+
             reasons.append(AGE_FLAG_CONFLICT)
+
         youth = [line for line in self.meta.age_lines if "지원" in line]  # 온통청년은 최소·최대 두 줄, K-Startup은 첫 줄 하나
         youth_center = self.meta.youth is not None or self.meta.youth_unflagged is not None
         quote = "\n".join(youth) if youth_center and youth else (self.meta.age_lines or [None])[0]
         age = self.base("AGE", quote) | {"minAge": ages[0], "maxAge": ages[1]}
+
         return self.flag(age, [*reasons, *([self.date_reason] if self.date_reason else [])])
 
     def attached_criteria(self, made: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1045,21 +1292,29 @@ class _Builder:
         리뷰 2026-10-23). 같은 줄로 이미 만든 조건이 있으면 더하지 않습니다."""
         quotes = [_norm(c.get("quote") or "") for c in _every(made)]
         out, seen = [], set()
+
         for line in self.meta.body.splitlines():
             found = _ATTACHED_LINE.match(unicodedata.normalize("NFKC", line))
+
             if found is None:
                 continue
+
             head = re.sub(r"\s+", " ", found.group("head")).strip()
             exclusion = bool(_ATTACHED_EXCLUDE.search(head))
+
             if not exclusion and not _ATTACHED_ELIGIBLE.search(head):
                 continue
+
             flat = _norm(line)
+
             if _norm(head) in seen or any(q and (q in flat or flat in q) for q in quotes):
                 continue
+
             seen.add(_norm(head))
             question = f"붙임파일에 적힌 {head}에 해당하나요?"
             ask = self.base("ASK", line.strip()) | {"question": question, "metWhen": "NO" if exclusion else "YES"}
             out.append(self.flag(ask, [ATTACHED]))
+
         return out
 
     def fill_empty_groups(self, groups: list[dict[str, Any]], group_ids: dict[str, str]) -> None:
@@ -1068,15 +1323,20 @@ class _Builder:
         AI가 대상군을 나누지 않아 만든 「전체」는 건드리지 않습니다(리뷰 2026-10-23: 「초기창업자」 대상군이 비어 업력과 상관없이 통과)."""
         sources = {group_ids[g["key"]]: g for g in self.answer["groups"] if g["key"] in group_ids}
         many = len(sources) >= 2
+
         for group in groups:
             source = sources.get(group["id"])
+
             if group["criteria"] or source is None:
                 continue
+
             quote = source.get("quote") if _quoted(source.get("quote"), self.text) else None
             name = re.sub(r"\s+", " ", group["name"]).strip()
             named = quote is not None and len(_norm(name)) >= 2 and _norm(name) in _norm(self.text)
+
             if not many and not named:
                 continue
+
             ask = self.base("ASK", quote) | {"question": f"{_short(name, 60)}에 해당하나요?", "metWhen": "YES"}
             group["criteria"] = [self.flag(ask, [EMPTY_GROUP])]
 
@@ -1086,20 +1346,26 @@ class _Builder:
         걸린 서류 문장(「예비창업자의 경우 3개월 이내 창업(사업자등록증 제출)」)은 보지 않습니다."""
         sources = {group_ids[g["key"]]: g for g in self.answer["groups"] if g["key"] in group_ids}
         documents = next((line.strip() for line in self.meta.body.splitlines() if _registration_document(line)), None)
+
         for group in groups:
             source = sources.get(group["id"])
             name = group["name"]
+
             if source is None or not _BUSINESS_GROUP.search(name) or _PRE_FOUNDER_GROUP.search(name) or _RESTART_GROUP.search(name):
                 continue
+
             if any(c["kind"] == "BUSINESS_REGISTRATION" for c in _every(group["criteria"])):
                 continue
+
             stated = _quoted(source.get("quote"), self.text) and _REGISTERED_WORDS.search(unicodedata.normalize("NFKC", source["quote"]))
+
             if stated:
                 quote, reasons = source["quote"], []
             elif documents is not None:
                 quote, reasons = documents, [REGISTRATION_FROM_DOCUMENTS]
             else:
                 continue
+
             made = self.base("BUSINESS_REGISTRATION", quote) | {"require": "REGISTERED"}
             made = made if self.startup else made | {"closedWithinYears": None}
             group["criteria"] = [*group["criteria"], self.flag(made, reasons) if reasons else made]
@@ -1110,13 +1376,18 @@ class _Builder:
         (리뷰 2026-10-23: 소득·자산 기준이 안내로만 들어가 중요 누락이 될 뻔했음)."""
         asked = any(_INCOME.search(_text_of(c)) for c in _every(common))
         asked = asked or any(_INCOME.search(f"{c.get('question') or ''} {c['quote']}") for c in self.answer["conditions"])
+
         for note in self.answer["notes"]:
             said = unicodedata.normalize("NFKC", f"{note['text']} {note['quote']}")
+
             if asked or not _INCOME_RULE.search(said) or _NO_RULE.search(said):
                 continue
+
             quote = note["quote"] if _quoted(note["quote"], self.text) else None
             question = "공고에 적힌 소득·자산 기준을 충족하나요?"
+
             return [self.flag(self.base("ASK", quote) | {"question": question, "metWhen": "YES"}, [INCOME_RULE])]
+
         return []
 
     @staticmethod
@@ -1124,12 +1395,16 @@ class _Builder:
         """우대가 걸릴 대상군: 우대 문장(이름·근거·질문)이 그 대상군 이름이나 대상군 낱말을 말할 때만. 아니면 공통(null)
         (리뷰 2026-10-23: 「본교 재학생·졸업생 창업기업」 우대가 근거 없이 기창업 대상군에만 걸렸음)."""
         key = item["group"]
+
         if key not in group_ids:
             return None
+
         name = _norm(keys[key]["name"])
         said = _norm(f"{item['label']} {item['quote']} {item.get('question') or ''}")
+
         if len(name) >= 2 and name in said:
             return group_ids[key]
+
         return group_ids[key] if any(w in name and w in said for w in _PREFERENCE_GROUP_WORDS) else None
 
 
@@ -1155,8 +1430,10 @@ _LATER_DUTY = re.compile(r"이내\s*(?:에\s*)?창업|창업\s*(?:후|필수)|(?
 def _registration_document(line: str) -> bool:
     """사업자등록증을 서류로 내라는 줄인데 예비창업자에게만 걸리거나 입주·선정 뒤 할 일이 아닌지."""
     plain = unicodedata.normalize("NFKC", line)
+
     if not _REGISTRATION_DOCUMENT.search(plain) or not _DOCUMENT_WORDS.search(plain):
         return False
+
     return not (_PRE_FOUNDER_WORDS.search(plain) or _PRE_FOUNDER_SCOPE.search(plain) or _LATER_DUTY.search(plain))
 
 
@@ -1175,17 +1452,25 @@ def agency_sigungu(payload: dict[str, Any], regions: Any) -> str | None:
     """기관이 시군구(「○○도 ○○군」「○○구청」)이고 지역표로 그 시군구 하나가 정해지면 그 10자리 코드. 수집기 지역 코드가 있으면 그 코드도
     같은 시군구 하나여야 합니다(다르거나 여럿이면 None — 관내가 어디인지 모름)."""
     tokens = str(payload.get("agency") or "").split()
+
     if regions is None or not tokens:
         return None
+
     last = re.sub(r"(?<=[시군구])청$", "", tokens[-1])
+
     if not SIGUNGU_SUFFIX.fullmatch(last):
         return None
+
     match = regions.lookup(" ".join([*tokens[:-1], last]))
+
     if match.code is None or match.level != "SIGUNGU" or match.note:
         return None
+
     collected = {str(c) for c in payload.get("regionCodes") or [] if re.fullmatch(r"[0-9]{5}", str(c))}
+
     if collected and collected != {match.code[:5]}:
         return None
+
     return match.code
 
 
@@ -1194,6 +1479,7 @@ _FUTURE_PLACE = re.compile(
     r"(?:사업장|본점|본사|주소지?|소재지|사무실|사업자\s*등록)[^\n]{0,8}?(?:두고자|두려는|두고\s*싶|이전하고자|이전하려는|이전\s*(?:가능|예정|할)|"
     r"옮기고자|옮기려는|옮길|등록할\s*(?:예정|수)|등록\s*예정)|(?:입주|선정|협약|계약)\s*(?:후|뒤|이후|시)|전입\s*(?:예정|할|가능)|이전\s*(?:예정|가능)"
 )
+
 # 「전입」「이전」만: 지금의 요건일 수도 있어(「전입일로부터 6개월 이상 거주」) 옮기지 않고 확인 필요
 _MOVE_PLACE = re.compile(r"전입|이전")
 
@@ -1206,6 +1492,7 @@ def future_place(quote: str | None) -> bool:
 def moving_place(quote: str | None) -> bool:
     """근거 문장에 앞으로 둘·옮길 곳이나 전입·이전 말이 있는지(지역 요건으로 확정하지 않음)."""
     plain = unicodedata.normalize("NFKC", quote or "")
+
     return future_place(plain) or bool(_MOVE_PLACE.search(plain))
 
 
@@ -1223,19 +1510,26 @@ def _scope_reasons(item: dict[str, Any], made: dict[str, Any], context: str) -> 
     exclusion = _exclusion_side(item, made)
     examples = exclusion and bool(_EXAMPLES.search(quote))
     reasons = []
+
     if _VAGUE.search(asked) or (item.get("defined") is False and not examples):
         reasons.append(UNDEFINED)
+
     if made["kind"] != "ASK":
         return reasons
-    # 법령·심사 판단은 신청자가 답할 질문에 있을 때만(근거 문장이 법령을 이유로 들어도 질문이 구체적이면 답할 수 있음).
+
+    # 법령·심사 판단은 신청자가 답할 질문에 있을 때만(근거 문장이 법령을 이유로 들어도 질문이 구체적이면 답할 수 있음)
     # 질문이 「제외 업종」처럼 다른 곳을 가리키면 근거 문장의 법령이 범위
     question = unicodedata.normalize("NFKC", made.get("question") or "")
+
     if (_LAW.search(question) or (_REFERS.search(question) and _LAW.search(quote))) and not examples:
         reasons.append(LAW_SCOPE)
+
     if not exclusion and _OPEN_LIST.search(quote):
         reasons.append(OPEN_LIST)
+
     if not exclusion and _EVALUATIVE.search(question):
         reasons.append(EVALUATIVE)
+
     return reasons
 
 
@@ -1252,15 +1546,20 @@ def _merge_exclusions(criteria: list[dict[str, Any]]) -> list[dict[str, Any]]:
     확인 필요 여부·사유가 다르면 합치지 않습니다."""
     first: dict[tuple[str, bool, str | None], dict[str, Any]] = {}
     out = []
+
     for criterion in criteria:
         if criterion["kind"] == "EXCLUDED_STATUS" and _norm(criterion.get("quote") or ""):
             key = (_norm(criterion["quote"]), criterion["inReview"], criterion["reviewReason"])
+
             if key in first:
                 kept = first[key]
                 kept["anyOf"] = list(dict.fromkeys([*kept["anyOf"], *criterion["anyOf"]]))
                 continue
+
             first[key] = criterion
+
         out.append(criterion)
+
     return out
 
 
@@ -1275,8 +1574,10 @@ def _merge_closure_questions(criteria: list[dict[str, Any]]) -> list[dict[str, A
     탈락)이 함께 나오면 질문 하나(「지금 휴업이나 폐업 상태인가요?」)로 합칩니다. 제외 유형은 휴업만이라 질문이 폐업까지 맡습니다
     (리뷰 2026-10-23: 「휴업」 제외와 「폐업 상태인가요?」를 따로 물었음). 합친 쪽의 확인 필요 사유는 남은 질문에 옮깁니다."""
     asks = {}
+
     for criterion in criteria:
         quote = _norm(criterion.get("quote") or "")
+
         if (
             criterion["kind"] == "ASK"
             and criterion.get("metWhen") == "NO"
@@ -1285,25 +1586,37 @@ def _merge_closure_questions(criteria: list[dict[str, Any]]) -> list[dict[str, A
             and _SUSPENDED_AND_CLOSED.search(unicodedata.normalize("NFKC", criterion["quote"]))
         ):
             asks.setdefault(quote, criterion)
+
     out = []
     merged: dict[int, list[str]] = {}
+
     for criterion in criteria:
         ask = asks.get(_norm(criterion.get("quote") or ""))
+
         if criterion["kind"] == "EXCLUDED_STATUS" and ask is not None and "BUSINESS_SUSPENDED" in criterion["anyOf"]:
             merged.setdefault(id(ask), []).extend(r for r in (criterion.get("reviewReason") or "").split("; ") if r)
             rest = [c for c in criterion["anyOf"] if c != "BUSINESS_SUSPENDED"]
+
             if rest:
                 out.append(criterion | {"anyOf": rest})
+
             continue
+
         out.append(criterion)
+
     fixed = []
+
     for criterion in out:
         if id(criterion) in merged:
             question = criterion["question"]
+
             if not (re.search("휴업", question) and re.search("폐업", question)):
                 question = MERGED_SUSPENSION
+
             criterion = _Builder.flag(criterion | {"question": question}, merged[id(criterion)])
+
         fixed.append(criterion)
+
     return fixed
 
 
@@ -1311,13 +1624,17 @@ def _merged_preferences(preferences: list[dict[str, Any]]) -> list[dict[str, Any
     """같은 근거 문장·같은 효과·같은 대상군·같은 질문·같은 점수의 우대는 한 번만."""
     seen: set[tuple[Any, ...]] = set()
     out = []
+
     for preference in preferences:
         ask = preference["criteria"][0]
         key = (_norm(preference.get("quote") or ""), preference["effect"], preference["groupId"], _norm(ask.get("question") or ""), preference["points"])
+
         if key[0] and key in seen:
             continue
+
         seen.add(key)
         out.append(preference)
+
     return out
 
 
@@ -1335,9 +1652,11 @@ def _path_label(path: list[dict[str, Any]], number: int) -> str:
     """길 이름: 조건 종류를 이어 붙인 짧은 이름(근거 문장은 길마다 같을 수 있어 쓰지 않음). 내부 코드는 보여 주지 않습니다
     (리뷰 2026-10-23: 「예비창업자 + NO_RECENT_CLOSURE」가 그대로 나갔음)."""
     parts = []
+
     for item in path:
         kind = item["kind"]
         question = (item.get("question") or "").strip()
+
         if kind == "BUSINESS_AGE" and _sane_years(item.get("years")):
             parts.append(f"업력 {item['years']:g}년")
         elif kind == "STATUS" and item.get("statusCodes"):
@@ -1346,6 +1665,7 @@ def _path_label(path: list[dict[str, Any]], number: int) -> str:
             parts.append(_short(question, 24))
         else:
             parts.append(KIND_NAMES.get(kind, "조건"))
+
     return f"{number}번째 길: " + " + ".join(dict.fromkeys(parts))
 
 
@@ -1362,6 +1682,7 @@ def _without_echo(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return item["kind"] == "OTHER" and not (item.get("question") or "").strip()
 
     split = {(i["group"], i["anyOf"], i["option"], _norm(i["quote"])) for i in items if not echo(i) and _norm(i["quote"])}
+
     return [i for i in items if not (echo(i) and (i["group"], i["anyOf"], i["option"], _norm(i["quote"])) in split)]
 
 
@@ -1369,13 +1690,18 @@ def _without_repeats(criteria: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """같은 자리에서 근거 문장·질문·답 방향이 모두 같은 질문은 한 번만 둡니다(같은 내용을 두 번 묻지 않게)."""
     seen: set[tuple[str, str, str]] = set()
     out = []
+
     for criterion in criteria:
         if criterion["kind"] == "ASK":
             key = (_norm(criterion.get("quote") or ""), _norm(criterion["question"]), criterion["metWhen"])
+
             if key in seen:
                 continue
+
             seen.add(key)
+
         out.append(criterion)
+
     return out
 
 
@@ -1386,8 +1712,10 @@ def _every(criteria: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _coded_exclusion(criterion: dict[str, Any], text: str) -> bool:
     """제외로 읽은 조건: 제외 유형·폐업 이력 없음·제외 업종, 또는 제외 문장으로 만든 「예」면 탈락 질문. 「직장보험 가입자가 아닌 자」처럼
     자격 문장 안의 부정 조건으로 만든 「예」면 탈락 질문은 제외가 아님(같은 문장의 다른 자격 질문과 방향이 달라도 맞음)."""
+
     if criterion["kind"] == "ASK":
         return criterion.get("metWhen") == "NO" and excluding_quote(criterion.get("quote"), text)
+
     return _excluding(criterion)
 
 
@@ -1400,16 +1728,21 @@ def check_directions(common: list[dict[str, Any]], groups: list[dict[str, Any]],
 
     def fix(criteria: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = []
+
         for c in criteria:
             if c.get("options"):
                 c = c | {"options": [o | {"criteria": fix(o["criteria"])} for o in c["options"]]}
+
             if c["kind"] == "ASK" and c["metWhen"] == "YES" and not _negated(c["question"]) and _norm(c.get("quote") or "") in excluded:
                 c = _Builder.flag(c, [DIRECTION_CONFLICT])
+
             out.append(c)
+
         return out
 
     for group in groups:
         group["criteria"] = fix(group["criteria"])
+
     return fix(common)
 
 
@@ -1437,24 +1770,33 @@ def _pre_founder_path(criteria: list[dict[str, Any]]) -> bool:
 def _presumes_business(criterion: dict[str, Any]) -> bool:
     """이미 사업 중인 기업이어야 갖출 수 있는 조건인지(업력·사업자·매출·영업 경력, 기업 유형, 본사·지점 같은 기업 형태를 묻는 질문)."""
     kind = criterion["kind"]
+
     if kind in ("BUSINESS_AGE", "REVENUE", "BUSINESS_CAREER"):
         return True
+
     if kind == "BUSINESS_REGISTRATION":
         return criterion.get("require") == "REGISTERED"
+
     if kind == "STATUS":
         return bool(criterion.get("anyOf")) and set(criterion["anyOf"]) <= BUSINESS_STATUS
+
     if kind == "INDUSTRY":
         return criterion.get("mode") == "ONLY" and "영위" in (criterion.get("quote") or "")
+
     if kind == "ASK":
         text = _text_of(criterion)
+
         return criterion.get("metWhen") == "YES" and bool(_BUSINESS_WORDS.search(text)) and not _PRE_FOUNDER_WORDS.search(text)
+
     if kind == "ANY_OF":
         return all(any(_presumes_business(c) for c in o["criteria"]) for o in criterion.get("options") or [])
+
     return False
 
 
 def _excluding(criterion: dict[str, Any]) -> bool:
     kind = criterion["kind"]
+
     return (
         kind == "EXCLUDED_STATUS"
         or (kind == "ASK" and criterion.get("metWhen") == "NO")
@@ -1472,10 +1814,13 @@ def _pre_founder_only(criterion: dict[str, Any]) -> bool:
     """예비창업자에게만 해당할 수 있는 문장(「예비창업자의 경우 …」「창업 예정」)으로 만든 제외·질문 조건인지. 예비창업자와 다른 신청자를
     함께 지목한 문장(「예비창업자 또는 X」)은 「…의 경우」로 범위를 좁히지 않았으면 예비창업자 전용이 아닙니다."""
     text = _text_of(criterion)
+
     if _PRE_FOUNDER_AND_OTHERS.search(text) and not _PRE_FOUNDER_SCOPE.search(text):
         return False
+
     if _excluding(criterion):
         return bool(_PRE_FOUNDER_WORDS.search(text))
+
     return criterion["kind"] == "ASK" and bool(_PRE_FOUNDER_SCOPE.search(text))
 
 
@@ -1489,9 +1834,12 @@ _GROUP_WORDS = re.compile(r"예비|기\s*창업|창업\s*기업|초기|도약|�
 def _common_exclusion(criterion: dict[str, Any], text: str, group_names: list[str]) -> bool:
     """제외 조건의 근거가 대상군을 지목하지 않는 제외 머리말 아래에 있고, 문장 자체도 대상군(이름·대상군 낱말)을 지목하지 않는지."""
     heading = exclusion_heading(criterion.get("quote"), text)
+
     if heading is None or _GROUP_WORDS.search(heading) or any(n in _norm(heading) for n in group_names if len(n) >= 2):
         return False
+
     quote = _without_term_names(_norm(criterion.get("quote") or ""), group_names)
+
     return not any(n in quote for n in group_names if len(n) >= 2) and not _GROUP_WORDS.search(quote)
 
 
@@ -1501,9 +1849,11 @@ _TERM_AFTER_NAME = "(?=지원센터|센터|제외업종|지원사업|업종|법)
 
 def _without_term_names(quote: str, group_names: list[str]) -> str:
     """공백을 뺀 근거 문장에서 대상군 이름이 다른 것의 이름 앞부분으로만 쓰인 곳을 지웁니다(대상군을 지목한 것이 아님)."""
+
     for name in group_names:
         if len(name) >= 2:
             quote = re.sub(re.escape(name) + _TERM_AFTER_NAME, "", quote)
+
     return quote
 
 
@@ -1519,31 +1869,45 @@ def check_placement(common: list[dict[str, Any]], groups: list[dict[str, Any]], 
     pre_founder = _pre_founder_path(common) or any(_pre_founder_group(g) or _pre_founder_path(g["criteria"]) for g in groups)
     every_group_pre = bool(groups) and all(_pre_founder_group(g) for g in groups)
     checked = []
+
     for criterion in common:
         reasons = []
+
         if pre_founder and _presumes_business(criterion) and not _pre_founder_path([criterion]):
             reasons.append(PLACEMENT)
+
         if not every_group_pre and _pre_founder_only(criterion):
             reasons.append(SCOPE)
+
         checked.append(_Builder.flag(criterion, reasons) if reasons else criterion)
+
     names = {g["id"]: _norm(g["name"]) for g in groups}
+
     for group in groups:
         own = names[group["id"]]
         others = [n for gid, n in names.items() if gid != group["id"] and len(n) >= 2 and n not in own and own not in n]
         fixed = []
+
         for criterion in group["criteria"]:
             reasons = []
+
             if not _pre_founder_group(group) and _pre_founder_only(criterion):
                 reasons.append(SCOPE)
+
             if _excluding(criterion):
                 said = _norm(f"{criterion.get('quote') or ''} {exception_clause(criterion.get('quote'), text) or ''}")
+
                 if any(n in said for n in others):
                     reasons.append(OTHER_GROUP)
+
             if criterion.get("options") and len(groups) >= 2:
                 options = [o | {"criteria": _held_in_option(o["criteria"], text, list(names.values()))} for o in criterion["options"]]
                 criterion = criterion | {"options": options}
+
             fixed.append(_Builder.flag(criterion, reasons) if reasons else criterion)
+
         group["criteria"] = fixed
+
     return checked
 
 
@@ -1567,21 +1931,29 @@ def _same_key(criterion: dict[str, Any]) -> str:
 def _moved_common_exclusions(common: list[dict[str, Any]], groups: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
     """대상군이 둘 이상일 때 대상군을 지목하지 않는 공통 제외 단락의 제외 조건을 대상군에서 공통으로 옮깁니다(같은 것은 한 번만).
     groups는 제자리에서 고치고 새 공통을 돌려줍니다."""
+
     if len(groups) < 2:
         return common
+
     names = [_norm(g["name"]) for g in groups]
     moved = []
+
     for group in groups:
         kept = []
+
         for criterion in group["criteria"]:
             (moved if _movable_exclusion(criterion, text, names) else kept).append(criterion)
+
         group["criteria"] = kept
+
     seen = {_same_key(c) for c in common}
     out = list(common)
+
     for criterion in moved:
         if _same_key(criterion) not in seen:
             seen.add(_same_key(criterion))
             out.append(criterion)
+
     return out
 
 
@@ -1592,12 +1964,15 @@ def _held_in_option(criteria: list[dict[str, Any]], text: str, group_names: list
 
 def startup_frame(payload: dict[str, Any], reading: Any, regions: Any) -> dict[str, Any] | None:
     """AI 읽기 → 창업지원 틀. 창업 지원이 아니라고 읽었으면 None."""
+
     if not reading.answer["relevant"]:
         return None
+
     text = str(payload.get("text") or "")
     builder = _Builder(reading, text, regions, startup=True, record=payload.get("record"), jurisdiction=agency_sigungu(payload, regions))
     reference = builder.reference()
     common, groups, preferences, notes = builder.build(reference)
+
     return repair(
         {
             "schema": "startup-support-judgment.v1",
@@ -1618,6 +1993,7 @@ KST = timezone(timedelta(hours=9))  # 한국은 일광 절약 시간이 없어 �
 def uses_judging_date(frame: dict[str, Any] | None) -> bool:
     """기준일을 대신 정한 틀인지(접수 시작일·판정일·접수 마감일, 또는 「신청일 기준」 — 안내 문장 머리말로 표시). 이런 틀은 검수 전 자동
     통과로 내보내지 않습니다."""
+
     return bool(frame) and any(n["kind"] == "OTHER" and n["text"].startswith(JUDGING_DATE_NOTE) for n in frame.get("notes") or [])
 
 
@@ -1627,6 +2003,7 @@ def judging_day() -> date:
 
 
 _DATE = r"(20\d{2})[-.]?(\d{2})[-.]?(\d{2})"
+
 # 신청 기간 칸 글자가 기간 하나뿐일 때만(「20260123 ~ 20260202」, 기업마당 「2026-10-16 ~ 2026-11-03」). 여러 구간·「예산 소진 시까지」는 모름
 _ONE_PERIOD = re.compile(rf"\s*{_DATE}\s*~\s*{_DATE}\s*")
 PERIOD_TEXT_FIELDS = ("aplyYmd", "reqstBeginEndDe")  # 온통청년·기업마당 신청 기간 칸
@@ -1650,13 +2027,17 @@ def policy_apply_period(policy: dict[str, Any]) -> tuple[str | None, str | None]
     이벤트 schedule과 기준일 대체(fallback_reference)가 같은 값을 씁니다."""
     record = policy.get("record") or {}
     start, end = _day(record.get("pbanc_rcpt_bgng_dt")), _day(record.get("pbanc_rcpt_end_dt"))
+
     if start or end:
         return start, end
+
     for key in PERIOD_TEXT_FIELDS:
         if (found := _ONE_PERIOD.fullmatch(str(record.get(key) or ""))) is not None:
             first, last = _real_day(*found.groups()[:3]), _real_day(*found.groups()[3:])
+
             if first and last and first <= last:
                 return first, last
+
     return None, None
 
 
@@ -1664,13 +2045,19 @@ def fallback_reference(payload: dict[str, Any], today: date | None = None) -> tu
     """원문에 공고일·기준일이 없을 때 대신 쓸 기준일과 그 설명: 접수 시작일 → 판정일(판정일이 접수 마감 뒤면 접수 마감일).
     (리뷰 2026-10-23: 접수 기간이 이벤트 schedule에 있는데 틀은 「기준일 없음, 판정일」이라고 말했고, 마감 뒤 판정일을 썼음)"""
     start, end = policy_apply_period(payload)
+
     if start:
         day = date.fromisoformat(start)
+
         return day, f"접수 시작일({day.isoformat()})"
+
     day = today or judging_day()
+
     if end and day > date.fromisoformat(end):
         last = date.fromisoformat(end)
+
         return last, f"판정일이 접수 마감 뒤라 접수 마감일({last.isoformat()})"
+
     return day, f"판정일({day.isoformat()})"
 
 
@@ -1682,6 +2069,7 @@ def _application_rule(reading: Any, text: str) -> bool:
     """자격 기준일이 신청일인지: AI가 APPLICATION으로 읽었거나, 기준일 문구 없음(NONE)으로 읽었는데 원문에 「신청일 기준」류 말이 있음
     (policy/v7 이전 읽기에는 APPLICATION 값이 없음)."""
     rule = reading.answer["referenceRule"]
+
     return rule == "APPLICATION" or (rule == "NONE" and bool(_APPLICATION_DAY.search(unicodedata.normalize("NFKC", text))))
 
 
@@ -1694,30 +2082,41 @@ def space_frame(payload: dict[str, Any], reading: Any, regions: Any, *, today: d
     - 「신청일 기준」이면 같은 순서(공고일 → 접수 시작일 → 판정일)의 날짜를 쓰고, 기준일에 기대는 조건은 확인 필요(사유 「신청일 기준」)
     - 찍힌 기준일(EXPLICIT)이 있다거나 AI가 공고일·기준일 날짜를 적었는데 근거 문장으로 확인하지 못했으면 None: 원문에 날짜가 있을
       가능성이 높아 판정일로 바꾸면 틀린 값이 됨(보내지 않음, 지금과 같음)"""
+
     if not reading.answer["relevant"]:
         return None
+
     text = str(payload.get("text") or "")
     builder = _Builder(reading, text, regions, startup=False, record=payload.get("record"), jurisdiction=agency_sigungu(payload, regions))
     application = _application_rule(reading, text)
     reference = builder.reference()
     used = None  # 대신 정한 날짜의 설명
+
     if reference is None and reading.answer["referenceRule"] != "EXPLICIT":
         reference = builder.announced()  # 「공고일 기준」이나 문구 없음: 공고일. 찍힌 기준일을 확인하지 못했으면 공고일로 바꾸지 않음(리뷰 2026-10-22)
+
         if reference is not None and application:
             used = f"공고일({reference.isoformat()})"
+
     claimed = any((reading.answer.get(k) or {}).get("date") for k in ("announcedOn", "referenceDate"))
+
     if reference is None and (reading.answer["referenceRule"] == "EXPLICIT" or claimed):
         return None
+
     if reference is None:
         reference, used = fallback_reference(payload, today)
+
     note = None
+
     if application and used:
         builder.date_reason = f"{APPLICATION_DAY}: 신청하는 날이 사람마다 달라 {used}을 기준일로 썼습니다. {NO_REFERENCE_DATE}"
         note = f"{JUDGING_DATE_NOTE} 원문이 「신청일 기준」이라 신청하는 날마다 결과가 달라질 수 있어 {used}을 기준일로 썼습니다."
     elif used:
         builder.date_reason = f"원문에 공고일·기준일이 없어 {used}을 기준일로 썼습니다. {NO_REFERENCE_DATE}"
         note = f"{JUDGING_DATE_NOTE} 원문에 공고일·기준일이 없어 {used}을 기준일로 썼습니다."
+
     common, groups, preferences, notes = builder.build(reference)
+
     if note:
         notes.append(
             {
@@ -1728,6 +2127,7 @@ def space_frame(payload: dict[str, Any], reading: Any, regions: Any, *, today: d
                 "page": None,
             }
         )
+
     return repair(
         {
             "schema": "business-space-judgment.v1",

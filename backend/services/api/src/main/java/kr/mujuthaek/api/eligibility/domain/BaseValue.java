@@ -1,15 +1,10 @@
 package kr.mujuthaek.api.eligibility.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.util.UUID;
-import kr.mujuthaek.api.eligibility.rule.BaseValueKind;
+import kr.mujuthaek.api.eligibility.rule.enums.BaseValueKind;
 
-/** 판정 기준값 한 칸 (4-08). 연도가 바뀌면 마이그레이션으로 행만 추가해요. 읽기만 하고 앱에서 바꾸지 않아요. */
+// 판정 기준값 한 칸 (4-08). 연도가 바뀌면 마이그레이션으로 행만 추가해요. 읽기만 하고 앱에서 바꾸지 않아요
 @Entity
 @Table(schema = "eligibility", name = "base_values")
 public class BaseValue {

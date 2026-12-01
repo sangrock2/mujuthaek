@@ -19,12 +19,16 @@ def event_id(source: str, scope: str, sha256: str) -> str:
 
 def ready_event(source: str, scope: str, s3_key: str, sha256: str, data_date: date, file_name: str | None = None, rows: int | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {"source": source, "scope": scope, "s3Key": s3_key, "sha256": sha256, "dataDate": data_date.isoformat()}
+
     if file_name is not None:
         payload["fileName"] = file_name
+
     if rows is not None:
         payload["rows"] = rows
+
     event = new_event(EVENT_TYPE, "collector", payload)
     event["eventId"] = event_id(source, scope, sha256)
+
     return event
 
 
@@ -41,4 +45,5 @@ def record(conn, event: dict[str, Any], resend: bool = False) -> bool:
         f"insert into outbox (event_id, event_type, schema_version, payload) values (%s, %s, %s, %s) on conflict (event_id) {conflict}",
         (event["eventId"], event["eventType"], event["schemaVersion"], Jsonb(event)),
     )
+
     return cur.rowcount == 1

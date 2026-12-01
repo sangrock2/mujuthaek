@@ -43,27 +43,38 @@ def _atom(ctx: Context, item: dict[str, Any], node: dict[str, Any], quote: str |
     attribute, op, value, subject = node["attribute"], node["operator"], node["value"], node.get("subject")
     span = bounds(node)
     new = lambda: ctx.new_id(item["id"])  # noqa: E731
+
     if attribute == "AGE_YEARS" and span and subject in ("APPLICANT", "REPRESENTATIVE"):
         if span[0] is not None and span[1] is not None and span[0] > span[1]:
             return ask_whole(ctx, item, quote, INVERTED)  # 거꾸로 된 범위는 틀 읽기가 틀 전체를 거절함
+
         return {**base_fields(new(), "AGE", quote), "minAge": as_int(span[0]), "maxAge": as_int(span[1])}
+
     if attribute == "NATIONALITY_CODE" and op in ("EQ", "IN"):
         codes = value if isinstance(value, list) else [value]
+
         return {**base_fields(new(), "NATIONALITY", quote), "countryCodes": list(dict.fromkeys(codes))}
+
     if attribute in ("RESIDENCE_REGION_CODE", "BUSINESS_REGION_CODE") and op in ("EQ", "IN"):
         codes = value if isinstance(value, list) else [value]
         basis = "RESIDENCE" if attribute == "RESIDENCE_REGION_CODE" else "BUSINESS_SITE"
+
         return {**base_fields(new(), "REGION", quote), "basis": basis, "regionCodes": list(dict.fromkeys(codes))}
+
     if attribute == "BUSINESS_REGISTERED" and op == "EQ" and isinstance(value, bool):
         return {**base_fields(new(), "BUSINESS_REGISTRATION", quote), "require": "REGISTERED" if value else "NOT_REGISTERED", "closedWithinYears": None}
+
     if attribute == "BUSINESS_AGE_MONTHS" and span and span[0] is not None and span[1] is None and span[0] >= 1:
         return {**base_fields(new(), "BUSINESS_CAREER", quote), "minMonths": int(span[0]), "withinYears": None}
+
     if attribute == "INDUSTRY_CODE" and op in ("EQ", "IN", "NE", "NOT_IN"):
         codes = [str(c) for c in (value if isinstance(value, list) else [value])]
         name = str((node.get("benchmark") or {}).get("standardName") or "")
         revision = next((number for pattern, number in REVISIONS if pattern.search(name)), None)
+
         if revision is None or not all(re.fullmatch(r"[0-9]{2,5}", c) for c in codes):
             return None
+
         return {
             **base_fields(new(), "INDUSTRY", quote),
             "mode": "ONLY" if op in ("EQ", "IN") else "EXCLUDE",
@@ -71,6 +82,7 @@ def _atom(ctx: Context, item: dict[str, Any], node: dict[str, Any], quote: str |
             "codes": list(dict.fromkeys(codes)),
             "maybeCodes": [],
         }
+
     return None
 
 
@@ -78,6 +90,7 @@ def _simplify(criterion: Criterion) -> Criterion:
     """「주소지 또는 사업장이 ○○」(같은 지역의 주소지 길과 사업장 길) → 지역 하나(RESIDENCE_OR_BUSINESS_SITE)."""
     options = criterion["options"]
     regions = [o["criteria"][0] for o in options if len(o["criteria"]) == 1 and o["criteria"][0]["kind"] == "REGION"]
+
     if len(options) == 2 and len(regions) == 2 and {r["basis"] for r in regions} == {"RESIDENCE", "BUSINESS_SITE"}:
         if sorted(regions[0]["regionCodes"]) == sorted(regions[1]["regionCodes"]):
             return {
@@ -86,19 +99,25 @@ def _simplify(criterion: Criterion) -> Criterion:
                 "basis": "RESIDENCE_OR_BUSINESS_SITE",
                 "regionCodes": regions[0]["regionCodes"],
             }
+
     return criterion
 
 
 def _text(ctx: Context, item: dict[str, Any], text: str, reasons: list[str]) -> Made | None:
     """신청 제한 문장 → 신청 제한 사유. 코드에 없는 제한 낱말(파산·형 집행·불법·계약 해지 등)이 함께 있으면 그 사유는 판정되지 않으므로 inReview."""
+
     if not LIMIT_WORDS.search(text):
         return None
+
     codes = [code for pattern, code in EXCLUDED_WORDS if pattern.search(text)]
+
     if not codes:
         return None
+
     excluded = {**base_fields(ctx.new_id(item["id"]), "EXCLUDED_STATUS", text), "anyOf": codes}
     extra = ["제한 문장에 코드로 옮기지 못한 사유가 함께 있습니다"] if OTHER_LIMITS.search(text) else []
     ctx.flag(excluded, [*reasons, *extra])
+
     return [excluded], []
 
 

@@ -38,13 +38,16 @@ def _properties(event_id: str, event_type: str, occurred_at: str | None = None):
     import pika
 
     timestamp = None
+
     if isinstance(occurred_at, str):
         try:
             occurred = datetime.fromisoformat(occurred_at)
+
             if occurred.tzinfo is not None:
                 timestamp = max(0, int(occurred.timestamp()))
         except (ValueError, OSError, OverflowError):
             pass
+
     return pika.BasicProperties(
         content_type="application/json",
         content_encoding="utf-8",
@@ -68,6 +71,7 @@ def open_channel(connection):
         channel.exchange_declare(exchange=EXCHANGE, passive=True)
     else:
         channel.exchange_declare(exchange=EXCHANGE, exchange_type="topic", durable=True)
+
     return channel
 
 
@@ -81,14 +85,17 @@ def relay_once(conn, channel, limit: int = BATCH_SIZE) -> int:
     from pika.exceptions import NackError, UnroutableError
 
     sent = 0
+
     with conn.transaction():
         rows = conn.execute(
             "select event_id, event_type, payload from outbox where published_at is null "
             "order by attempts, created_at limit %s for update skip locked",
             (limit,),
         ).fetchall()
+
         for event_id, event_type, payload in rows:
             event = json.loads(payload) if isinstance(payload, str) else payload
+
             try:
                 channel.basic_publish(
                     exchange=EXCHANGE,
@@ -98,11 +105,12 @@ def relay_once(conn, channel, limit: int = BATCH_SIZE) -> int:
                     mandatory=True,
                 )
             except (NackError, UnroutableError) as error:
-                # The channel is usable. Keep this row and let other routes make progress.
+                # The channel is usable. Keep this row and let other routes make progress
                 (attempts,) = conn.execute(
                     "update outbox set attempts = attempts + 1 where event_id = %s returning attempts",
                     (event_id,),
                 ).fetchone()
+
                 if attempts == 1 or attempts == 10 or attempts == 100:
                     log.warning(
                         "Outbox delivery retained",
@@ -112,10 +120,13 @@ def relay_once(conn, channel, limit: int = BATCH_SIZE) -> int:
                             "attempts": attempts,
                         },
                     )
+
                 continue
+
             conn.execute(
                 "update outbox set published_at = now(), attempts = attempts + 1 where event_id = %s",
                 (event_id,),
             )
             sent += 1
+
     return sent

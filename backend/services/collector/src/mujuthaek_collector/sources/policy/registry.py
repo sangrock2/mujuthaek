@@ -22,11 +22,14 @@ def build_policy_sources(settings: PolicySettings) -> dict[str, PolicySource]:
     ]
     by_code = {s.code: s for s in sources}
     assert list(by_code) == POLICY_ORDER, "POLICY_ORDER와 정책 출처 목록이 달라요"
+
     return by_code
 
 
 def get_policy(code: str, settings: PolicySettings) -> PolicySource:
     sources = build_policy_sources(settings)
+
     if code not in sources:
         raise SystemExit(f"모르는 정책 출처예요: {code} (가능: {', '.join(POLICY_ORDER)})")
+
     return sources[code]

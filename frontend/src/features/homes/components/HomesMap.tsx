@@ -24,10 +24,10 @@ import { routes } from "@/shared/lib/routes";
 import type { HomeMapPin } from "@/features/homes/mocks/homes";
 
 type Props = {
-  /** 처음 보여줄 지역 (찾아볼 지역) */
+  // 처음 보여줄 지역 (찾아볼 지역)
   regionCodes: string[];
   tenure: "RENT" | "BUY";
-  /** 맞춤 목록에서 받은 공고별 판정 */
+  // 맞춤 목록에서 받은 공고별 판정
   verdictOf: (id: string) => ListingVerdict | undefined;
   className?: string;
 };
@@ -42,13 +42,13 @@ const pinClass: Record<PinTone, string> = {
 const pinBase =
   "rounded-pill cursor-pointer border-0 px-[10px] py-[6px] text-[13px] font-extrabold whitespace-nowrap shadow-[0_4px_10px_rgba(25,31,40,0.2)]";
 
-/** 공고 핀: 제목 + 종류·마감 두 줄 */
+// 공고 핀: 제목 + 종류·마감 두 줄
 const noticePin =
   "flex max-w-[200px] cursor-pointer flex-col items-start gap-[1px] rounded-[12px] border-0 px-[10px] py-[6px] text-left shadow-[0_4px_10px_rgba(25,31,40,0.2)]";
 
 const panel = "rounded-card bg-placeholder-bg relative overflow-hidden";
 
-/** 지도 위 버튼 하나 (카카오 CustomOverlay 내용). 둘째 줄이 있으면 작게 */
+// 지도 위 버튼 하나 (카카오 CustomOverlay 내용). 둘째 줄이 있으면 작게
 function overlayButton(
   lines: [string, string?],
   className: string,
@@ -59,8 +59,10 @@ function overlayButton(
   el.type = "button";
   el.className = className;
   const [main, sub] = lines;
-  if (sub === undefined) el.textContent = main;
-  else {
+
+  if (sub === undefined) {
+    el.textContent = main;
+  } else {
     const title = document.createElement("span");
     title.className = "block max-w-full truncate text-[13px] font-extrabold";
     title.textContent = main;
@@ -69,12 +71,14 @@ function overlayButton(
     meta.textContent = sub;
     el.append(title, meta);
   }
+
   el.setAttribute("aria-label", label);
   el.addEventListener("click", onClick);
+
   return el;
 }
 
-/** 실제 지도: 카카오맵 + GET /notices/map. 움직임을 멈추면 그 범위를 다시 받아요 */
+// 실제 지도: 카카오맵 + GET /notices/map. 움직임을 멈추면 그 범위를 다시 받아요
 function KakaoHomesMap({ regionCodes, tenure, verdictOf, className }: Props) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
@@ -83,6 +87,7 @@ function KakaoHomesMap({ regionCodes, tenure, verdictOf, className }: Props) {
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState<MapView | null>(null);
   const q = useNoticeMap(view, tenure);
+
   // 처음 연 지역만 써요 (지역을 바꿔도 사용자가 옮긴 지도는 그대로)
   const [start] = useState(() => initialCenter(regionCodes));
 
@@ -92,13 +97,17 @@ function KakaoHomesMap({ regionCodes, tenure, verdictOf, className }: Props) {
       (k) => alive && setMaps(k),
       () => alive && setFailed(true),
     );
+
     return () => {
       alive = false;
     };
   }, []);
 
   useEffect(() => {
-    if (!maps || !box.current) return;
+    if (!maps || !box.current) {
+      return;
+    }
+
     const m = new maps.Map(box.current, {
       center: new maps.LatLng(start.lat, start.lng),
       level: start.level,
@@ -118,16 +127,21 @@ function KakaoHomesMap({ regionCodes, tenure, verdictOf, className }: Props) {
     maps.event.addListener(m, "idle", onIdle);
     onIdle();
     setMap(m);
+
     return () => maps.event.removeListener(m, "idle", onIdle);
   }, [maps, start]);
 
   // 핀 · 묶음 다시 그리기
   const data: NoticeMapResponse | undefined = q.data;
   useEffect(() => {
-    if (!maps || !map || !data) return;
+    if (!maps || !map || !data) {
+      return;
+    }
+
     const overlays: KakaoOverlay[] = [
       ...data.pins.map((p) => {
         const tone: PinTone = verdictOf(p.id) ?? "unknown";
+
         return new maps.CustomOverlay({
           position: new maps.LatLng(p.lat, p.lng),
           content: overlayButton(
@@ -144,6 +158,7 @@ function KakaoHomesMap({ regionCodes, tenure, verdictOf, className }: Props) {
       ...data.clusters.map((c) => {
         const at = new maps.LatLng(c.lat, c.lng);
         const name = c.regionName ?? "지역 미확인";
+
         return new maps.CustomOverlay({
           position: at,
           content: overlayButton(
@@ -157,6 +172,7 @@ function KakaoHomesMap({ regionCodes, tenure, verdictOf, className }: Props) {
       }),
     ];
     overlays.forEach((o) => o.setMap(map));
+
     return () => overlays.forEach((o) => o.setMap(null));
   }, [maps, map, data, verdictOf, router]);
 
@@ -194,9 +210,10 @@ const mockTone: Record<HomeMapPin["tone"], string> = {
   check: pinClass.check,
 };
 
-/** 목업: 그림 위에 예시 핀 */
+// 목업: 그림 위에 예시 핀
 function MockHomesMap({ verdictOf, className }: Props) {
   const { data } = useHomes();
+
   return (
     <div aria-label="공고 위치 지도" role="img" className={cn(panel, className)}>
       <span

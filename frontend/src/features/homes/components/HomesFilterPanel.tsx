@@ -4,7 +4,7 @@ import { filterGroups, moveInModes, sortOptions, type SortOption } from "@/featu
 import type { HomesFilters } from "@/features/homes/useHomesFilters";
 import { cn } from "@/shared/lib/cn";
 
-/** 입주 방식 · (모바일) 정렬 · 유형 · 내 판정 · 필터 초기화. 웹 왼쪽 칸과 모바일 필터 시트가 같이 써요 */
+// 입주 방식 · (모바일) 정렬 · 유형 · 내 판정 · 필터 초기화. 웹 왼쪽 칸과 모바일 필터 시트가 같이 써요
 export function HomesFilterPanel({
   filters,
   onReset,
@@ -12,9 +12,9 @@ export function HomesFilterPanel({
   compact,
 }: {
   filters: HomesFilters;
-  /** 필터 초기화 (지역까지 처음으로) */
+  // 필터 초기화 (지역까지 처음으로)
   onReset: () => void;
-  /** 정렬도 여기서 고르기 (모바일. 웹은 목록 위에 따로 있어요) */
+  // 정렬도 여기서 고르기 (모바일. 웹은 목록 위에 따로 있어요)
   withSort?: boolean;
   compact?: boolean;
 }) {
@@ -22,6 +22,7 @@ export function HomesFilterPanel({
     // 유형은 임대 유형이라 빌려서 들어가기에서만 보여요
     (g) => g.key !== "type" || filters.mode === "빌려서 들어가기",
   );
+
   return (
     <>
       <div
@@ -31,6 +32,7 @@ export function HomesFilterPanel({
       >
         {moveInModes.map((m) => {
           const on = m === filters.mode;
+
           return (
             <button
               key={m}

@@ -92,6 +92,7 @@ class PolicyContext:
 
     def warn_once(self, key: str, message: str) -> None:
         """같은 이유(도메인 차단 등)는 회차에 한 번만 남겨요. 보조금24는 1만 건이 모두 같은 이유로 막혀서요."""
+
         if key not in self.noted:
             self.noted.add(key)
             self.warn(message)
@@ -114,6 +115,7 @@ def run_policy_source(
     run_id = store.start_run(source.code)
     ctx = PolicyContext(source, MaskedFetcher(api, source.secrets()), web, store, files, settings, today or date.today(), run_id, result)
     log.info("정책 수집 시작", extra={"source": source.code, "recheck": recheck})
+
     if not source.api_key:
         result.status = "FAILED"
         ctx.warn(f"{source.key_env} 환경 변수가 없어 {source.name}을(를) 수집하지 않았어요")
@@ -121,8 +123,10 @@ def run_policy_source(
         try:
             sync_list(ctx, recheck=recheck)
             queue = store.queued_policies(source.code, settings.detail_limit)
+
             if queue:
                 prefetch(ctx, queue)
+
             for policy in queue:
                 process_safely(ctx, policy)
         except BlockedError as error:
@@ -132,8 +136,10 @@ def run_policy_source(
             result.status = "FAILED"
             ctx.warn(f"예상 못한 오류: {type(error).__name__}: {error}")
             log.error("정책 수집 실패", extra={"source": source.code, "error": mask(repr(error), source.secrets())})
+
     store.finish_run(run_id, result.status, result.new_count, result.warnings)
     log.info("정책 수집 끝", extra={"source": source.code, "status": result.status, "new": result.new_count})
+
     return result
 
 
@@ -144,9 +150,11 @@ def sync_list(ctx: PolicyContext, *, recheck: bool = False) -> None:
     known = store.known_policies(source.code)
     seen: set[str] = set()
     added = changed = skipped = dropped = 0
+
     for segment in source.segments():
         label = f"{source.name}{f' [{segment}]' if segment else ''}"
         fetched = 0
+
         for page in range(1, ctx.settings.max_pages + 1):
             try:
                 result = source.fetch_list(ctx.api, page, segment)
@@ -155,17 +163,23 @@ def sync_list(ctx: PolicyContext, *, recheck: bool = False) -> None:
                 ctx.result.status = "FAILED"
                 ctx.warn(f"{label} 목록 {page}페이지를 읽지 못해 목록 읽기를 멈춰요: {error}")
                 break
+
             if page == 1 and not result.count:
                 ctx.warn(f"{label} 목록이 비어 있어요 (API 응답 모양이나 검색 조건 확인)")
+
             dropped += result.count - len(result.items)
+
             for item in result.items:
                 if item.policy_id in seen:
                     continue
+
                 seen.add(item.policy_id)
                 entry = known.get(item.policy_id)
+
                 # 상가 모집은 수집하지 않아요 (base.SHOP_RECRUIT)
                 wanted = source.wanted(item) and not shop_recruitment(item.title) and not source.closed(item, ctx.today)
                 kind = source.classify(item.title, item.record)  # 지원 정책(BENEFIT·STARTUP_SUPPORT) / 사업공간 모집(SPACE_RECRUITMENT)
+
                 if entry is None:
                     register(ctx, item, opened(ctx, item, kind) if wanted else SKIPPED, kind)
                     added += wanted
@@ -182,14 +196,18 @@ def sync_list(ctx: PolicyContext, *, recheck: bool = False) -> None:
                     status = opened(ctx, item, kind) if entry.status == SKIPPED else PENDING
                     store.requeue_policy(entry.id, item.title, item.marker, item.record, kind, status)
                     changed += status == PENDING
+
             # 페이지 넘김은 응답에 온 항목 수로 판단해요 (ID가 없어 버린 항목 포함)
             fetched += result.count
+
             if not result.count or result.count < source.page_size or (result.total is not None and fetched >= result.total):
                 break
         else:
             ctx.warn(f"{label} 목록이 {ctx.settings.max_pages}페이지를 넘어서 나머지는 읽지 않았어요")
+
     if dropped:
         ctx.warn(f"{source.name} 목록에서 정책 ID가 없는 항목 {dropped}건을 건너뛰었어요 (API 응답 확인)")
+
     log.info("정책 목록", extra={"source": source.code, "listed": len(seen), "new": added, "changed": changed, "skipped": skipped})
 
 
@@ -208,6 +226,7 @@ def register(ctx: PolicyContext, item: PolicyItem, status: str = PENDING, kind: 
 
 def prefetch(ctx: PolicyContext, queue: list[PolicyRow]) -> None:
     """상세를 한꺼번에 받을 수 있는 출처(보조금24)는 미리 받아 둬요. 실패하면 정책마다 받아요."""
+
     try:
         ctx.source.prefetch(ctx.api, [policy.policy_id for policy in queue])
     except (ParseError, ApiError) as error:
@@ -248,28 +267,36 @@ def process_policy(ctx: PolicyContext, policy: PolicyRow) -> bool:
     wants_documents = source.needs_documents(detail.record)
     candidates = [Candidate(f, "API", detail.detail_url) for f in detail.files] if wants_documents else []
     origin = OriginResult()
+
     if wants_documents and not any(explains(c.file) for c in candidates):  # API 첨부가 없거나 서식·포스터뿐이면 원문 화면에서 공고문을 찾아요
         origin = from_origin(ctx, detail, item.title)
         candidates += origin.candidates
+
     # 마지막 시도엔 다시 받지 않고, 받지 못한 첨부는 이전 버전의 같은 첨부(주소, 없으면 이름)를 이어 써요(없으면 그 파일 없이)
     retry_later = policy.attempts + 1 < MAX_ATTEMPTS
     earlier = [] if retry_later or not policy.latest_version else ctx.store.latest_files(policy.id)
     saved = collect_files(ctx, candidates, retry_later=retry_later, earlier=earlier)
 
     body = source.body_text(detail.record)
+
     # 원문 화면 글자는 비교에서 빼요. 조회수·방문자 수·오늘 날짜가 섞여 있어서, 넣으면 열 때마다 새 버전이 돼요
     new_hash = content_hash(body, [f.file_hash for f, _ in saved])
     latest = ctx.store.latest_hash(policy.id)
+
     # 원문 본문을 처음 얻었으면 내용이 같아도 새 버전을 만들어요 (지난 버전엔 원문 본문이 없었음: 원문을 새로 읽게 된 출처 등)
     gained_origin = origin.text is not None and latest is not None and latest[2] != st.OK
+
     if latest and latest[1] == new_hash and not gained_origin:
         ctx.store.mark_done(policy.id)  # 목록 수정일만 바뀌고 내용은 같음
+
         return False
+
     version = (latest[0] if latest else 0) + 1
 
     for f, data in saved:  # 원본은 DB 트랜잭션 전에 S3에 올려요 (실패하면 그 정책은 다음 회차에 다시 시도)
         if data is None:  # 이어 쓴 이전 첨부: 원본·보관 기한을 그대로 함께 써요
             continue
+
         f.s3_key = ctx.files.put(object_key(source.code, policy.policy_id, version, f.idx, f.name), data, content_type(FileRef(f.name, "", 0).ext))
 
     fields = policy_fields(source, item, detail)
@@ -277,6 +304,7 @@ def process_policy(ctx: PolicyContext, policy: PolicyRow) -> bool:
     document_state = document_status(candidates, saved, origin_state) if wants_documents else st.NOT_NEEDED
     full_text = compose_full_text(source, policy, detail, source.ai_text(detail.record), saved, origin.text)
     long_text_key = None
+
     if len(full_text) > MAX_TEXT_CHARS:
         long_text_key = ctx.files.put(text_key(source.code, policy.policy_id, version), full_text.encode("utf-8"), content_type("txt"))
 
@@ -335,6 +363,7 @@ def process_policy(ctx: PolicyContext, policy: PolicyRow) -> bool:
         )
     )
     log.info("정책 새 버전 저장", extra={"source": source.code, "policy": policy.policy_id, "version": version, "files": len(saved)})
+
     return True
 
 
@@ -345,17 +374,21 @@ def keep_public_links(ctx: PolicyContext, policy: PolicyRow, detail: PolicyDetai
     """화면 링크가 되는 원문·신청 주소는 http(s) 주소만 남겨요(core/links.py, 2026-11-16 보안 감사 L-4). 출처 API 값을 그대로 옮기면
     javascript:·data: 주소나 사용자 정보가 든 주소도 「신청하러 가기」 링크로 나갔어요. 아닌 값은 비우고(링크 없음) 로그를 남겨요.
     회차 경고는 같은 칸마다 한 번만 남겨요(한 출처의 여러 정책이 같은 모양이면 경고가 쌓이지 않게). 경고에 주소 자체는 넣지 않아요."""
+
     for name, label in LINK_LABELS.items():
         value = getattr(detail, name)
         link = public_link(value)
+
         if link is None and isinstance(value, str) and value.strip():
             log.warning("http(s) 주소가 아니어서 비웠어요", extra={"source": ctx.source.code, "policy": policy.policy_id, "field": name})
             ctx.warn_once(f"link:{name}", f"{ctx.source.name} {label}가 http(s) 주소가 아니어서 비웠어요 (첫 사례 정책 ID {policy.policy_id})")
+
         setattr(detail, name, link)
 
 
 def policy_fields(source: PolicySource, item: PolicyItem, detail: PolicyDetail) -> PolicyFields:
     """출처마다 다른 칸 → 통일한 칸 (raw_policies·raw_policy_versions)."""
+
     return PolicyFields(
         title=item.title,
         summary=detail.summary,
@@ -381,23 +414,31 @@ def policy_fields(source: PolicySource, item: PolicyItem, detail: PolicyDetail) 
 
 def origin_status(detail: PolicyDetail, origin: OriginResult) -> str:
     """원문 화면 본문 상태. 원문을 아예 안 연 경우(API 첨부가 있음)와 볼 곳이 없는 경우를 나눠요."""
+
     if not origin.opened:
         return st.NOT_OPENED
+
     if origin.text:
         return st.OK
+
     if origin.checked:
         return st.NONE  # 열었지만 본문이 없거나 정책과 무관한 화면
+
     if not detail.origin_urls:
         return st.NO_SOURCE
+
     return st.BLOCKED if origin.blocked else st.FAILED
 
 
 def document_status(candidates: list[Candidate], saved: list[tuple[PolicyFile, bytes]], origin_state: str) -> str:
     """첨부 글자 상태. 첨부가 없으면 원문 상태를 따라가요 (원문이 막혔으면 첨부도 확인 못 한 거라서)."""
+
     if any(f.role == "POLICY_DOC" for f, _ in saved):
         return st.OK
+
     if not candidates:
         return origin_state if origin_state in (st.NO_SOURCE, st.BLOCKED, st.FAILED) else st.NO_SOURCE if origin_state == st.NOT_OPENED else st.NONE
+
     # 공고·안내 문서 후보가 있었는데 글자가 없으면 받기·글자 뽑기 실패, 서식·포스터만 있었으면 없음
     return st.FAILED if any(explains(c.file) for c in candidates) else st.NONE
 
@@ -425,13 +466,17 @@ def from_origin(ctx: PolicyContext, detail: PolicyDetail, title: str) -> OriginR
     첨부 링크는 attachments.origin_file_ok로 걸러요: 사이트 공통 정적 파일(접근성 인증서·전화번호부 …)과,
     정책과 관련 없는 화면(사이트 첫 화면)에서 이름이 정책과 무관한 파일은 빼요."""
     result = OriginResult(opened=True)
+
     for url in list(dict.fromkeys(detail.origin_urls))[: ctx.settings.max_origin_pages]:
         host = urllib.parse.urlsplit(url).netloc
+
         if not host:
             continue
+
         if host in ctx.blocked_hosts:
             result.blocked += 1
             continue
+
         try:
             html = ctx.web.text(url)
         except BlockedError as error:  # robots.txt 금지·403·429·대기실: 이 도메인은 이번 회차에 더 묻지 않아요
@@ -443,17 +488,22 @@ def from_origin(ctx: PolicyContext, detail: PolicyDetail, title: str) -> OriginR
             ctx.warn(f"원문을 열지 못했어요 ({url}): {error}")
             result.failed += 1
             continue
+
         result.checked.append(url)
         text = without_nul(main_text(html))
         page_relevant = bool(text and relevant(title, text))
+
         if result.text is None and page_relevant:
             result.text = OriginText(url, text)
+
         links = (
             [f for f in file_links(html, url) if origin_file_ok(f, title, page_relevant)] if ctx.source.origin_files else []
         )  # 첫 화면·하단 공통 링크는 빼요
         result.candidates += [Candidate(f, "ORIGIN_PAGE", url) for f in links]
+
         if any(explains(f) for f in links):
             return result  # 공고문이 있는 첫 화면까지만 열어요
+
     return result
 
 
@@ -469,6 +519,7 @@ def rank(candidates: list[Candidate]) -> list[Candidate]:
     """받을 첨부와 순서: 설명 문서(attachments.explains)만, 공고·안내·지침 이름이 먼저. 같은 주소는 한 번만.
     신청서·서식·포스터·명단은 AI 추출에 쓸모가 없어서 받지 않아요."""
     unique = list({c.file.url: c for c in candidates if explains(c.file)}.values())
+
     return sorted(unique, key=lambda c: (not MAIN_DOC.search(c.file.name), c.file.ext not in ("pdf", ""), c.file.index))
 
 
@@ -481,33 +532,46 @@ def collect_files(
     keep_until = add_months(ctx.today, ctx.settings.keep_months)
     saved: list[tuple[PolicyFile, bytes | None]] = []
     texts = 0
+
     for candidate in rank(candidates):
         if len(saved) >= ctx.settings.max_files or texts >= MAX_TEXT_DOCS:
             break
+
         before = _previous(earlier or [], candidate.file)
+
         try:
             data = download(ctx, candidate, retry_later=retry_later or before is not None)
         except FileUnavailable as error:
             if retry_later or before is None:
                 raise
+
             ctx.warn(f"{error} 이전 버전의 같은 첨부를 이어 써요")
             texts += bool(before.text)
             saved.append((dataclasses.replace(before, idx=len(saved)), None))
             continue
+
         if data is None:
             continue
+
         file = with_ext(candidate.file, data)
+
         if file.ext not in DOC_EXTS:  # 확장자 없이 온 파일이 그림·압축·엑셀이었어요
             continue
+
         text, status = extract_text(data, file.ext)
+
         if garbled(text):
             text, status = None, "PDF 글자가 깨짐 (글꼴에 글자 정보 없음)"
+
         text = without_nul(text)
+
         if not text:
             ctx.warn(f"첨부 글자를 읽지 못했어요 ({file.name}): {status}")
+
         texts += bool(text)
         role = "POLICY_DOC" if text else "ATTACHMENT"  # 글자를 못 뽑은 설명 문서 (스캔본 등)
         saved.append((make_saved(len(saved), file, role, candidate.found_on, data, keep_until, status, text), data))
+
     return saved
 
 
@@ -524,13 +588,16 @@ def download(ctx: PolicyContext, candidate: Candidate, *, retry_later: bool = Fa
     """첨부 원본. retry_later면 다음에 받아질 수 있는 오류(연결·5xx·점검 화면·robots.txt 잠시 못 받음)를 FileUnavailable로 올려요."""
     file = candidate.file
     host = urllib.parse.urlsplit(file.url).netloc
+
     if host in ctx.blocked_hosts:
         return None
+
     try:
         return ctx.web.download(file.url, referer=candidate.referer)
     except FileRejected as error:
         if retry_later and isinstance(error, FileNotReady):
             raise FileUnavailable(f"첨부를 잠시 받지 못했어요 ({file.name}): {error}.") from error
+
         ctx.warn(f"첨부를 받지 않았어요 ({file.name}): {error}")
     except BlockedError as error:
         ctx.blocked_hosts.add(host)
@@ -538,7 +605,9 @@ def download(ctx: PolicyContext, candidate: Candidate, *, retry_later: bool = Fa
     except httpx.HTTPError as error:
         if retry_later and transient(error):
             raise FileUnavailable(f"첨부를 잠시 받지 못했어요 ({file.name}): {error}.") from error
+
         ctx.warn(f"첨부를 받지 못했어요 ({file.name}): {error}")
+
     return None
 
 
@@ -573,17 +642,22 @@ def compose_full_text(
         "[항목]",
         body or "(항목 없음)",
     ]
+
     if origin:
         lines += [f"[원문 화면: {origin.url}]", origin.text]
+
     for f, _ in saved:
         place = "API 첨부" if f.found_on == "API" else "원문 첨부"
         lines.append(f"[{place}: {f.name}]")
+
         if f.text:
             part = focus(f.text, policy.title)  # 긴 지침서는 이 정책 부분만 (전체 글자는 raw_policy_texts에 그대로 둬요)
+
             if part is None:
                 lines.append(f"(문서가 길고({len(f.text):,}자) 정책 이름이 나오지 않아 글자를 넣지 않았어요)")
             elif part is not f.text:
                 lines += [f"(긴 문서라 정책 관련 부분만 넣었어요: {len(f.text):,}자 중 {len(part):,}자)", part]
             else:
                 lines.append(part)
+
     return "\n".join(lines)

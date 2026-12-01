@@ -9,34 +9,18 @@ import { useChatReportQueue, useSetAdminCounts } from "@/features/admin/queries"
 import { USE_MOCKS } from "@/shared/lib/api/config";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
+import {
+  CHAT_REVIEW_STATUS,
+  CHAT_REVIEW_TABS,
+  REASON,
+  MESSAGE,
+  type ChatReviewStatus,
+} from "@/features/admin/constants/chat-reviews";
 import type {
-  ChatMessageStatus,
   ChatReportGroup,
   ChatReportReason,
   ChatReviewAction,
-  ChatReviewStatus,
 } from "@/features/admin/mocks/admin-chat";
-
-const TABS: { key: ChatReviewStatus; label: string }[] = [
-  { key: "PENDING", label: "검토 전" },
-  { key: "KEPT_HIDDEN", label: "가림 유지" },
-  { key: "RESTORED", label: "다시 보임" },
-];
-
-const REASON: Record<ChatReportReason, string> = {
-  AD: "광고",
-  ABUSE: "욕설",
-  PRIVACY: "개인정보 노출",
-  FALSE_INFO: "허위 정보",
-  ETC: "기타",
-};
-
-const MESSAGE: Record<ChatMessageStatus, { label: string; cls: string }> = {
-  VISIBLE: { label: "지금 보이는 글", cls: "bg-ok-bg text-ok-text" },
-  HIDDEN_REPORTED: { label: "신고 3건으로 자동 가림", cls: "bg-check-bg text-check-text" },
-  HIDDEN_ADMIN: { label: "관리자가 가림", cls: "bg-fill text-text" },
-  DELETED: { label: "작성자가 지운 글", cls: "bg-fill text-text-sub" },
-};
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("ko-KR", {
@@ -46,19 +30,21 @@ const when = (iso: string) =>
     minute: "2-digit",
   });
 
-/** 신고 사유별 건수 (예: 광고 2 · 기타 1) */
+// 신고 사유별 건수 (예: 광고 2 · 기타 1)
 function reasonSummary(g: ChatReportGroup) {
   const n = new Map<ChatReportReason, number>();
   g.reports.forEach((r) => n.set(r.reason, (n.get(r.reason) ?? 0) + 1));
+
   return [...n.entries()].map(([k, v]) => `${REASON[k]} ${v}`).join(" · ");
 }
 
-/** 목록·상세 칸 높이: 화면에 고정하고 칸 안에서 스크롤해요(검수·정보 제보와 같은 방식) */
+// 목록·상세 칸 높이: 화면에 고정하고 칸 안에서 스크롤해요(검수·정보 제보와 같은 방식)
 const PANEL_HEIGHT = "h-[max(560px,calc(100dvh-210px))]";
 
-/** 채팅 신고 (제보·신고 화면의 한 갈래). head: 제목 줄 왼쪽 */
+// 채팅 신고 (제보·신고 화면의 한 갈래). head: 제목 줄 왼쪽
 export function AdminWebChatReports({ head }: { head: React.ReactNode }) {
-  const [tab, setTab] = useState<ChatReviewStatus>("PENDING");
+  const [tab, setTab] = useState<ChatReviewStatus>(CHAT_REVIEW_STATUS.PENDING);
+
   // 신고를 20건씩 이어 받아 글마다 묶어요(무한 스크롤)
   const queue = useChatReportQueue(tab);
   const groups = queue.groups;
@@ -88,24 +74,40 @@ export function AdminWebChatReports({ head }: { head: React.ReactNode }) {
   const { more } = queue;
   useEffect(() => {
     const end = endRef.current;
-    if (!end || !more) return;
+
+    if (!end || !more) {
+      return;
+    }
+
     const seen = new IntersectionObserver((e) => e[0]?.isIntersecting && loadMore.current(), {
       root: listRef.current,
       rootMargin: "200px",
     });
     seen.observe(end);
+
     return () => seen.disconnect();
   }, [more, list.length]);
 
   const review = async (action: ChatReviewAction) => {
-    if (!cur) return;
+    if (!cur) {
+      return;
+    }
+
     setBusy(true);
     setError(null);
+
     try {
-      if (!USE_MOCKS) await reviewChatMessage(cur.messageId, action);
+      if (!USE_MOCKS) {
+        await reviewChatMessage(cur.messageId, action);
+      }
+
       setDone({ ...done, [cur.messageId]: action });
       setSel(null);
-      if (tab === "PENDING") setCounts({ chatReports: Math.max(0, list.length - 1) });
+
+      if (tab === CHAT_REVIEW_STATUS.PENDING) {
+        setCounts({ chatReports: Math.max(0, list.length - 1) });
+      }
+
       if (!USE_MOCKS) {
         void queryClient.invalidateQueries({ queryKey: ["admin", "live", "chat-reports"] });
       }
@@ -121,8 +123,9 @@ export function AdminWebChatReports({ head }: { head: React.ReactNode }) {
       <AdminTitleRow>
         {head}
         <div role="group" aria-label="검토 상태" className="flex flex-wrap gap-[6px]">
-          {TABS.map((t) => {
+          {CHAT_REVIEW_TABS.map((t) => {
             const on = t.key === tab;
+
             return (
               <button
                 key={t.key}
@@ -179,6 +182,7 @@ export function AdminWebChatReports({ head }: { head: React.ReactNode }) {
             )}
             {list.map((g) => {
               const on = g.messageId === cur?.messageId;
+
               return (
                 <button
                   key={g.messageId}
@@ -290,7 +294,7 @@ export function AdminWebChatReports({ head }: { head: React.ReactNode }) {
               </div>
             </section>
 
-            {tab === "PENDING" && (
+            {tab === CHAT_REVIEW_STATUS.PENDING && (
               <section
                 aria-label="처리"
                 className="rounded-card bg-surface flex flex-col gap-[14px] px-[26px] py-[22px]"

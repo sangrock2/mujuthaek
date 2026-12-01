@@ -73,8 +73,10 @@ _locks = SourceLocks()  # 같은 출처만 겹치지 않게 (출처끼리는 서
 
 def make_client(source: Source, settings: Settings) -> Fetcher:
     custom = source.make_client(settings)
+
     if custom is not None:
         return custom
+
     return PoliteClient(delay_seconds=settings.delay_seconds, legacy_tls_hosts=source.legacy_tls_hosts, max_file_bytes=settings.max_file_bytes)
 
 
@@ -87,13 +89,16 @@ def collect(code: str, settings: Settings, *, recheck: bool = False) -> RunResul
     store = PostgresStore(settings.db_url)
     files = make_file_store(settings)
     client = make_client(source, settings)
+
     try:
         result = run_source(source, client, store, files, settings, recheck=recheck)
     finally:
         client.close()
         store.close()
+
     _last_results[code] = {"status": result.status, "new": result.new_count, "at": datetime.now().isoformat(timespec="seconds")}
     alert_on_trouble(code, result)
+
     return result
 
 
@@ -104,20 +109,26 @@ _alerts: QuietAlerts | None = None
 
 def alerts() -> QuietAlerts:
     global _alerts
+
     if _alerts is None:
         _alerts = QuietAlerts.from_env("collector")
+
     return _alerts
 
 
 def alert_on_trouble(code: str, result: RunResult) -> None:
     """연속 실패가 FAILURE_ALERT_RUNS번이 되는 순간과, 목록이 계속 비어 사이트 구조 변경이 의심될 때 운영 알림을 보내요."""
+
     if result.status in ("FAILED", "BLOCKED"):
         _failure_runs[code] = _failure_runs.get(code, 0) + 1
+
         if _failure_runs[code] == FAILURE_ALERT_RUNS:
             alerts().send(f"source.failed:{code}", f"{code} 수집이 {FAILURE_ALERT_RUNS}번 연달아 실패했어요", "\n".join(result.warnings[-3:]))
     else:
         _failure_runs[code] = 0
+
     suspected = [w for w in result.warnings if "구조 변경 의심" in w]
+
     if suspected:
         alerts().send(f"source.structure:{code}", f"{code} 사이트 구조가 바뀐 것 같아요", "\n".join(suspected[:3]))
 
@@ -125,18 +136,23 @@ def alert_on_trouble(code: str, result: RunResult) -> None:
 def enabled_sources(settings: Settings, order: list[str] = ORDER) -> list[str]:
     """sources.enabled가 true인 출처만 order 순서대로. 문제가 생긴 출처는 DB에서 false로 바꿔 잠시 멈춰요."""
     store = PostgresStore(settings.db_url)
+
     try:
         enabled = {row[0] for row in store.conn.execute("select code from sources where enabled").fetchall()}
     finally:
         store.close()
+
     return [code for code in order if code in enabled]
 
 
 def collect_locked(code: str, settings: Settings, *, recheck: bool = False, run=None) -> None:
     """출처 하나를 그 출처 잠금 안에서. 앞 회차가 아직 돌고 있으면 이번 차례만 건너뛰어요(다른 출처는 그대로 돌아요)."""
+
     if not _locks.acquire(code):
         log.warning("이 출처의 이전 수집이 아직 끝나지 않아 이번 차례는 건너뛰어요", extra={"source": code})
+
         return
+
     try:
         (run or collect)(code, settings, recheck=recheck)
     except Exception:  # noqa: BLE001 — 한 출처의 실패가 다른 출처를 막지 않게
@@ -149,10 +165,13 @@ def collect_all(settings: Settings, *, recheck: bool = False, pool: Executor | N
     """게시판 출처를 출처마다 따로 수집해요. pool을 주면(스케줄러) 거기에 맡기고 바로 돌아와서, 느린 출처가 다음 회차 전체를 막지 않아요.
     없으면(run-all) 동시에 settings.parallel_sources개까지 돌리고 다 끝날 때까지 기다려요."""
     codes = enabled_sources(settings)
+
     if pool is not None:
         for code in codes:
             pool.submit(collect_locked, code, settings, recheck=recheck)
+
         return
+
     with ThreadPoolExecutor(max_workers=settings.parallel_sources, thread_name_prefix="collect") as own:
         for code in codes:
             own.submit(collect_locked, code, settings, recheck=recheck)
@@ -166,14 +185,17 @@ def collect_policy(code: str, settings: Settings, *, recheck: bool = False) -> R
     files = make_file_store(settings)
     api = PoliteClient(delay_seconds=policy_settings.api_delay_seconds, max_file_bytes=settings.max_file_bytes)
     web = PoliteClient(delay_seconds=settings.delay_seconds, max_file_bytes=settings.max_file_bytes)
+
     try:
         result = run_policy_source(source, api, web, store, files, policy_settings, recheck=recheck)
     finally:
         api.close()
         web.close()
         store.close()
+
     _last_results[code] = {"status": result.status, "new": result.new_count, "at": datetime.now().isoformat(timespec="seconds")}
     alert_on_trouble(code, result)
+
     return result
 
 
@@ -181,9 +203,11 @@ def collect_policies(settings: Settings, *, weekly_recheck: bool = False) -> Non
     """정책 출처를 순서대로(하루 한 번). 게시판 수집과는 서로 막지 않고, 같은 정책 출처만 겹치지 않게 출처 잠금을 잡아요.
     weekly_recheck=True면 목록에 수정일이 없는 출처만 전부 다시 열어봐요."""
     sources = build_policy_sources(PolicySettings.from_env())
+
     for code in enabled_sources(settings, POLICY_ORDER):
         if weekly_recheck and not sources[code].weekly_recheck:
             continue
+
         collect_locked(code, settings, recheck=weekly_recheck, run=collect_policy)
 
 
@@ -200,10 +224,13 @@ class Relay:
         try:
             if self.store is None:
                 self.store = PostgresStore(self.settings.db_url)
+
             if self.connection is None or self.connection.is_closed:
                 self.connection = broker.connect(self.settings.rabbitmq_url)
                 self.channel = outbox.open_channel(self.connection)  # 확인 모드: 브로커가 받았다고 답해야 보낸 것으로 쳐요
+
             self.connection.process_data_events(0)  # 보낼 게 없을 때도 RabbitMQ 연결 확인(heartbeat)을 처리해요
+
             return outbox.relay_once(self.store.conn, self.channel)
         except Exception:
             self.close()  # 다음 차례에 새로 연결
@@ -221,12 +248,14 @@ class Relay:
                 closer()
             except Exception:  # noqa: BLE001
                 pass
+
         self.store = self.connection = self.channel = None
 
 
 def relay(settings: Settings) -> int:
     """명령줄에서 한 번만 보낼 때."""
     relayer = Relay(settings)
+
     try:
         return relayer.once()
     finally:
@@ -237,6 +266,7 @@ def cleanup(settings: Settings, today: date | None = None) -> int:
     """보관 기한(stored_until)이 지난 원본 파일만 S3에서 지워요. 다운로드 주소·해시·추출한 글자는 남아요."""
     files = make_file_store(settings)
     removed = 0
+
     for store in (PostgresStore(settings.db_url), PostgresPolicyStore(settings.db_url)):  # 게시판 첨부(raw_files)와 정책 첨부(raw_policy_files)
         try:
             for file_id, key in store.expired_files(today or date.today()):
@@ -245,7 +275,9 @@ def cleanup(settings: Settings, today: date | None = None) -> int:
                 removed += 1
         finally:
             store.close()
+
     log.info("보관 기한 정리", extra={"removed": removed})
+
     return removed
 
 
@@ -255,12 +287,14 @@ def save_fixtures(code: str, settings: Settings, details: int) -> None:
     folder = FIXTURES / code
     folder.mkdir(parents=True, exist_ok=True)
     client = make_client(source, settings)
+
     try:
         for board in source.boards:
             request = source.list_request(board, 1)
             body = client.text(request.url, data=request.data, referer=request.referer)
             ext = "json" if body.lstrip().startswith("{") else "html"
             (folder / f"{board.key}-list.{ext}").write_text(body, encoding="utf-8")
+
             for item in source.parse_list(board, body, request.url)[:details]:
                 detail = source.detail_request(item)
                 page = client.text(detail.url, data=detail.data, referer=detail.referer)
@@ -273,6 +307,7 @@ def save_fixtures(code: str, settings: Settings, details: int) -> None:
 def decide_intake(settings: Settings) -> list[intake.Decision]:
     """아직 고르지 않은 묶음을 HELD 글에서 골라요."""
     store = PostgresStore(settings.db_url)
+
     try:
         return intake.decide(store.conn, settings.intake_limits)
     finally:
@@ -283,19 +318,24 @@ def first_intake(settings: Settings) -> None:
     """수집기가 뜰 때: 아직 고르지 않은 묶음이 있으면 모든 출처 목록을 읽고(새 글은 HELD) 골라서, 고른 글을 바로 수집해요.
     다 골랐으면 아무것도 안 해요. 출처 잠금을 같이 써서 스케줄 회차와 겹치지 않아요."""
     store = PostgresStore(settings.db_url)
+
     try:
         waiting = intake.undecided(store.conn)
     finally:
         store.close()
+
     if not waiting:
         return
+
     log.info("처음 수집: 목록을 읽고 묶음마다 최신 글만 골라요", extra={"groups": waiting})
     collect_all(settings)
     collect_policies(settings)
     decisions = decide_intake(settings)
     left = [g for g in waiting if g not in {d.group for d in decisions}]
+
     if left:
         log.warning("처음 수집에서 아직 읽은 글이 없어 고르지 못한 묶음이 있어요. 매일 12시 30분에 다시 골라요", extra={"groups": left})
+
     if decisions:
         collect_all(settings)  # 고른 글(PENDING)을 바로 열어요. 남은 건 다음 회차에
         collect_policies(settings)
@@ -305,7 +345,9 @@ def print_intake(settings: Settings, decide: bool) -> None:
     if decide:
         for d in decide_intake(settings):
             print(f"골랐어요: {d.group} 남김 {d.kept}/{d.limit}, 안 씀 {d.ignored}, 기준일 {d.cutoff_on or '-'}")
+
     store = PostgresStore(settings.db_url)
+
     try:
         for line in intake.summary(store.conn):
             print(line)
@@ -315,12 +357,14 @@ def print_intake(settings: Settings, decide: bool) -> None:
 
 def print_status(settings: Settings) -> None:
     store = PostgresStore(settings.db_url)
+
     try:
         rows = store.conn.execute(
             "select source_code, started_at, finished_at, status, new_count, left(coalesce(error, ''), 120) from crawl_runs order by started_at desc limit 20"
         ).fetchall()
     finally:
         store.close()
+
     for code, started, finished, status, new, error in rows:
         took = f"{(finished - started).seconds}초" if finished else "진행 중"
         print(f"{started:%m-%d %H:%M}  {code:5}  {status:8}  새 {new:3}건  {took:>6}  {error}")
@@ -331,12 +375,15 @@ def area_upload(args: argparse.Namespace, settings: Settings) -> int:
     from mujuthaek_collector.area import command
 
     connection = broker.connect(settings.rabbitmq_url)
+
     try:
         command.declare_receiver(connection.channel())
     finally:
         connection.close()
+
     store = PostgresStore(settings.db_url)
     files = make_file_store(settings)
+
     try:
         if args.manifest:
             result = command.from_manifest(files, store.conn, Path(args.manifest), args.resend)
@@ -345,15 +392,20 @@ def area_upload(args: argparse.Namespace, settings: Settings) -> int:
             result = command.upload_file(files, store.conn, args.source, data_date, Path(args.file), args.scope, args.resend)
     finally:
         store.close()
+
     if args.resend:
         print(f"올림 {result.uploaded}개, 적재 요청 다시 보냄 {result.recorded}건 (이미 적재한 파일은 api가 SKIPPED로 걸러요)")
     else:
         print(f"올림 {result.uploaded}개, 적재 요청 기록 {result.recorded}건 (같은 파일은 다시 올리거나 기록하지 않아요)")
+
     if result.archived:
         print(f"보관만 하는 원본 {result.archived}줄은 적재 대상이 아니라 건너뛰었어요")
+
     for problem in result.problems:
         print(f"  - {problem}")
+
     print(f"이벤트 발행: {relay(settings)}건")
+
     return 1 if result.problems else 0
 
 
@@ -362,7 +414,9 @@ class HealthHandler(BaseHTTPRequestHandler):
         if self.path != "/health":
             self.send_response(404)
             self.end_headers()
+
             return
+
         body = json.dumps({"status": "UP", "sources": _last_results}, ensure_ascii=False).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -387,8 +441,10 @@ def run_scheduler(settings: Settings) -> None:
     admin_api.serve(settings.db_url, admin_api.Runner(_locks, collect, collect_policy, POLICY_ORDER, settings))  # 관리자 수집 현황 API (:8093)
     scheduler = BlockingScheduler(timezone=TIMEZONE)
     common = {"max_instances": 1, "coalesce": True, "misfire_grace_time": 600}
+
     # 게시판 출처는 이 풀에서 동시에 돌아요. 회차 작업은 맡기고 바로 끝나서 다음 회차가 밀리지 않아요
     pool = ThreadPoolExecutor(max_workers=settings.parallel_sources, thread_name_prefix="collect")
+
     # 운영 서버가 켜져 있는 낮 시간에 맞춰요 (09~18시, 11/7부터 10~19시)
     scheduler.add_job(collect_all, "cron", day_of_week="mon-fri", hour="9-19", minute=5, args=[settings], kwargs={"pool": pool}, id="collect", **common)
     policy_schedule = {"day_of_week": "mon-fri", "hour": "9-19", "minute": 10} if settings.policy_hourly else {"hour": 11, "minute": 0}
@@ -400,6 +456,7 @@ def run_scheduler(settings: Settings) -> None:
         collect_policies, "cron", day_of_week="fri", hour=13, minute=0, args=[settings], kwargs={"weekly_recheck": True}, id="policies-recheck", **common
     )
     scheduler.add_job(Relay(settings).quietly, "interval", seconds=5, id="relay", **common)
+
     # 처음 수집 고르기는 오래 걸릴 수 있어(모든 출처 목록) 따로 돌려요. 다 골랐으면 바로 끝나요
     threading.Thread(target=first_intake, args=[settings], daemon=True, name="first-intake").start()
     log.info("스케줄러 시작", extra={"sources": ORDER, "policies": POLICY_ORDER})
@@ -437,22 +494,27 @@ def main(argv: list[str] | None = None) -> None:
         help="이미 보낸 적재 요청도 다시 보내기 (브로커가 메시지를 잃어 빠진 적재가 있을 때. 이미 적재한 파일은 api가 건너뛰어요)",
     )
     args = parser.parse_args(argv)
+
     if args.command == "area-upload":
         if args.manifest and not args.skip_upload:
             parser.error("--manifest는 이미 올린 파일 목록이라 --skip-upload와 같이 써요")
+
         if not args.manifest and not (args.source and args.data_date and args.file):
             parser.error("--source, --data-date, --file이 필요해요 (또는 --manifest … --skip-upload)")
 
     platform_logging.setup("collector")
     settings = Settings.from_env()
+
     if args.command == "run":
         run_scheduler(settings)
     elif args.command == "run-once":
         run = collect_policy if args.source in POLICY_ORDER else collect
         result = run(args.source, settings, recheck=args.recheck)
         print(f"{result.source_code}: {result.status}, 새 버전 {result.new_count}건")
+
         for warning in result.warnings:
             print(f"  - {warning}")
+
         print(f"이벤트 발행: {relay(settings)}건")
     elif args.command == "run-all":
         collect_all(settings, recheck=args.recheck)

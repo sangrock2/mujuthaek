@@ -1,15 +1,15 @@
-// 화면용 예시 데이터 (디자인 WebBenefits · MBenefits · MBenefitDetail). 실제 값은 API에서 받아요.
+// 화면용 예시 데이터 (디자인 WebBenefits · MBenefits · MBenefitDetail). 실제 값은 API에서 받아요
 import type { Verdict } from "@/shared/ui/Badge";
 
 export type BenefitCategory = "주거" | "자산형성" | "교통";
 
-/** 내 자격 한 줄: 충족(ok) / 확인 필요(check) / 해당 안 됨(no) */
+// 내 자격 한 줄: 충족(ok) / 확인 필요(check) / 해당 안 됨(no)
 export type BenefitEligibility = {
   label: string;
   result: "ok" | "check" | "no";
-  /** 충족이 아닐 때 이유 (기준만, 내 값은 없어요) */
+  // 충족이 아닐 때 이유 (기준만, 내 값은 없어요)
   reason?: string;
-  /** 확인 필요일 때 넣으면 정해지는 입력을 받는 화면. 없으면 원문 확인 (실제 API) */
+  // 확인 필요일 때 넣으면 정해지는 입력을 받는 화면. 없으면 원문 확인 (실제 API)
   inputHref?: string;
 };
 
@@ -17,16 +17,16 @@ export type Benefit = {
   id: string;
   cat: BenefitCategory;
   org: string;
-  /** 모바일 목록에서 쓰는 짧은 기관명 */
+  // 모바일 목록에서 쓰는 짧은 기관명
   orgShort: string;
   title: string;
   amount: string;
-  /** 모바일 목록에서 쓰는 짧은 지원 내용 */
+  // 모바일 목록에서 쓰는 짧은 지원 내용
   amountShort: string;
   dday: string;
   deadline: string;
   verdict: Verdict;
-  /** 내 집 '준비할 돈'에 반영되는 혜택 */
+  // 내 집 '준비할 돈'에 반영되는 혜택
   budget: boolean;
   overlap: string;
   elig: BenefitEligibility[];
@@ -35,7 +35,7 @@ export type Benefit = {
   sourceUrl: string;
   policyUrl: string;
   applyUrl: string;
-  /** 판정을 확인 필요로 둔 이유 (정책 내용 확인 중 등) */
+  // 판정을 확인 필요로 둔 이유 (정책 내용 확인 중 등)
   reason?: string;
 };
 

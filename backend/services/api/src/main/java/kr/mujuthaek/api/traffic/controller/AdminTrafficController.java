@@ -1,25 +1,18 @@
 package kr.mujuthaek.api.traffic.controller;
 
 import kr.mujuthaek.api.traffic.controller.spec.AdminTrafficApiSpec;
-import kr.mujuthaek.api.traffic.dto.BotTrafficResponse;
-import kr.mujuthaek.api.traffic.dto.RealtimeResponse;
-import kr.mujuthaek.api.traffic.dto.TrafficResponse;
+import kr.mujuthaek.api.traffic.dto.*;
 import kr.mujuthaek.api.traffic.service.TrafficService;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import lombok.*;
+import org.springframework.web.bind.annotation.*;
 
-/** 관리자 「트래픽」 화면 (설명은 {@link AdminTrafficApiSpec}). */
+// 관리자 「트래픽」 화면 (설명은 {@link AdminTrafficApiSpec})
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/admin/traffic")
 class AdminTrafficController implements AdminTrafficApiSpec {
 
   private final TrafficService traffic;
-
-  AdminTrafficController(TrafficService traffic) {
-    this.traffic = traffic;
-  }
 
   @Override
   @GetMapping

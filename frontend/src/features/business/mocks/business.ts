@@ -1,7 +1,7 @@
-// 화면용 예시 데이터 (디자인 WebBusiness · WebBizOnboarding · WebSpaceDetail · WebBizSupport와 모바일 짝). 실제 값은 API에서 받아요.
+// 화면용 예시 데이터 (디자인 WebBusiness · WebBizOnboarding · WebSpaceDetail · WebBizSupport와 모바일 짝). 실제 값은 API에서 받아요
 import type { ListingVerdict, Verdict } from "@/shared/ui/Badge";
 
-/* ---------- 사업 정보 ---------- */
+// ---------- 사업 정보 ----------
 
 export type BizStage = "pre" | "run";
 
@@ -21,14 +21,14 @@ export const bizProfile: BizProfile = {
   region: "마포구",
 };
 
-/* ---------- 사업공간 홈 ---------- */
+// ---------- 사업공간 홈 ----------
 
 export type SpaceType = "startup" | "shop" | "room";
 
 export type SpaceItem = {
   id: string;
   type: SpaceType;
-  /** 판정이 없는 공간(회의실 대관 등)은 null */
+  // 판정이 없는 공간(회의실 대관 등)은 null
   verdict: Verdict | null;
   org: string;
   title: string;
@@ -36,14 +36,14 @@ export type SpaceItem = {
   tags: string[];
   money: string;
   due: string;
-  /** 상세 화면 없이 원문으로 보내는 공간 (사업공간 모집 정책) */
+  // 상세 화면 없이 원문으로 보내는 공간 (사업공간 모집 정책)
   externalUrl?: string;
 };
 
 export type BusinessSummary = {
-  /** newThisWeek: 실제 API는 아직 몰라서 없어요 */
+  // newThisWeek: 실제 API는 아직 몰라서 없어요
   spaces: { count: number; closingSoon: number; newThisWeek?: number };
-  /** maxAmount: 실제 API는 지원 금액을 몰라서 없어요 */
+  // maxAmount: 실제 API는 지원 금액을 몰라서 없어요
   support: { count: number; maxAmount?: string; needCheck: number };
   list: SpaceItem[];
 };
@@ -88,11 +88,11 @@ export const businessSummary: BusinessSummary = {
   ],
 };
 
-/* ---------- 사업 지원 ---------- */
+// ---------- 사업 지원 ----------
 
 export type SupportType = "fund" | "loan" | "tax";
 
-/** 판정 배지 또는 판정이 아닌 상태(회색) */
+// 판정 배지 또는 판정이 아닌 상태(회색)
 export type SupportStatus = Verdict | "afterStart";
 
 export type SupportItem = {
@@ -101,18 +101,18 @@ export type SupportItem = {
   status: SupportStatus;
   title: string;
   org: string;
-  /** 모바일에서 줄여 쓰는 기관명 */
+  // 모바일에서 줄여 쓰는 기관명
   mOrg: string;
   body: string;
   note: string;
-  /** 모바일은 내용 한 줄로 합쳐 보여줘요 */
+  // 모바일은 내용 한 줄로 합쳐 보여줘요
   mBody: string;
   reason: string;
   mReason: string;
-  /** 사업공간 홈 오른쪽 목록의 한 줄 설명 */
+  // 사업공간 홈 오른쪽 목록의 한 줄 설명
   summary: string;
   due: string;
-  /** 상세 화면 (실제 API) */
+  // 상세 화면 (실제 API)
   href?: string;
 };
 
@@ -120,7 +120,7 @@ export type SupportList = {
   count: number;
   baseDate: string;
   items: SupportItem[];
-  /** 사업장 소재지를 넣으면 판정할 수 있는 사업 수 */
+  // 사업장 소재지를 넣으면 판정할 수 있는 사업 수
   missingSiteCount?: number;
 };
 
@@ -192,7 +192,7 @@ export const supportList: SupportList = {
   ],
 };
 
-/* ---------- 공간 상세 ---------- */
+// ---------- 공간 상세 ----------
 
 export type SpaceFact = { label: string; value: string; mValue: string };
 export type SpaceCondition = { label: string; value: string; note?: string; mValue: string };
@@ -203,19 +203,19 @@ export type SpaceRule = {
   rule: string;
   mRule: string;
   met: boolean;
-  /** 근거 원문 문장 (실제 API) */
+  // 근거 원문 문장 (실제 API)
   quote?: string;
-  /** 불충족으로 정해짐 (실제 API) */
+  // 불충족으로 정해짐 (실제 API)
   notMet?: boolean;
-  /** 확인 필요일 때 넣으면 정해지는 입력을 받는 화면. 없으면 원문 확인 (실제 API) */
+  // 확인 필요일 때 넣으면 정해지는 입력을 받는 화면. 없으면 원문 확인 (실제 API)
   inputHref?: string;
-  /** "다음 중 하나만 맞으면 돼요" 묶음의 길들 (실제 API) */
+  // "다음 중 하나만 맞으면 돼요" 묶음의 길들 (실제 API)
   options?: { label: string; met: boolean; notMet: boolean; rules: SpaceRule[] }[];
 };
 
 export type SpaceDetail = {
   id: string;
-  /** 관심 등록·제보 대상 종류: 사업공간 공고(NOTICE) · 사업공간 모집 정책(SPACE_RECRUITMENT). 목업은 없음 */
+  // 관심 등록·제보 대상 종류: 사업공간 공고(NOTICE) · 사업공간 모집 정책(SPACE_RECRUITMENT). 목업은 없음
   favoriteType?: "NOTICE" | "SPACE_RECRUITMENT";
   verdict: ListingVerdict;
   due: string;
@@ -227,19 +227,19 @@ export type SpaceDetail = {
   facts: SpaceFact[];
   conditions: SpaceCondition[];
   docs: SpaceDoc[];
-  /** 지금 진행 중인 단계 번호 */
+  // 지금 진행 중인 단계 번호
   currentStep: number;
   schedule: SpaceStep[];
   rules: SpaceRule[];
-  /** 함께 받을 지원. 실제 API는 아직 없어요 */
+  // 함께 받을 지원. 실제 API는 아직 없어요
   linkedSupport?: { id: string; title: string; desc: string; amount: string };
-  /** 공고 원문 */
+  // 공고 원문
   sourceUrl?: string;
-  /** 판정 틀이 아직 없어 자격을 판정하지 못함 (자격 조건 정리 중) */
+  // 판정 틀이 아직 없어 자격을 판정하지 못함 (자격 조건 정리 중)
   notReady?: boolean;
-  /** 요약 아래 안내 (모집 정책: 입주 조건은 원문에서) */
+  // 요약 아래 안내 (모집 정책: 입주 조건은 원문에서)
   summaryNote?: string;
-  /** 공고 안내: 출처 요약 · 기관 · 문의처 · 접수 방법 · 링크 (모집 정책 · 사업 지원, 실제 API) */
+  // 공고 안내: 출처 요약 · 기관 · 문의처 · 접수 방법 · 링크 (모집 정책 · 사업 지원, 실제 API)
   about?: { summary?: string; rows: { label: string; value: string; href?: string }[] };
 };
 
@@ -323,17 +323,17 @@ export const spaceDetails: SpaceDetail[] = [
   },
 ];
 
-/* ---------- 사업 정보 입력 ---------- */
+// ---------- 사업 정보 입력 ----------
 
 export type BizOnboardingData = {
-  /** 주거와 함께 쓰는 공통 정보 */
+  // 주거와 함께 쓰는 공통 정보
   common: { age: number; residence: string };
   industries: string[];
   provinces: string[];
   districts: string[];
   needs: string[];
   initialNeeds: string[];
-  /** 창업 상태별 '지금 조건으로' 미리보기 */
+  // 창업 상태별 '지금 조건으로' 미리보기
   preview: Record<BizStage, { spaces: number; support: number; check: number }>;
 };
 

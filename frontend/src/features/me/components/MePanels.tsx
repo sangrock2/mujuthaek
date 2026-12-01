@@ -27,14 +27,14 @@ import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
 import { safeAppPath } from "@/shared/lib/safeUrl";
 
-/** 2px 테두리 선택 칩 */
+// 2px 테두리 선택 칩
 export const outlineChip = (on: boolean) =>
   cn(
     "rounded-pill min-h-[44px] cursor-pointer border-2 border-solid text-[15px] font-bold",
     on ? "border-brand bg-brand-soft text-brand-strong" : "border-line bg-surface text-text",
   );
 
-/** 로그인하지 않았을 때 */
+// 로그인하지 않았을 때
 export function LoginPrompt({ what }: { what: string }) {
   return (
     <div className="flex flex-col items-center gap-[12px] py-[36px] text-center">
@@ -49,7 +49,7 @@ export function LoginPrompt({ what }: { what: string }) {
   );
 }
 
-/* ── 관심 공고 ─────────────────────────────────────────────────────── */
+// ── 관심 공고 ───────────────────────────────────────────────────────
 
 const typeLabel: Record<Favorite["targetType"], string> = {
   NOTICE: "공고",
@@ -66,22 +66,31 @@ const statusLabel: Record<string, string> = {
   CLOSED: "마감",
 };
 
-/** 오늘(한국 시간)부터 마감일까지 남은 날 */
+// 오늘(한국 시간)부터 마감일까지 남은 날
 function daysUntil(date: string) {
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
   today.setHours(0, 0, 0, 0);
   const end = new Date(`${date}T00:00:00`);
+
   return Math.round((end.getTime() - today.getTime()) / 86_400_000);
 }
 
-/** 마감 표시와 급한지 (3일 이내) */
+// 마감 표시와 급한지 (3일 이내)
 export function deadlineOf(f: Pick<Favorite, "applyEnd" | "status">) {
-  if (f.status === "CLOSED") return { label: "마감", urgent: false };
+  if (f.status === "CLOSED") {
+    return { label: "마감", urgent: false };
+  }
+
   if (f.applyEnd) {
     const d = daysUntil(f.applyEnd);
-    if (d < 0) return { label: "마감", urgent: false };
+
+    if (d < 0) {
+      return { label: "마감", urgent: false };
+    }
+
     return { label: d === 0 ? "D-day" : `D-${d}`, urgent: d <= 3 };
   }
+
   return { label: f.status ? (statusLabel[f.status] ?? "") : "", urgent: false };
 }
 
@@ -90,6 +99,7 @@ function FavoriteRow({ f }: { f: Favorite }) {
   const deadline = deadlineOf(f);
   const gone = !f.title || f.status === "HIDDEN";
   const href = safeAppPath(f.linkPath);
+
   return (
     <li className="rounded-card border-line-soft bg-surface flex min-w-0 flex-col gap-[10px] border p-[14px] lg:flex-row lg:items-center lg:gap-[14px] lg:px-[18px] lg:py-[13px]">
       <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
@@ -145,8 +155,15 @@ function FavoriteRow({ f }: { f: Favorite }) {
 
 export function FavoriteList() {
   const { items, loading, loggedIn } = useFavorites();
-  if (!USE_MOCKS && !loggedIn) return <LoginPrompt what="관심 공고" />;
-  if (loading) return <span className="text-text-sub py-[24px] text-[15px]">불러오는 중…</span>;
+
+  if (!USE_MOCKS && !loggedIn) {
+    return <LoginPrompt what="관심 공고" />;
+  }
+
+  if (loading) {
+    return <span className="text-text-sub py-[24px] text-[15px]">불러오는 중…</span>;
+  }
+
   return (
     <div className="flex flex-col gap-[13px]">
       <p className="text-text-sub text-[14px]">
@@ -178,7 +195,7 @@ export function FavoriteList() {
   );
 }
 
-/* ── 알림 설정 ─────────────────────────────────────────────────────── */
+// ── 알림 설정 ───────────────────────────────────────────────────────
 
 const settingRows: { key: keyof NotificationSettings; label: string; desc: string }[] = [
   { key: "newNotice", label: "새 공고", desc: "관심 조건에 맞는 주거·사업공간 공고가 나오면" },
@@ -306,7 +323,7 @@ export function NotificationSettingsPanel() {
   );
 }
 
-/* ── 제보하기 (일반 제보 + 내 제보) ─────────────────────────────────── */
+// ── 제보하기 (일반 제보 + 내 제보) ───────────────────────────────────
 
 const reportStatus: Record<MyReport["status"], string> = {
   NEW: "받음",
@@ -328,6 +345,7 @@ function MyReportRow({ r }: { r: MyReport }) {
   const what = r.kind === "GENERAL" ? (generalLabel[r.field] ?? r.field) : r.field;
   const title = r.targetTitle ?? (r.kind === "GENERAL" ? "일반 제보" : reportKindLabel[r.kind]);
   const href = safeAppPath(r.linkPath);
+
   return (
     <li className="border-line-soft flex flex-col gap-[6px] border-b border-solid py-[14px]">
       <div className="flex items-center justify-between gap-[10px]">
@@ -363,19 +381,17 @@ function MyReportRow({ r }: { r: MyReport }) {
   );
 }
 
-/**
- * 일반 제보 양식(빠진 공고·정책, 틀린 정보, 화면 오류, 기타)과 내 제보 목록.
- * 공고·혜택의 틀린 칸은 그 상세 화면의 「정보가 틀렸어요」로 보내요
- */
+// 일반 제보 양식(빠진 공고·정책, 틀린 정보, 화면 오류, 기타)과 내 제보 목록
+// 공고·혜택의 틀린 칸은 그 상세 화면의 「정보가 틀렸어요」로 보내요
 export function ReportPanel({
   initialKind = "MISSING_NOTICE",
   screen,
   context,
 }: {
   initialKind?: GeneralReportKind;
-  /** 어느 화면에서 왔는지 (오류 화면 · 검색 …) */
+  // 어느 화면에서 왔는지 (오류 화면 · 검색 …)
   screen?: string;
-  /** 오류 코드 같은 화면 값 */
+  // 오류 코드 같은 화면 값
   context?: string;
 }) {
   const { data: session, isPending } = useSession();
@@ -385,20 +401,26 @@ export function ReportPanel({
   const [note, setNote] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
+
   // 링크로 넘어온 화면 이름·오류 코드는 숨기지 않고 보여 주고, 빼고 보낼 수도 있어요 (2026-11-16 보안 감사 4장)
   const [attach, setAttach] = useState(true);
   const linked = Boolean(screen || context);
   const loggedIn = USE_MOCKS || !!session;
 
-  if (!loggedIn && !isPending) return <LoginPrompt what="제보" />;
+  if (!loggedIn && !isPending) {
+    return <LoginPrompt what="제보" />;
+  }
 
   const submit = async () => {
     if (!note.trim()) {
       setError("내용을 적어 주세요");
+
       return;
     }
+
     setState("sending");
     setError(null);
+
     try {
       await sendReport(null, {
         field: kind,

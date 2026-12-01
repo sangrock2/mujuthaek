@@ -41,8 +41,10 @@ def monthly_costs(conn, month: str | None = None, budget_usd: float | None = Non
     fields = [{"field": field, "paidCalls": int(calls), "costUsd": round(float(cost), 4)} for field, calls, cost in rows]
     total = round(sum(float(cost) for _, _, cost in rows), 4)
     result: dict[str, Any] = {"month": period, "paidCalls": sum(f["paidCalls"] for f in fields), "costUsd": total, "fields": fields}
+
     if budget_usd:
         result |= {"budgetUsd": budget_usd, "budgetRatio": round(total / budget_usd, 4)}
+
     return result
 
 
@@ -63,6 +65,7 @@ def alert_text(costs: dict[str, Any]) -> str:
         f" (${costs['costUsd']:.2f} / ${costs['budgetUsd']:.2f}). 상한에 닿으면 새 추출을 미룹니다.",
         *(f"- {f['field']}: {f['paidCalls']}회, ${f['costUsd']:.2f}" for f in costs["fields"]),
     ]
+
     return "\n".join(lines)
 
 
@@ -82,18 +85,23 @@ class CostAlert:
 
     def check(self, conn) -> bool:
         """이번 달 합계가 기준을 넘었고 아직 알리지 않았으면 보내고 True. 오류는 로그만 남기고 False(추출을 막지 않음)."""
+
         try:
             return self._check(conn)
         except Exception:
             log.exception("월 비용 경고를 확인하지 못했습니다")
+
             return False
 
     def _check(self, conn) -> bool:
         if self.monthly_usd <= 0:
             return False
+
         costs = monthly_costs(conn, budget_usd=self.monthly_usd)
+
         if costs["costUsd"] < self.monthly_usd * self.ratio:
             return False
+
         if self.send is None:
             with self._lock:
                 if not self._warned_no_url:
@@ -102,13 +110,19 @@ class CostAlert:
                         "월 비용이 상한의 80%를 넘었지만 슬랙 주소(EXTRACTION_SLACK_WEBHOOK_URL 또는 SLACK_WEBHOOK_URL)가 없어 알리지 않았습니다",
                         extra={"month": costs["month"], "costUsd": costs["costUsd"], "budgetUsd": self.monthly_usd},
                     )
+
             return False
+
         with conn.transaction():
             claimed = conn.execute(
                 "insert into extraction_alerts (kind, period) values (%s, %s) on conflict do nothing returning kind", (ALERT_KIND, costs["month"])
             ).fetchone()
+
             if claimed is None:  # 이번 달은 이미 보냄(다른 워커·재시작 전)
                 return False
+
             self.send(alert_text(costs))  # 실패하면 예외로 트랜잭션이 되돌아가 다음에 다시 보냅니다
+
         log.warning("월 비용 80% 경고를 슬랙으로 보냈습니다", extra={"month": costs["month"], "costUsd": costs["costUsd"], "budgetUsd": self.monthly_usd})
+
         return True

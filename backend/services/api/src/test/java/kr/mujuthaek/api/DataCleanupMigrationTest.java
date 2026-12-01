@@ -13,9 +13,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 2026-11-10 재검토의 저장된 자료 정리 마이그레이션을 고칠 줄·그대로 둘 줄에 다시 돌려 봐요(앞선 고침은 새로 들어오는 자료에만 적용돼서). 시험이 끝나면 되돌려요.
- */
+// 2026-11-10 재검토의 저장된 자료 정리 마이그레이션을 고칠 줄·그대로 둘 줄에 다시 돌려 봐요(앞선 고침은 새로 들어오는 자료에만 적용돼서). 시험이 끝나면 되돌려요
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 @Transactional
@@ -25,22 +23,19 @@ class DataCleanupMigrationTest {
 
   @Test
   void applyEndIsClearedOnlyWhenAHeldApplicationScheduleWasLeftOut() throws Exception {
-    String held =
-        """
+    String held = """
         {"schedule":null,
          "applicationWindows":[{"priorityRank":1,"applyStartOn":"2026-10-01","applyEndOn":"2026-10-03"}],
          "notice":{"schedules":[{"id":"r1","kinds":["APPLICATION"]},{"id":"r2","kinds":["APPLICATION"]},
                                 {"id":"w","kinds":["WINNER_ANNOUNCEMENT"]}]}}
         """;
-    String complete =
-        """
+    String complete = """
         {"schedule":null,
          "applicationWindows":[{"applyStartOn":"2026-10-01","applyEndOn":"2026-10-03"},
                                {"applyStartOn":"2026-10-05","applyEndOn":"2026-10-07"}],
          "notice":{"schedules":[{"id":"r1","kinds":["APPLICATION"]},{"id":"r2","kinds":["APPLICATION"]}]}}
         """;
-    String whole =
-        """
+    String whole = """
         {"schedule":{"applyStartOn":"2026-10-01","applyEndOn":"2026-10-03"},
          "applicationWindows":[{"applyStartOn":"2026-10-01","applyEndOn":"2026-10-03"}],
          "notice":{"schedules":[{"id":"r1","kinds":["APPLICATION"]},{"id":"r2","kinds":["APPLICATION"]}]}}
@@ -58,8 +53,7 @@ class DataCleanupMigrationTest {
 
   @Test
   void heldSchedulesAreDroppedOnlyFromFollowUpsSavedTheOldWay() throws Exception {
-    String schedules =
-        "[{\"id\":\"a\",\"kinds\":[\"APPLICATION\"]},{\"id\":\"b\"},{\"id\":\"c\"},{\"id\":\"d\"}]";
+    String schedules = "[{\"id\":\"a\",\"kinds\":[\"APPLICATION\"]},{\"id\":\"b\"},{\"id\":\"c\"},{\"id\":\"d\"}]";
     String heldItems = "[{\"target\":\"/schedules/1\"},{\"target\":\"/schedules/2/endsAt\"}]";
     UUID notice = notice("{}", null);
     UUID old = followUp(notice, schedules, schedules, heldItems);
@@ -85,22 +79,22 @@ class DataCleanupMigrationTest {
     run("V202611102330__area_locations_reused_other_city.sql");
 
     assertThat(
-            jdbc.queryForList(
-                "select notice_location_id from area.notice_locations where notice_id = ?",
-                String.class,
-                notice))
-        .containsExactlyInAnyOrder(same, district, flagged, sido)
+        jdbc.queryForList("select notice_location_id from area.notice_locations where notice_id = ?", String.class, notice)
+    ).containsExactlyInAnyOrder(same, district, flagged, sido)
         .doesNotContain(reused);
   }
 
   private UUID notice(String payload, String applyEnd) {
     UUID id = UUID.randomUUID();
+
     jdbc.update(
         "insert into notice.notices (id, raw_post_id, field, title, current_version, apply_end)"
             + " values (?, ?, 'HOUSING', '정리 시험', 1, cast(? as date))",
         id,
         UUID.randomUUID(),
-        applyEnd);
+        applyEnd
+    );
+
     jdbc.update(
         "insert into notice.notice_versions (notice_id, version, raw_post_id, raw_version,"
             + " source_event_id, review_status, payload, conditions, content_hash, created_at)"
@@ -108,20 +102,25 @@ class DataCleanupMigrationTest {
         id,
         UUID.randomUUID(),
         UUID.randomUUID(),
-        payload);
+        payload
+    );
+
     return id;
   }
 
   private UUID followUp(UUID notice, String saved, String original, String heldItems) {
     UUID rawPost = UUID.randomUUID();
     UUID event = UUID.randomUUID();
+
     jdbc.update(
         "insert into notice.extraction_results (event_id, raw_post_id, raw_version, review_status,"
             + " outcome, payload, received_at) values (?, ?, 1, 'PARTIALLY_PASSED', 'FOLLOW_UP',"
             + " cast(? as jsonb), now())",
         event,
         rawPost,
-        "{\"heldItems\":" + heldItems + ",\"notice\":{\"schedules\":" + original + "}}");
+        "{\"heldItems\":" + heldItems + ",\"notice\":{\"schedules\":" + original + "}}"
+    );
+
     jdbc.update(
         "insert into notice.notice_follow_ups (raw_post_id, notice_id, original_notice_id,"
             + " raw_version, source_event_id, review_status, title, schedules, content_hash,"
@@ -131,12 +130,15 @@ class DataCleanupMigrationTest {
         notice,
         notice,
         event,
-        saved);
+        saved
+    );
+
     return rawPost;
   }
 
   private String location(UUID notice, boolean mismatch, String given, String found) {
     String id = UUID.randomUUID().toString();
+
     jdbc.update(
         "insert into area.notice_locations (notice_id, notice_location_id, notice_version, kind,"
             + " address_text, bjd_code_given, bjd_code_found, geom, status, region_mismatch)"
@@ -146,13 +148,14 @@ class DataCleanupMigrationTest {
         id,
         given,
         found,
-        mismatch);
+        mismatch
+    );
+
     return id;
   }
 
   private LocalDate applyEnd(UUID notice) {
-    return jdbc.queryForObject(
-        "select apply_end from notice.notices where id = ?", LocalDate.class, notice);
+    return jdbc.queryForObject("select apply_end from notice.notices where id = ?", LocalDate.class, notice);
   }
 
   private String ids(UUID followUp) {
@@ -161,7 +164,8 @@ class DataCleanupMigrationTest {
             + " jsonb_array_elements(f.schedules) with ordinality as x(e, o)"
             + " where f.raw_post_id = ?",
         String.class,
-        followUp);
+        followUp
+    );
   }
 
   private void run(String migration) throws Exception {

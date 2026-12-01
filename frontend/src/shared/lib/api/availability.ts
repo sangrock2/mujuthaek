@@ -5,7 +5,10 @@ let down = false;
 const listeners = new Set<() => void>();
 
 function set(next: boolean) {
-  if (down === next) return;
+  if (down === next) {
+    return;
+  }
+
   down = next;
   listeners.forEach((l) => l());
 }
@@ -15,7 +18,7 @@ export const backendStatus = {
   markUp: () => set(false),
 };
 
-/** 프록시가 낸 게이트웨이 오류인지: 백엔드가 직접 낸 503은 Problem JSON 본문이 있어요 (예: 검수 서버 연결 실패) */
+// 프록시가 낸 게이트웨이 오류인지: 백엔드가 직접 낸 503은 Problem JSON 본문이 있어요 (예: 검수 서버 연결 실패)
 export function isGatewayError(status: number, body: unknown) {
   return (status === 502 || status === 503 || status === 504) && body === null;
 }

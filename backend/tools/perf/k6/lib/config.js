@@ -1,9 +1,13 @@
-// 테스트 종류별 부하 모양과 합격 기준. 문서 「무주택자들 성능 테스트 계획」의 표와 같은 값이에요.
+// 테스트 종류별 부하 모양과 합격 기준. 문서 「무주택자들 성능 테스트 계획」의 표와 같은 값이에요
 // 개선 전후를 비교하려면 이 파일을 바꾸지 않아야 해요 (바꾸면 run.sh가 meta.json에 git SHA로 남겨요)
 
 // 서버 주소는 저장소에 기본값으로 두지 않아요(tools/perf/.env의 BASE_URL, 2026-11-16 보안 감사 4장)
 export const BASE_URL = __ENV.BASE_URL;
-if (!BASE_URL) throw new Error('BASE_URL을 환경변수로 줘요 (tools/perf/.env)');
+
+if (!BASE_URL) {
+  throw new Error("BASE_URL을 환경변수로 줘요 (tools/perf/.env)");
+}
+
 export const TEST = __ENV.TEST || 'smoke';
 
 // API 종류별 응답 시간 목표(ms): 조회 lookup · 목록·검색 search · 판정 judge
@@ -16,11 +20,13 @@ const LATENCY = {
 // 한계를 찾는 테스트는 기준을 넘으면 1분 더 지켜본 뒤 멈춰요(넘은 단계가 한계)
 function latency(abort) {
   const t = {};
+
   for (const [type, rules] of Object.entries(LATENCY)) {
     t[`http_req_duration{type:${type}}`] = abort
       ? rules.map((threshold) => ({ threshold, abortOnFail: true, delayAbortEval: '1m' }))
       : rules;
   }
+
   return t;
 }
 

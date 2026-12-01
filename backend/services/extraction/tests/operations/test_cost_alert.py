@@ -52,8 +52,10 @@ def test_slack_sender_uses_the_shared_notifier(monkeypatch):
         raise urllib.error.URLError("연결 거부")
 
     monkeypatch.setattr(slack.urllib.request, "urlopen", refused)
+
     with pytest.raises(SlackError) as error:
         slack_sender("https://hooks.example.invalid/T/B/secret")("x")
+
     assert "secret" not in str(error.value)
 
 
@@ -85,8 +87,10 @@ class FakeConn:
 def test_without_webhook_url_only_one_warning_is_logged(monkeypatch, caplog):
     monkeypatch.setattr(cost_alert, "monthly_costs", lambda conn, month=None, budget_usd=None: COSTS)
     alert = CostAlert.from_url(600.0, None)
+
     with caplog.at_level(logging.WARNING, logger="mujuthaek_extraction.cost_alert"):
         assert not alert.check(FakeConn()) and not alert.check(FakeConn())
+
     assert len(caplog.records) == 1  # 처리마다 같은 경고가 쌓이지 않게 한 번만
     assert "EXTRACTION_SLACK_WEBHOOK_URL" in caplog.records[0].message
 

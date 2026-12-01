@@ -24,8 +24,10 @@ class FakeText:
     def text(self, url, *, data=None, referer=None):
         self.urls.append(url)
         reply = self.replies.pop(0)
+
         if isinstance(reply, Exception):
             raise reply
+
         return reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False)
 
 
@@ -47,6 +49,7 @@ def test_real_rent_response_row_is_an_lh_notice(myhome_rent_body):
 
 def test_real_sale_response_points_correction_row_to_the_original_notice(myhome_sale_body):
     [row] = items(myhome_sale_body)
+
     # 마이홈 정정공고 줄인데 링크는 원공고(청주지북B1) ID를 가리킨다. 정정 연결 때 beforePblancId를 같이 봐야 함
     assert row["sttusNm"] == "정정공고" and row["beforePblancId"] == "1451"
     assert lh_notice_id(row) == "0000061143"
@@ -93,5 +96,6 @@ def test_list_pages_reads_every_page_and_never_keeps_the_key():
 def test_non_json_is_a_myhome_error_but_a_block_stops_the_run():
     with pytest.raises(MyHomeApiError):
         MyHomeApi(FakeText(["<OpenAPI_ServiceResponse>"]), "k").list_pages("rent")
+
     with pytest.raises(BlockedError):
         MyHomeApi(FakeText([BlockedError("HTTP 429")]), "k").list_pages("rent")

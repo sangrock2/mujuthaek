@@ -8,6 +8,7 @@ from plan import BACKEND, validate
 def verify(selection, results, backend=False, production=False):
     s = validate(selection)
     required = {'plan': True}
+
     if production:
         required.update({'web-check': s['frontend'], 'backend-check': any(s[x] for x in BACKEND),
                          'contracts-check': s['contracts'], 'e2e-check': s['e2e']})
@@ -18,8 +19,10 @@ def verify(selection, results, backend=False, production=False):
         required.update(dependencies=s['dependencies'], web=s['frontend'],
                         backend=any(s[x] for x in BACKEND), contracts=s['contracts'],
                         e2e=s['e2e'], workflows=s['workflows'], secrets=True)
+
     for name, needed in required.items():
         expected = 'success' if needed else 'skipped'
+
         if results.get(name, {}).get('result') != expected:
             raise ValueError(f'CI gate: {name} must be {expected}')
 

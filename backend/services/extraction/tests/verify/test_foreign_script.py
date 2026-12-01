@@ -29,6 +29,7 @@ def test_foreign_letters_absent_from_the_source_are_flagged_where_they_are():
 
 def test_the_flag_holds_only_the_item_that_has_the_text():
     c = candidate()
+
     for f in check_foreign_script(c, SourceBundle(texts={"t": "國家"})):
         assert held_target(c, f.target) in {("/schedules/0", "ITEM"), ("/requiredDocuments/0", "ITEM")}
 

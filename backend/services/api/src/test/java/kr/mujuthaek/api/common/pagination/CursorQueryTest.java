@@ -1,14 +1,11 @@
 package kr.mujuthaek.api.common.pagination;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
 import java.time.LocalDate;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.common.dto.response.CursorPageResponse;
-import kr.mujuthaek.api.common.exception.CustomException;
-import kr.mujuthaek.api.common.exception.ErrorCode;
+import kr.mujuthaek.api.common.exception.*;
 import org.junit.jupiter.api.Test;
 
 class CursorQueryTest {
@@ -24,11 +21,10 @@ class CursorQueryTest {
   @Test
   void sizeMustBeBetween1And100() {
     assertThat(CursorQuery.of(null, 100, "LATEST").size()).isEqualTo(100);
+
     for (int bad : new int[] {0, 101, -1}) {
       assertThatThrownBy(() -> CursorQuery.of(null, bad, "LATEST"))
-          .isInstanceOfSatisfying(
-              CustomException.class,
-              e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+          .isInstanceOfSatisfying(CustomException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }
   }
 
@@ -37,18 +33,16 @@ class CursorQueryTest {
     UUID id = UUID.randomUUID();
     String cursor = CursorCodec.encode(CursorKey.of("DEADLINE", LocalDate.of(2026, 10, 31), id));
 
-    assertThat(CursorQuery.of(cursor, 10, "DEADLINE").after())
-        .isEqualTo(new CursorKey("DEADLINE", "2026-10-31", id));
+    assertThat(CursorQuery.of(cursor, 10, "DEADLINE").after()).isEqualTo(new CursorKey("DEADLINE", "2026-10-31", id));
   }
 
   @Test
   void cursorFromAnotherSortOrGarbageIsInvalid() {
     String latest = CursorCodec.encode(CursorKey.of("LATEST", "2026-10-22", UUID.randomUUID()));
+
     for (String cursor : List.of(latest, "not-a-cursor", "fHw")) {
       assertThatThrownBy(() -> CursorQuery.of(cursor, 10, "DEADLINE"))
-          .isInstanceOfSatisfying(
-              CustomException.class,
-              e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INVALID_CURSOR));
+          .isInstanceOfSatisfying(CustomException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INVALID_CURSOR));
     }
   }
 
@@ -62,32 +56,27 @@ class CursorQueryTest {
   @Test
   void pageResponseUsesTheExtraRowToKnowIfThereIsMore() {
     List<Integer> rows = List.of(1, 2, 3);
-    var page =
-        CursorPageResponse.from(
-            rows, 2, n -> "#" + n, n -> CursorKey.of("LATEST", n, new UUID(0, n)));
+
+    var page = CursorPageResponse.from(rows, 2, n -> "#" + n, n -> CursorKey.of("LATEST", n, new UUID(0, n)));
 
     assertThat(page.items()).containsExactly("#1", "#2");
     assertThat(page.hasNext()).isTrue();
     assertThat(CursorCodec.decode(page.nextCursor(), "LATEST").value()).isEqualTo("2");
-    assertThat(
-            CursorPageResponse.from(rows, 3, n -> n, n -> CursorKey.of("LATEST", n, new UUID(0, n)))
-                .nextCursor())
-        .isNull();
+
+    assertThat(CursorPageResponse.from(rows, 3, n -> n, n -> CursorKey.of("LATEST", n, new UUID(0, n))).nextCursor()).isNull();
   }
 
-  /** 조작한 날짜 커서는 SQL의 date 변환에서 500이 났어요 (2026-11-16 보안 감사 L-12). */
+  // 조작한 날짜 커서는 SQL의 date 변환에서 500이 났어요 (2026-11-16 보안 감사 L-12)
   @Test
   void dateCursorRejectsAnythingButAPlainDate() {
     UUID id = UUID.randomUUID();
     assertThat(new CursorKey("LATEST", "0001-01-01", id).date()).isEqualTo(LocalDate.of(1, 1, 1));
-    assertThat(new CursorKey("DEADLINE", "9999-12-31", id).date())
-        .isEqualTo(LocalDate.of(9999, 12, 31));
+    assertThat(new CursorKey("DEADLINE", "9999-12-31", id).date()).isEqualTo(LocalDate.of(9999, 12, 31));
+
     for (String bad :
         new String[] {"", "x", "2026-13-01", "2026-10-31'", "+10000-01-01", "-0001-01-01"}) {
       assertThatThrownBy(() -> new CursorKey("LATEST", bad, id).date())
-          .isInstanceOfSatisfying(
-              CustomException.class,
-              e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INVALID_CURSOR));
+          .isInstanceOfSatisfying(CustomException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INVALID_CURSOR));
     }
   }
 }

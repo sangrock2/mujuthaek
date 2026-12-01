@@ -32,23 +32,28 @@ def measure(docker, image, count):
                 '-e', 'RABBITMQ_DEFAULT_PASS=' + admin_password, image)
         containers.append(name)
         port = int(command('port', name, '5672/tcp').decode().strip().removeprefix('127.0.0.1:'))
+
         return name, port
 
     def connect(port, user='drill', password=admin_password):
         params = pika.ConnectionParameters('127.0.0.1', port, '/', pika.PlainCredentials(user, password),
                                            socket_timeout=1, stack_timeout=2)
         deadline = time.monotonic() + 30
+
         while time.monotonic() < deadline:
             try:
                 return pika.BlockingConnection(params)
             except pika.exceptions.AMQPConnectionError:
                 time.sleep(0.2)
+
         raise RuntimeError('Local RabbitMQ readiness timeout')
 
     def restore(name):
         definitions = isolation.topology({name: uuid.uuid4().hex for name in isolation.SERVICES})
+
         for section, entries in isolation.recovery_definitions(operator_password).items():
             definitions[section].extend(entries)
+
         command('exec', '-i', name, 'sh', '-c',
                 'cat > /tmp/drill-definitions.json && rabbitmqctl -q import_definitions /tmp/drill-definitions.json',
                 data=json.dumps(definitions).encode())
@@ -68,6 +73,7 @@ def measure(docker, image, count):
 
     try:
         original, port = create('-original')
+
         with connect(port) as admin, sqlite3.connect(':memory:') as receipts:
             receipts.execute('create table receipts (id text primary key)')
             restore(original)
@@ -77,6 +83,7 @@ def measure(docker, image, count):
             publish(channel, '', DLQ, event)
             since = time.monotonic()
             channel.queue_unbind(**BINDING)
+
             with connect(port, isolation.RECOVERY_USER, operator_password) as operator:
                 try:
                     recovery.replay(operator.channel(), exchange=recovery.RETRY_EXCHANGE, queue=QUEUE, dlq=DLQ, limit=1)
@@ -84,19 +91,25 @@ def measure(docker, image, count):
                     result['route_failure_detected_s'] = seconds(since)
                 else:
                     raise AssertionError('Missing route did not block replay')
+
             assert channel.queue_declare(DLQ, passive=True).method.message_count == 1
             channel.queue_bind(**BINDING)
+
             with connect(port, isolation.RECOVERY_USER, operator_password) as operator:
                 assert recovery.replay(operator.channel(), exchange=recovery.RETRY_EXCHANGE,
                                        queue=QUEUE, dlq=DLQ, limit=1).replayed == 1
+
             record(channel, receipts)
             result['route_recovery_s'] = seconds(since)
 
             events = [str(uuid.uuid4()) for _ in range(count)]
+
             for event in events:
                 publish(channel, isolation.EVENTS, 'extraction.completed', event)
+
             for _ in range(count // 2):
                 record(channel, receipts)
+
             already_processed = count // 2
             assert channel.queue_declare(QUEUE, passive=True).method.message_count == count - already_processed
             admin.close()
@@ -104,6 +117,7 @@ def measure(docker, image, count):
             command('kill', original)
             containers.remove(original)
             replacement, port = create('-empty')
+
             with connect(port) as new:
                 result['empty_broker_ready_s'] = seconds(since)
                 restore(replacement)
@@ -115,17 +129,22 @@ def measure(docker, image, count):
                     'select 1 from receipts where id=?', (event,)).fetchone()]
                 assert len(pending) == count - already_processed
                 result['reconciliation_ready_s'] = seconds(since)
+
                 for event in pending:
                     publish(channel, isolation.EVENTS, 'extraction.completed', event)
+
                 record(channel, receipts)
                 result['first_recovered_s'] = seconds(since)
+
                 for _ in pending[1:]:
                     record(channel, receipts)
+
                 assert channel.queue_declare(QUEUE, passive=True).method.message_count == 0
                 assert receipts.execute('select count(*) from receipts').fetchone()[0] == count + 1
                 result['backlog_drained_s'] = seconds(since)
                 result['replayed'] = len(pending)
                 result['duplicates'] = 0
+
         return result
     finally:
         for name in reversed(containers):

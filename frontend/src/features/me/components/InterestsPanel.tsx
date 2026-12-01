@@ -14,7 +14,7 @@ import {
   type Interest,
   type InterestKind,
 } from "@/features/me/api";
-import { noticeTypeLabel } from "@/features/notice/labels";
+import { noticeTypeLabel } from "@/features/notice/constants/labels";
 import { useRegions } from "@/features/regions/queries";
 import { USE_MOCKS } from "@/shared/lib/api/config";
 import { cn } from "@/shared/lib/cn";
@@ -33,7 +33,7 @@ const startupStages: Option[] = [
   { key: "OPERATING", label: "사업 중" },
 ];
 
-/** 한국표준산업분류 대분류 */
+// 한국표준산업분류 대분류
 const industrySections: Option[] = [
   { key: "C", label: "제조" },
   { key: "G", label: "도매·소매" },
@@ -65,7 +65,7 @@ type Section = {
   kind: InterestKind;
   title: string;
   desc: string;
-  /** 종류 칩 (비우면 모두) */
+  // 종류 칩 (비우면 모두)
   groups: {
     field: "noticeTypes" | "industryCodes" | "startupStages" | "supportKinds";
     label: string;
@@ -106,6 +106,7 @@ function InterestEditor({ section, defaultRegion }: { section: Section; defaultR
   const interest = useInterest(section.kind);
   const regions = useRegions();
   const loaded = interest.value;
+
   // 처음 열면 내 조건의 지역을 넣어 둬요 (아직 저장 안 했을 때만)
   const initial = (): Interest =>
     loaded.saved
@@ -117,7 +118,9 @@ function InterestEditor({ section, defaultRegion }: { section: Section; defaultR
   const [sigungu, setSigungu] = useState("");
   const [done, setDone] = useState<string | null>(null);
 
-  if (interest.loading) return null;
+  if (interest.loading) {
+    return null;
+  }
 
   const codes = value.regionCodes.map(fromInterestRegion);
   const edit = (patch: Partial<Interest>) => {
@@ -126,7 +129,11 @@ function InterestEditor({ section, defaultRegion }: { section: Section; defaultR
   };
   const addRegion = () => {
     const code = sigungu || sido;
-    if (!code || codes.includes(code) || codes.length >= MAX_REGIONS) return;
+
+    if (!code || codes.includes(code) || codes.length >= MAX_REGIONS) {
+      return;
+    }
+
     edit({ regionCodes: [...value.regionCodes, toInterestRegion(code)] });
     setSigungu("");
   };
@@ -256,6 +263,7 @@ function InterestEditor({ section, defaultRegion }: { section: Section; defaultR
           <div role="group" aria-label={g.label} className="flex flex-wrap gap-[6px]">
             {g.options.map((o) => {
               const on = (value[g.field] ?? []).includes(o.key);
+
               return (
                 <button
                   key={o.key}
@@ -313,8 +321,13 @@ function InterestEditor({ section, defaultRegion }: { section: Section; defaultR
 export function InterestsPanel() {
   const { data: session } = useSession();
   const conditions = useConditions();
-  if (!USE_MOCKS && !session) return <LoginPrompt what="관심 조건" />;
+
+  if (!USE_MOCKS && !session) {
+    return <LoginPrompt what="관심 조건" />;
+  }
+
   const defaultRegion = conditions.status === "ready" ? (conditions.device?.regionCode ?? "") : "";
+
   return (
     <div className="flex flex-col gap-[13px] sm:gap-[16px]">
       <span className="text-text-sub text-[15px] leading-[1.6]">

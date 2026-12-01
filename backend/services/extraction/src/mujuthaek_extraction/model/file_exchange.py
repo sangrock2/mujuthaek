@@ -61,13 +61,16 @@ class FileExchangeModel:
     def complete(self, request: ModelRequest) -> ModelResponse:
         with self._lock:
             number = next(self._numbers)
+
         stem = f"{number:04d}-{SAFE.sub('_', request.call_name)[:60]}"
         answer = self.folder / f"{stem}.answer.json"
         images = []
+
         for index, image in enumerate(request.images, start=1):
             path = self.folder / f"{stem}-image{index}.png"
             path.write_bytes(image.data)
             images.append(str(path))
+
         body: dict[str, Any] = {
             "call": request.call_name,
             "system": request.system,
@@ -76,6 +79,7 @@ class FileExchangeModel:
             "images": images,
             "answerPath": str(answer),
         }
+
         if request.tools:
             body.update(
                 tools=[{"name": t.name, "description": t.description, "parameters": t.parameters} for t in request.tools],
@@ -89,19 +93,25 @@ class FileExchangeModel:
             )
         else:
             body.update(outputSchema=request.output_schema, answerFormat=TEXT_FORMAT)
+
         earlier = None if request.tools else self._earlier_answer(_key(body, [image.data for image in request.images]))
+
         if earlier is not None:
             body["replayedFrom"] = str(earlier)
             answer.write_bytes(earlier.read_bytes())  # 요청보다 먼저 써서 기다리는 요청으로 보이지 않게
+
         (self.folder / f"{stem}.request.md").write_text(_markdown(body), encoding="utf-8")  # 대역이 읽는 글(긴 줄 없이)
         temporary = self.folder / f"{stem}.request.tmp"
         temporary.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
         temporary.replace(self.folder / f"{stem}.request.json")  # 다 쓴 뒤에 보이게(대역이 반쯤 쓴 요청을 읽지 않게)
         deadline = time.monotonic() + self.timeout_seconds
+
         while not answer.exists():
             if time.monotonic() > deadline:
                 raise ModelError(f"대역 답을 기다리다 시간이 지났습니다: {stem}", transient=False, code="STANDIN_TIMEOUT")
+
             self._sleep(self.poll_seconds)
+
         return _response(answer, number, bool(request.tools))
 
     def cache_identity(self, request: ModelRequest) -> dict[str, Any]:
@@ -110,31 +120,39 @@ class FileExchangeModel:
     def _earlier_answer(self, key: str) -> Path | None:
         if self.replay is None:
             return None
+
         with self._lock:
             if self._earlier is None:
                 self._earlier = _answers_by_key(self.replay)
+
             return self._earlier.get(key)
 
 
 def _key(body: dict[str, Any], images: list[bytes]) -> str:
     keyed = {name: value for name, value in body.items() if name not in KEY_SKIP}
     keyed["images"] = [hashlib.sha256(data).hexdigest() for data in images]
+
     return hashlib.sha256(json.dumps(keyed, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _answers_by_key(folder: Path) -> dict[str, Path]:
     """앞선 실행 폴더의 답 있는 요청들(같은 열쇠가 여럿이면 먼저 것)."""
     found: dict[str, Path] = {}
+
     for path in sorted(folder.glob("*.request.json")):
         answer = path.with_name(path.name.removesuffix(".request.json") + ".answer.json")
+
         if not answer.exists():
             continue
+
         try:
             body = json.loads(path.read_text(encoding="utf-8"))
             images = [Path(image).read_bytes() for image in body.get("images") or []]
         except (OSError, ValueError):
             continue
+
         found.setdefault(_key(body, images), answer)
+
     return found
 
 
@@ -143,8 +161,10 @@ def _response(path: Path, number: int, tools: bool) -> ModelResponse:
         answer = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise ModelError(f"대역 답 파일을 읽지 못했습니다: {error}", transient=False, code="STANDIN_BAD_ANSWER") from error
+
     if not isinstance(answer, dict):
         raise ModelError("대역 답은 JSON 객체여야 합니다.", transient=False, code="STANDIN_BAD_ANSWER")
+
     if tools:
         calls = tuple(
             ToolCall(
@@ -155,15 +175,19 @@ def _response(path: Path, number: int, tools: bool) -> ModelResponse:
             for index, call in enumerate(answer.get("tool_calls") or [], start=1)
             if isinstance(call, dict)
         )
+
         return ModelResponse("", "standin", StopReason.END, input_tokens=0, output_tokens=0, tool_calls=calls)
+
     # 큰 JSON 답을 글자로 한 번 더 감싸면(text) 따옴표 처리 실수가 잦아 객체를 그대로 받습니다(json). text도 받음
     value = answer["json"] if "json" in answer else answer.get("text")
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
     return ModelResponse(text, "standin", StopReason.END, input_tokens=0, output_tokens=0)
 
 
 def _pretty(text: str) -> str:
     """JSON 글자면 줄을 나눠 보기 좋게(한 줄이 너무 길면 읽기 도구가 자름), 아니면 그대로."""
+
     try:
         return json.dumps(json.loads(text), ensure_ascii=False, indent=1)
     except (TypeError, ValueError):
@@ -182,16 +206,22 @@ def _markdown(body: dict[str, Any]) -> str:
         "\n## 이번 호출 지시(instructions)\n",
         body["instructions"],
     ]
+
     if body.get("images"):
         out += ["\n## 그림(파일을 열어 봅니다)\n", *(f"- {path}" for path in body["images"])]
+
     if "tools" in body:
         out += ["\n## 쓸 수 있는 도구\n", "```json", json.dumps(body["tools"], ensure_ascii=False, indent=1), "```"]
+
         for number, turn in enumerate(body["turns"], start=1):
             out.append(f"\n## 앞선 차례 {number}\n")
+
             for call, result in zip(turn["calls"], turn["results"], strict=False):
                 out += [f"호출: {call['name']}", "```json", _pretty(call["arguments"]), "```", "결과:", "```json", _pretty(result), "```"]
+
             if turn.get("note"):
                 out += ["\n### 이어서 받은 글\n", _pretty(turn["note"])]
+
         choice = body["toolChoice"]
         rule = "도구를 하나 이상 부릅니다" if choice == "required" else f"반드시 {choice} 도구를 부릅니다"
         many = "한 번에 여러 도구를 부를 수 있습니다" if body.get("parallelTools") else "도구는 하나만 부릅니다"
@@ -208,4 +238,5 @@ def _markdown(body: dict[str, Any]) -> str:
             f"답 파일: {body['answerPath']}",
             f"모양: {body['answerFormat']}",
         ]
+
     return "\n".join(out) + "\n"

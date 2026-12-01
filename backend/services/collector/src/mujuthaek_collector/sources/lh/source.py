@@ -49,11 +49,13 @@ OPEN, MYHOME = "open", "myhome"
 def parse_day(value: str | None) -> date | None:
     """'2026.09.17' 또는 '20260917' → 날짜."""
     text = (value or "").strip()
+
     for fmt in ("%Y.%m.%d", "%Y%m%d"):
         try:
             return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
+
     return None
 
 
@@ -61,12 +63,15 @@ def group_myhome_rows(pages: list[tuple[str, str, Any]]) -> dict[str, list[dict[
     """마이홈 목록 응답들 [(임대·분양, 받은 시각, 응답)] → LH 공고 ID별 마이홈 줄. 다른 기관 줄과 겹친 줄은 빼요."""
     groups: dict[str, list[dict[str, Any]]] = {}
     seen: set[str] = set()
+
     for kind, fetched_at, body in pages:
         for item in myhome_items(body):
             pan_id, key = lh_notice_id(item), row_key(kind, item)
+
             if pan_id and key not in seen:
                 seen.add(key)
                 groups.setdefault(pan_id, []).append({"list": kind, "key": key, "fetchedAt": fetched_at, "item": item})
+
     return groups
 
 
@@ -105,8 +110,10 @@ class LhSource(Source):
 
     def _apis(self, client: Fetcher) -> tuple[LhApi, MyHomeApi]:
         key = getattr(client, "service_key", None)
+
         if not key:
             raise BlockedError(f"환경 변수 {config.API_KEY_ENV}(공공데이터포털 인증키)가 없어서 LH 수집을 멈춰요")
+
         return LhApi(client, key), MyHomeApi(client, key)
 
     # ── 게시판 규격의 세 함수는 쓰지 않아요 (목록·상세를 API로 받아요) ─────────
@@ -115,11 +122,15 @@ class LhSource(Source):
 
     def parse_list(self, board: Board, body: str, page_url: str) -> list[ListItem]:
         """목록 API 응답(JSON) 한 페이지 → 글 목록. JSON이 아니거나 오류 응답이면 ParseError (구조 변경 신호)."""
+
         try:
             data = json.loads(body)
+
             if board.key == OPEN:
                 return self._open_items(board, list_rows(data))
+
             kind = next((k for k, endpoint in config.MYHOME_LISTS.items() if f"/{endpoint}" in page_url), "rent")
+
             return self._myhome_items(board, group_myhome_rows([(kind, "", data)]))
         except (ValueError, LhApiError, MyHomeApiError) as error:
             raise ParseError(f"LH 목록 응답을 읽지 못했어요 (구조 변경 확인 필요): {str(error)[:200]}") from None
@@ -131,13 +142,17 @@ class LhSource(Source):
     def fetch_list(self, client: Fetcher, board: Board, page: int) -> list[ListItem]:
         if page > 1:
             return []  # 1페이지에 전부 담아요 (위 설명)
+
         lh, myhome = self._apis(client)
+
         if board.key == OPEN:
             return self._open_items(board, [row for raw in lh.open_notice_pages(self._today()) for row in list_rows(raw.body)])
+
         try:
             groups = self._myhome_groups(myhome)
         except MyHomeApiError as error:
             raise ParseError(f"마이홈 목록을 읽지 못했어요: {error}") from None
+
         return self._myhome_items(board, groups)
 
     def _open_items(self, board: Board, rows: list[dict[str, str]]) -> list[ListItem]:
@@ -160,6 +175,7 @@ class LhSource(Source):
 
     def _myhome_item(self, board: Board, pan_id: str, entries: list[dict[str, Any]]) -> ListItem:
         first = entries[0]["item"]
+
         return ListItem(
             board=board.key,
             post_key=pan_id,
@@ -176,11 +192,14 @@ class LhSource(Source):
         """마이홈 임대·분양 목록 중 LH 줄을 LH 공고 ID별로. 한 회차 안에서는 한 번만 받아요
         (open 게시판의 상세를 처리하며 처음 받고, myhome 게시판은 그걸 그대로 써요)."""
         now = self._clock()
+
         if self._myhome_cache and now - self._myhome_cache[0] < config.MYHOME_CACHE_SECONDS:
             return self._myhome_cache[1]
+
         pages = [(kind, page.fetched_at, page.body) for kind in config.MYHOME_LISTS for page in myhome.list_pages(kind)]
         groups = group_myhome_rows(pages)
         self._myhome_cache = (now, groups)
+
         return groups
 
     # ── 분류 ──────────────────────────────────────────────────
@@ -192,21 +211,27 @@ class LhSource(Source):
     def fetch_detail(self, client: Fetcher, item: ListItem) -> Detail:
         lh, myhome = self._apis(client)
         row, lookup = item.meta.get("_lhRow"), None
+
         if row is None:  # 마이홈에만 보이는 공고: 상세 API에 필요한 값을 얻으려고 LH 목록에서 찾아요
             first = item.meta["_myhome"][0]["item"]
             row, page = lh.find_row(item.post_key, first.get("rcritPblancDe"), first.get("pblancNm") or "", self._today())
+
             if row is None:
                 raise ParseError("마이홈에만 있는 LH 공고를 LH 목록에서 찾지 못했어요 (다음 회차에 다시 찾아요)")
+
             lookup = page.to_dict()
+
         try:
             detail, supply = lh.detail(row), lh.supply(row)
         except ValueError as error:  # 상세 조회 값이 빠진 목록 줄
             raise ParseError(str(error)) from None
+
         try:
             entries = self._myhome_groups(myhome).get(item.post_key, [])
         except MyHomeApiError as error:  # 마이홈이 안 돼도 LH 원본은 받아요 (마이홈 줄은 다음 정정 확인 때 들어가요)
             log.warning("마이홈 목록을 읽지 못해 마이홈 줄 없이 저장해요", extra={"source": self.code, "post": item.post_key, "error": str(error)})
             entries = []
+
         selection = select_attachments(attachments(detail.body))
         files = [FileRef(a.name, a.url, a.index) for a in selection.notice_docs + selection.housing_lists]
         raw = {
@@ -217,6 +242,7 @@ class LhSource(Source):
             "myhome": entries,
             "extraAttachments": [asdict(a) for a in selection.extras],
         }
+
         return Detail(
             title=(row.get("PAN_NM") or item.title).strip(),
             body_text=body_text(detail.body, supply.body, entries),

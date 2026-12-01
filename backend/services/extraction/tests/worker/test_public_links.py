@@ -68,16 +68,19 @@ def test_other_values_are_not_links(value):
 def built(**changes):
     data = payload(**changes)
     reading = BenefitReading(answer(), truncated=False, model="recorded")
+
     return build_payload(data, reading, rules_for("youth", data["record"], data["text"]), REGIONS)
 
 
 def test_benefit_links_are_checked_again_before_the_contract(caplog):
     with caplog.at_level(logging.WARNING, logger="mujuthaek_extraction.benefit.build"):
         extracted = built(detailUrl="javascript:alert(document.cookie)", applyUrl="www.housing.example/apply")
+
     assert extracted["source"]["detailUrl"] is None and extracted["source"]["applyUrl"] == "https://www.housing.example/apply"
     assert [r.field for r in caplog.records] == ["detailUrl"] and "javascript" not in caplog.text  # 주소 자체는 로그에 남기지 않아요
     event = new_event("policy.extracted", "extraction", extracted)
     assert tools().validate(event, BENEFIT_SCHEMA) == []
+
     # 계약도 http(s) 공개 주소만 받아요(api가 받을 때 같은 스키마로 검사해요)
     for bad in ("javascript:alert(1)", "www.housing.example/apply", "https://user@evil.example/", "https://a.example/b c", "HTTPS://a.example"):
         broken = copy.deepcopy(event)
@@ -93,6 +96,7 @@ def test_policy_judgment_links_are_public_http_and_match_the_contract():
     assert policy_detail_url({"detailUrl": "http://192.168.0.10/admin"}) is None
     schema = json.loads((contracts_dir() / "events" / "extraction.completed.v1.json").read_text(encoding="utf-8"))
     fields = schema["$defs"]["payload"]["properties"]
+
     for field in (fields["detailUrl"], fields["policyInfo"]["properties"]["applyUrl"], fields["policyInfo"]["properties"]["guideUrl"]):
         check = Draft202012Validator(field)
         assert check.is_valid(None) and check.is_valid(info["applyUrl"])

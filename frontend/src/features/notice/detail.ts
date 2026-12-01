@@ -7,7 +7,7 @@ import {
   providerName,
   tagLabel,
   targetGroupLabel,
-} from "@/features/notice/labels";
+} from "@/features/notice/constants/labels";
 import type { NoticeFact, StandardNotice } from "@/features/notice/mocks/notice";
 import type {
   EligibilityCategory,
@@ -75,16 +75,16 @@ export type ApiNoticeDetail = {
     address: string | null;
     lat: number | null;
     lng: number | null;
-    /** area 위치 ID (GET /areas/sites/{siteId}). area가 아직 모르는 위치면 null */
+    // area 위치 ID (GET /areas/sites/{siteId}). area가 아직 모르는 위치면 null
     siteId: string | null;
     tags: string[];
   }[];
   unitTypes: {
     houseType: string;
-    /** 이 가격을 내는 대상 (예: 「수급자 등」·「그 외」) */
+    // 이 가격을 내는 대상 (예: 「수급자 등」·「그 외」)
     targetGroups: string[];
     supplyGroupId: string | null;
-    /** 단지·건물 이름 */
+    // 단지·건물 이름
     siteName: string | null;
     exclusiveM2: number | null;
     depositWon: number | null;
@@ -109,7 +109,7 @@ export type ApiNoticeDetail = {
     description: string | null;
     evidence: Evidence[];
   }[];
-  /** 선정 방식 (백엔드 #103부터, 그 전 응답엔 없어요) */
+  // 선정 방식 (백엔드 #103부터, 그 전 응답엔 없어요)
   selectionRules?: {
     id: string;
     kind: string | null;
@@ -118,7 +118,7 @@ export type ApiNoticeDetail = {
     priorityRank: number | null;
     points: number | null;
   }[];
-  /** 안내: 신청 방법 · 주의 · 입주 · 거주 · 문의처 (백엔드 #103부터) */
+  // 안내: 신청 방법 · 주의 · 입주 · 거주 · 문의처 (백엔드 #103부터)
   guidance?: {
     id: string;
     kind: string | null;
@@ -127,7 +127,7 @@ export type ApiNoticeDetail = {
     phone: string | null;
     url: string | null;
   }[];
-  /** 첨부. viewUrl: 이 서버의 원문 PDF 경로 (우리 저장소에 PDF가 없으면 null · 이전 응답엔 없음) */
+  // 첨부. viewUrl: 이 서버의 원문 PDF 경로 (우리 저장소에 PDF가 없으면 null · 이전 응답엔 없음)
   files: {
     name: string | null;
     url: string | null;
@@ -135,10 +135,10 @@ export type ApiNoticeDetail = {
     viewUrl?: string | null;
     pageCount?: number | null;
   }[];
-  /** 원문 확인 전까지 화면에서 뺀 항목. section은 추출 결과의 섹션 이름(schedules·supplyGroups 등), description은 내부 검사 문구라 화면에 쓰지 않아요 */
+  // 원문 확인 전까지 화면에서 뺀 항목. section은 추출 결과의 섹션 이름(schedules·supplyGroups 등), description은 내부 검사 문구라 화면에 쓰지 않아요
   heldItems?: { section: string | null; target: string | null; description: string | null }[];
   areaSummaries: { siteId: string; kind: "LIVING" | "COMMERCIAL"; score: number }[];
-  /** 원래 공고에 붙은 후속 안내 (당첨자 발표·서류 제출, 일정만 바꾼 짧은 정정 등). 공고 버전과 따로 붙어요 */
+  // 원래 공고에 붙은 후속 안내 (당첨자 발표·서류 제출, 일정만 바꾼 짧은 정정 등). 공고 버전과 따로 붙어요
   followUps?: {
     title: string;
     detailUrl: string | null;
@@ -206,31 +206,36 @@ const dayText: Record<string, string> = {
   HOLIDAY: "공휴일",
 };
 
-/** "2026-10-01T10:00" · "2026-10-01" → "2026-10-01" */
+// "2026-10-01T10:00" · "2026-10-01" → "2026-10-01"
 const dayOf = (v: string | null) => (v ? v.slice(0, 10) : null);
 
-/** 근거 원문 중 가장 앞 쪽 */
+// 근거 원문 중 가장 앞 쪽
 const firstPage = (items: { evidence: Evidence[] }[]) => firstEvidence(items)?.page ?? undefined;
 
-/** 쪽이 있는 근거 중 가장 앞 쪽의 첫 근거 (섹션의 「원문 p.N」이 여는 곳) */
+// 쪽이 있는 근거 중 가장 앞 쪽의 첫 근거 (섹션의 「원문 p.N」이 여는 곳)
 const firstEvidence = (items: { evidence: Evidence[] }[]) => {
   let first: Evidence | undefined;
+
   for (const e of items.flatMap((i) => i.evidence)) {
-    if (e.page !== null && (!first || e.page < first.page!)) first = e;
+    if (e.page !== null && (!first || e.page < first.page!)) {
+      first = e;
+    }
   }
+
   return first;
 };
 
-/** 섹션 「원문 p.N」의 근거가 어느 PDF의 어느 문장인지 */
+// 섹션 「원문 p.N」의 근거가 어느 PDF의 어느 문장인지
 const anchorOf = (items: { evidence: Evidence[] }[]): PdfAnchor | undefined => {
   const e = firstEvidence(items);
   return e ? { fileId: e.fileId ?? null, quote: e.quote || null } : undefined;
 };
 
-/** 앱 안에서 열 수 있는 원문 PDF (viewUrl이 있는 첨부). 경로는 백엔드 주소를 붙여 써요 (「//다른곳」 같은 경로는 빼요) */
+// 앱 안에서 열 수 있는 원문 PDF (viewUrl이 있는 첨부). 경로는 백엔드 주소를 붙여 써요 (「//다른곳」 같은 경로는 빼요)
 function pdfFilesOf(d: ApiNoticeDetail): NoticePdfFile[] {
   return d.files.flatMap((f) => {
     const viewPath = safeAppPath(f.viewUrl);
+
     return f.id && viewPath
       ? [
           {
@@ -244,10 +249,8 @@ function pdfFilesOf(d: ApiNoticeDetail): NoticePdfFile[] {
   });
 }
 
-/**
- * 글자를 읽은 PDF(쪽 수를 아는 첨부)가 하나뿐이고 앱 안에서 열 수 있으면 그 파일 ID. 판정 화면처럼 쪽 번호만 있고 어느 PDF인지 모를 때
- * 이 PDF로만 열어요(다른 PDF의 같은 쪽을 가리키지 않게)
- */
+// 글자를 읽은 PDF(쪽 수를 아는 첨부)가 하나뿐이고 앱 안에서 열 수 있으면 그 파일 ID. 판정 화면처럼 쪽 번호만 있고 어느 PDF인지 모를 때
+// 이 PDF로만 열어요(다른 PDF의 같은 쪽을 가리키지 않게)
 function soleFileIdOf(d: ApiNoticeDetail, files: NoticePdfFile[]): string | null {
   const read = d.files.filter((f) => f.pageCount);
   return read.length === 1 && files.some((f) => f.id === read[0].id) ? read[0].id! : null;
@@ -264,11 +267,13 @@ const hoursText = (s: ApiSchedule) => {
     s.dailyHours.map((h) => `${h.start}~${h.end}`).join(", ") ||
     (exactDay ? `${start}~${end}` : "");
   const off = s.excludedDays.map((d) => dayText[d] ?? d).join("·");
+
   return [hours, off && `${off} 제외`].filter(Boolean).join(" · ") || undefined;
 };
 
 function scheduleItem(s: ApiSchedule, today: string): NoticeScheduleItem {
   const end = dayOf(s.endsAt) ?? dayOf(s.startsAt);
+
   return {
     id: s.id,
     label: s.label,
@@ -289,10 +294,22 @@ const statusOf: Record<ApiNoticeDetail["header"]["status"], NoticeDoc["status"]>
 };
 
 function dueLabelOf(h: ApiNoticeDetail["header"]) {
-  if (h.status === "ALWAYS") return "상시 모집";
-  if (h.status === "UPCOMING") return "다음 접수 예정";
-  if (h.status === "CLOSED") return "마감";
-  if (h.dday === null) return "마감일 확인";
+  if (h.status === "ALWAYS") {
+    return "상시 모집";
+  }
+
+  if (h.status === "UPCOMING") {
+    return "다음 접수 예정";
+  }
+
+  if (h.status === "CLOSED") {
+    return "마감";
+  }
+
+  if (h.dday === null) {
+    return "마감일 확인";
+  }
+
   return h.dday <= 0 ? "오늘 마감" : undefined;
 }
 
@@ -301,6 +318,7 @@ function factsOf(d: ApiNoticeDetail): NoticeFact[] {
   const groups = s.targetGroups.map((g) => targetGroupLabel[g]).filter(Boolean);
   const min = s.exclusiveM2Min;
   const max = s.exclusiveM2Max;
+
   const area =
     min === null && max === null
       ? null
@@ -309,7 +327,9 @@ function factsOf(d: ApiNoticeDetail): NoticeFact[] {
         : min === null
           ? `${max}㎡`
           : `${min} ~ ${max}㎡`;
+
   const channels = s.applicationChannels.map((c) => channelText[c]).filter(Boolean);
+
   return [
     groups.length ? { label: "모집 대상", value: groups.join(" · ") } : null,
     s.supplyTotal !== null ? { label: "공급 호수", value: `${s.supplyTotal}호` } : null,
@@ -322,18 +342,22 @@ type ApiUnitType = ApiNoticeDetail["unitTypes"][number];
 
 const range = (values: (number | null)[]) => {
   const known = values.filter((v): v is number => v !== null);
-  if (known.length < values.length || !known.length) return { min: null, max: undefined };
+
+  if (known.length < values.length || !known.length) {
+    return { min: null, max: undefined };
+  }
+
   const min = Math.min(...known);
   const max = Math.max(...known);
+
   return { min, max: max === min ? undefined : max };
 };
 
-/**
- * 주택 표 한 단지의 줄. 주택목록(호별) 공고는 같은 주택형·면적·가격 대상의 호를 한 줄로 모아 호수를 세고 가격은 범위로 보여줘요
- * (68호 × 가격 대상 2 = 136줄이 되던 문제)
- */
+// 주택 표 한 단지의 줄. 주택목록(호별) 공고는 같은 주택형·면적·가격 대상의 호를 한 줄로 모아 호수를 세고 가격은 범위로 보여줘요
+// (68호 × 가격 대상 2 = 136줄이 되던 문제)
 function housingTypes(rows: ApiUnitType[], byUnit: boolean): NoticeHousingType[] {
   const target = (u: ApiUnitType) => u.targetGroups.join("·") || undefined;
+
   if (!byUnit) {
     return rows.map((u) => ({
       code: u.houseType,
@@ -344,20 +368,28 @@ function housingTypes(rows: ApiUnitType[], byUnit: boolean): NoticeHousingType[]
       target: target(u),
     }));
   }
+
   // 호 하나의 수는 첫 가격 대상 줄에만 있어요
   const countOf = new Map<string, number>();
+
   for (const u of rows) {
-    if (u.supplyGroupId && u.supplyCount !== null) countOf.set(u.supplyGroupId, u.supplyCount);
+    if (u.supplyGroupId && u.supplyCount !== null) {
+      countOf.set(u.supplyGroupId, u.supplyCount);
+    }
   }
+
   const groups = new Map<string, ApiUnitType[]>();
+
   for (const u of rows) {
     const key = [u.houseType, u.exclusiveM2, target(u)].join("|");
     groups.set(key, [...(groups.get(key) ?? []), u]);
   }
+
   return [...groups.values()].map((same) => {
     const ids = [...new Set(same.map((u) => u.supplyGroupId).filter((id): id is string => !!id))];
     const deposit = range(same.map((u) => u.depositWon));
     const rent = range(same.map((u) => u.rentWon));
+
     return {
       code: same[0].houseType,
       areaSqm: same[0].exclusiveM2,
@@ -371,12 +403,19 @@ function housingTypes(rows: ApiUnitType[], byUnit: boolean): NoticeHousingType[]
   });
 }
 
-/** 주택 표: 단지 이름이 있으면 단지별로 나눠요 */
+// 주택 표: 단지 이름이 있으면 단지별로 나눠요
 function housingOf(d: ApiNoticeDetail, sites: ApiNoticeDetail["sites"]): NoticeDoc["housing"] {
-  if (!d.unitTypes.length) return [];
+  if (!d.unitTypes.length) {
+    return [];
+  }
+
   const h = d.header;
   const bySite = new Map<string | null, ApiUnitType[]>();
-  for (const u of d.unitTypes) bySite.set(u.siteName, [...(bySite.get(u.siteName) ?? []), u]);
+
+  for (const u of d.unitTypes) {
+    bySite.set(u.siteName, [...(bySite.get(u.siteName) ?? []), u]);
+  }
+
   if (bySite.size === 1 && bySite.has(null)) {
     return [
       {
@@ -387,6 +426,7 @@ function housingOf(d: ApiNoticeDetail, sites: ApiNoticeDetail["sites"]): NoticeD
       },
     ];
   }
+
   return [...bySite.entries()].map(([name, rows], i) => ({
     id: `unit-types-${i}`,
     complexName: name ?? "그 밖의 주택",
@@ -395,21 +435,18 @@ function housingOf(d: ApiNoticeDetail, sites: ApiNoticeDetail["sites"]): NoticeD
   }));
 }
 
-/**
- * 일정 목록 → 화면 값, 날짜순. 시작일이 없으면 끝 날짜로 견주고(공고일·마감처럼 하루만 적힌 일정이 맨 뒤로 가던 것), 날짜가 아예 없으면 뒤로.
- * id가 비어 오면 순서로 채워요(목록 key가 겹치지 않게)
- */
+// 일정 목록 → 화면 값, 날짜순. 시작일이 없으면 끝 날짜로 견주고(공고일·마감처럼 하루만 적힌 일정이 맨 뒤로 가던 것), 날짜가 아예 없으면 뒤로
+// id가 비어 오면 순서로 채워요(목록 key가 겹치지 않게)
 function schedulesOf(list: ApiSchedule[], today: string, idPrefix: string): NoticeScheduleItem[] {
   const when = (s: NoticeScheduleItem) => s.start ?? s.end ?? "9999";
+
   return list
     .map((s, i) => ({ ...scheduleItem(s, today), id: s.id || `${idPrefix}-${i}` }))
     .sort((a, b) => when(a).localeCompare(when(b)));
 }
 
-/**
- * 보류 섹션(추출 결과 이름) → 화면 섹션과 알림에 쓸 이름. 안내(guidance)는 꼭 확인하세요·입주·문의처·신청 방법으로 나뉘는데
- * 보류한 항목은 응답에서 빠져 어느 쪽인지 알 수 없어 섹션 표시 없이 이름만 알려요
- */
+// 보류 섹션(추출 결과 이름) → 화면 섹션과 알림에 쓸 이름. 안내(guidance)는 꼭 확인하세요·입주·문의처·신청 방법으로 나뉘는데
+// 보류한 항목은 응답에서 빠져 어느 쪽인지 알 수 없어 섹션 표시 없이 이름만 알려요
 const heldPartOf = new Map<string, NoticeHeldPart>([
   ["notice", { key: null, label: "공고 정보" }],
   ["schedules", { key: "schedule", label: "일정" }],
@@ -422,20 +459,21 @@ const heldPartOf = new Map<string, NoticeHeldPart>([
   ["documents", { key: null, label: "첨부 파일" }],
 ]);
 
-/**
- * 원문과 다시 확인하는 내용이 있는 곳 (같은 이름은 한 번, 모르는 섹션은 「그 밖의 내용」). 보류(heldItems) 말고도 확인 중으로 온
- * 자격 조건(inReview)이 있으면 신청 자격을 넣어요
- */
+// 원문과 다시 확인하는 내용이 있는 곳 (같은 이름은 한 번, 모르는 섹션은 「그 밖의 내용」). 보류(heldItems) 말고도 확인 중으로 온
+// 자격 조건(inReview)이 있으면 신청 자격을 넣어요
 function heldParts(d: ApiNoticeDetail): NoticeHeldPart[] {
   const parts = new Map<string, NoticeHeldPart>();
+
   for (const h of d.heldItems ?? []) {
     const part = heldPartOf.get(h.section ?? "") ?? { key: null, label: "그 밖의 내용" };
     parts.set(part.label, part);
   }
+
   if (d.conditions.some((c) => c.inReview)) {
     const part = heldPartOf.get("eligibility")!;
     parts.set(part.label, part);
   }
+
   return [...parts.values()];
 }
 
@@ -461,6 +499,7 @@ function docOf(d: ApiNoticeDetail, today: string): NoticeDoc {
     .map((g) => g.description)
     .filter(Boolean)
     .join(" ");
+
   // 신청 링크는 http·https 주소만 써요 (수집·AI가 넘긴 값이라 data:·intent: 같은 주소가 올 수 있어요, 2026-11-16 보안 감사 L-4)
   const applyUrl = guidance
     .filter((g) => g.kind === "APPLICATION_METHOD")
@@ -469,6 +508,7 @@ function docOf(d: ApiNoticeDetail, today: string): NoticeDoc {
   const application = d.schedules.find((s) => s.kinds.includes("APPLICATION"));
   const place = application?.places[0];
   const documents = new Map<NoticeDocumentGroup, NoticeDoc["apply"]["documents"][number]>();
+
   for (const r of d.requiredDocuments) {
     const group = groupOf[r.group ?? ""] ?? "COMMON";
     const g = documents.get(group) ?? { group, items: [] };
@@ -482,6 +522,7 @@ function docOf(d: ApiNoticeDetail, today: string): NoticeDoc {
     });
     documents.set(group, g);
   }
+
   const start = h.applyStart ?? h.applyEnd;
   const end = h.applyEnd ?? h.applyStart;
   const lastApplication = d.schedules.find(
@@ -496,9 +537,13 @@ function docOf(d: ApiNoticeDetail, today: string): NoticeDoc {
     schedule: application?.evidence.length ? [application] : d.schedules,
     apply: d.requiredDocuments,
   } as const;
+
   for (const [key, items] of Object.entries(sectionItems)) {
     const anchor = anchorOf(items);
-    if (anchor) anchors[key as keyof typeof sectionItems] = anchor;
+
+    if (anchor) {
+      anchors[key as keyof typeof sectionItems] = anchor;
+    }
   }
 
   return {
@@ -559,8 +604,10 @@ function docOf(d: ApiNoticeDetail, today: string): NoticeDoc {
     },
     selection: (d.selectionRules ?? []).map((r) => {
       const text = r.description ?? r.originalText ?? "";
+
       // 배점은 문장에 점수가 없을 때만 붙여요
       const points = r.points !== null && !text.includes("점") ? ` (${r.points}점)` : "";
+
       return { id: r.id, kind: selectionKindOf[r.kind ?? ""] ?? "OTHER", text: text + points };
     }),
     cautions: textItems(["CAUTION"]),
@@ -576,11 +623,11 @@ function docOf(d: ApiNoticeDetail, today: string): NoticeDoc {
   };
 }
 
-/** "2026-10-26" (한국 날짜) */
+// "2026-10-26" (한국 날짜)
 const todayYmd = (now: Date) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now);
 
-/** 상세 응답 → 화면 값. 판정(배지 · 내 자격 · 준비할 돈)은 판정 응답에서 따로 채워요 */
+// 상세 응답 → 화면 값. 판정(배지 · 내 자격 · 준비할 돈)은 판정 응답에서 따로 채워요
 export function toNotice(d: ApiNoticeDetail, now = new Date()): StandardNotice {
   const { header: h } = d;
   const scoreOf = new Map(
@@ -632,5 +679,6 @@ export function toNotice(d: ApiNoticeDetail, now = new Date()): StandardNotice {
     hasUnits: d.hasUnits,
   };
   notice.dueLabel = dueLabelOf(h) ?? dueText(notice);
+
   return notice;
 }

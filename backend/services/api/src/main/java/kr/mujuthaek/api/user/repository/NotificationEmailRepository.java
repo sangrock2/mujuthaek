@@ -1,23 +1,15 @@
 package kr.mujuthaek.api.user.repository;
 
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.time.*;
+import java.util.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+@RequiredArgsConstructor
 @Repository
 public class NotificationEmailRepository {
   private final JdbcClient jdbc;
-
-  public NotificationEmailRepository(JdbcClient jdbc) {
-    this.jdbc = jdbc;
-  }
 
   public record Saved(
       UUID userId,
@@ -68,15 +60,16 @@ public class NotificationEmailRepository {
   public Map<UUID, Saved> findAll(Collection<UUID> ids) {
     Map<UUID, Saved> out = new HashMap<>();
     var unique = java.util.List.copyOf(new java.util.LinkedHashSet<>(ids));
+
     for (int from = 0; from < unique.size(); from += 1000) {
       jdbc.sql("select * from account.notification_emails where user_id in (:ids)")
           .param("ids", unique.subList(from, Math.min(from + 1000, unique.size())))
-          .query(
-              rs -> {
-                Saved s = read(rs);
-                out.put(s.userId(), s);
-              });
+          .query(rs -> {
+              Saved s = read(rs);
+              out.put(s.userId(), s);
+          });
     }
+
     return out;
   }
 
@@ -90,7 +83,7 @@ public class NotificationEmailRepository {
       int count,
       boolean code) {
     jdbc.sql(
-            """
+        """
         insert into account.notification_emails(user_id,email,token_hash,expires_at,requested_at,
           request_day,request_count,unsubscribe_nonce,collection_consent_version,
           code_attempts,consent_version,consented_at)
@@ -161,16 +154,16 @@ public class NotificationEmailRepository {
         .update();
   }
 
-  public void settings(
-      UUID id, boolean enabled, boolean notices, boolean deadline, boolean reports, Instant now) {
+  public void settings(UUID id, boolean enabled, boolean notices, boolean deadline, boolean reports, Instant now) {
     jdbc.sql(
-            """
+        """
         update account.notification_emails set enabled=:enabled,new_notice=:notices,deadline=:deadline,
           report_answer=:reports,
           consent_version=case when :enabled and not enabled then 'email-notifications-v1' else consent_version end,
           consented_at=case when :enabled and not enabled then :now else consented_at end,
           revoked_at=case when :enabled then null else :now end where user_id=:u
-        """)
+        """
+    )
         .param("u", id)
         .param("enabled", enabled)
         .param("notices", notices)
@@ -183,7 +176,7 @@ public class NotificationEmailRepository {
   public void withdraw(UUID id, Instant now) {
     // 주소나 토큰을 비워도 발송 횟수와 최근 철회는 유지해요.
     jdbc.sql(
-            """
+        """
         update account.notification_emails set email=null,token_hash=null,expires_at=null,verified_at=null,
           enabled=false,new_notice=false,deadline=false,report_answer=false,collection_consent_version=null,code_attempts=null,
           revoked_at=:now
@@ -195,8 +188,7 @@ public class NotificationEmailRepository {
   }
 
   public java.util.List<UUID> preparing(UUID noticeId) {
-    return jdbc.sql(
-            "select user_id from account.application_preparations where notice_id=:notice and status='PREPARING'")
+    return jdbc.sql("select user_id from account.application_preparations where notice_id=:notice and status='PREPARING'")
         .param("notice", noticeId)
         .query(UUID.class)
         .list();
@@ -207,8 +199,8 @@ public class NotificationEmailRepository {
             """
         update account.notification_emails set email=null,token_hash=null,expires_at=null,collection_consent_version=null,code_attempts=null
         where verified_at is null and email is not null and requested_at < :before
-        """)
-        .param("before", before.atOffset(ZoneOffset.UTC))
+        """
+    ).param("before", before.atOffset(ZoneOffset.UTC))
         .update();
   }
 

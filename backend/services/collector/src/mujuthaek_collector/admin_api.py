@@ -35,6 +35,7 @@ ACTION_PATH = re.compile(r"^/sources/([a-z0-9_-]{1,40})/(pause|resume|run)$")
 RUNNING_WITHIN = timedelta(hours=2)  # 이보다 오래된 RUNNING 회차는 비정상 종료로 보고 무시해요
 RECENT_RUNS = 10
 ERROR_CHARS = 300
+
 # 켜진 출처가 이 시간 넘게 성공한 회차가 없으면 「지연」 (평일 매시간·하루 1회 출처가 섞여 있어 넉넉히)
 LATE_AFTER = timedelta(hours=26)
 
@@ -55,30 +56,42 @@ def sources_status(conn: Any, now: datetime | None = None) -> dict[str, Any]:
     ).fetchall()
     last_success = dict(conn.execute("select source_code, max(finished_at) from crawl_runs where status = 'SUCCESS' group by source_code").fetchall())
     totals: dict[str, int] = {}
+
     for table in ("raw_posts", "raw_policies"):
         for code, count in conn.execute(f"select source_code, count(*) from {table} group by source_code").fetchall():
             totals[code] = totals.get(code, 0) + count
+
     by_source: dict[str, list[dict[str, Any]]] = {}
+
     for code, started, finished, status, new_count, error in runs:
         by_source.setdefault(code, []).append(
             {"startedAt": _iso(started), "finishedAt": _iso(finished), "status": status, "newCount": new_count, "error": error or None}
         )
+
     rows = []
     summary = {"ok": 0, "late": 0, "fail": 0, "paused": 0}
+
     for code, name, enabled in sources:
         recent = by_source.get(code, [])
         finished = [r for r in recent if r["status"] != "RUNNING"]
         consecutive_empty = 0
+
         for run in finished:
             if run["status"] != "SUCCESS" or run["newCount"]:
                 break
+
             consecutive_empty += 1
+
         consecutive_failures = 0
+
         for run in finished:
             if run["status"] not in ("FAILED", "BLOCKED"):
                 break
+
             consecutive_failures += 1
+
         success = last_success.get(code)
+
         if not enabled:
             state = "paused"
         elif consecutive_failures:
@@ -87,6 +100,7 @@ def sources_status(conn: Any, now: datetime | None = None) -> dict[str, Any]:
             state = "late"
         else:
             state = "ok"
+
         summary[state] += 1
         rows.append(
             {
@@ -102,12 +116,14 @@ def sources_status(conn: Any, now: datetime | None = None) -> dict[str, Any]:
                 "recentRuns": recent,
             }
         )
+
     return {"asOf": now.isoformat(), "summary": summary, "sources": rows}
 
 
 def set_enabled(conn: Any, code: str, enabled: bool) -> bool:
     """출처를 켜거나 꺼요. 없는 출처면 False."""
     cur = conn.execute("update sources set enabled = %s where code = %s", (enabled, code))
+
     return cur.rowcount == 1
 
 
@@ -124,23 +140,32 @@ class Runner:
 
     def start(self, conn: Any, code: str, now: datetime | None = None) -> tuple[int, Any]:
         row = conn.execute("select enabled from sources where code = %s", (code,)).fetchone()
+
         if row is None:
             return 404, {"error": "없는 출처입니다."}
+
         if not row[0]:
             return 409, {"error": "멈춘 출처예요. 다시 켠 뒤 수집하세요."}
+
         now = now or datetime.now(UTC)
         running = conn.execute(
             "select 1 from crawl_runs where source_code = %s and status = 'RUNNING' "
             "and owner_instance is null and started_at > %s limit 1", (code, now - RUNNING_WITHIN)
         ).fetchone()
+
         if running:
             return 409, {"error": "이 출처는 지금 수집 중이에요."}
+
         key = source_lock(code)
+
         if not conn.execute("select pg_try_advisory_lock(%s, %s)", key).fetchone()[0]:
             return 409, {"error": "이 출처는 지금 수집 중이에요."}
+
         conn.execute("select pg_advisory_unlock(%s, %s)", key)
+
         if not self.locks.acquire(code):
             return 409, {"error": "이 출처는 지금 수집 중이에요."}
+
         run = self.collect_policy if code in self.policy_codes else self.collect
 
         def work() -> None:
@@ -153,6 +178,7 @@ class Runner:
 
         threading.Thread(target=work, daemon=True, name=f"admin-run-{code}").start()
         log.info("관리자 요청으로 수집 시작", extra={"source": code})
+
         return 202, {"code": code, "started": True}
 
 
@@ -163,7 +189,9 @@ def handler_for(connect: Callable[[], Any], token: str | None, runner: Runner | 
         def _allowed(self) -> bool:
             if token:
                 given = self.headers.get("Authorization") or ""
+
                 return hmac.compare_digest(given.encode(), f"Bearer {token}".encode())
+
             return self.client_address[0] in LOOPBACK
 
         def _send(self, status: int, body: Any) -> None:
@@ -179,7 +207,9 @@ def handler_for(connect: Callable[[], Any], token: str | None, runner: Runner | 
                 conn = connect()
             except Exception:  # noqa: BLE001 — DB에 못 붙으면 503으로 알려요(주소·비밀번호는 남기지 않음)
                 log.warning("수집 현황 API: DB에 연결하지 못했어요")
+
                 return self._send(503, {"error": "수집 DB에 연결하지 못했어요."})
+
             try:
                 self._send(*work(conn))
             finally:
@@ -188,26 +218,35 @@ def handler_for(connect: Callable[[], Any], token: str | None, runner: Runner | 
         def do_GET(self) -> None:  # noqa: N802
             if not self._allowed():
                 return self._send(401, {"error": "인증이 필요합니다."})
+
             if urlparse(self.path).path != "/sources":
                 return self._send(404, {"error": "없는 주소입니다."})
+
             self._with_conn(lambda conn: (200, sources_status(conn)))
 
         def do_POST(self) -> None:  # noqa: N802
             if not self._allowed():
                 return self._send(401, {"error": "인증이 필요합니다."})
+
             match = ACTION_PATH.match(urlparse(self.path).path)
+
             if not match:
                 return self._send(404, {"error": "없는 주소입니다."})
+
             code, action = match[1], match[2]
 
             def work(conn: Any) -> tuple[int, Any]:
                 if action == "run":
                     if runner is None:
                         return 501, {"error": "지금 수집은 스케줄러와 함께 띄웠을 때만 돼요."}
+
                     return runner.start(conn, code)
+
                 if not set_enabled(conn, code, action == "resume"):
                     return 404, {"error": "없는 출처입니다."}
+
                 log.info("수집 출처 켜기·끄기", extra={"source": code, "action": action})
+
                 return 200, {"code": code, "enabled": action == "resume"}
 
             self._with_conn(work)
@@ -227,8 +266,11 @@ def serve(db_url: str, runner: Runner | None = None) -> BoundedHTTPServer:
 
     token = os.getenv("COLLECTOR_ADMIN_TOKEN") or None
     host = os.getenv("COLLECTOR_ADMIN_HOST", "0.0.0.0")
+
     if not token:
         log.warning("수집 현황 API 토큰(COLLECTOR_ADMIN_TOKEN)이 없어 같은 컴퓨터에서 온 요청만 받아요")
+
     server = BoundedHTTPServer((host, ADMIN_PORT), handler_for(connect, token, runner))
     threading.Thread(target=server.serve_forever, daemon=True, name="collector-admin-api").start()
+
     return server

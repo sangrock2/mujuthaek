@@ -9,6 +9,7 @@ from mujuthaek_extraction.trace_view import VERIFY_CHARS, trace_view
 
 def usage():
     """실제 V2 작업 기록(usage.v2)과 같은 모양의 작은 예."""
+
     return {
         "format": 1,
         "totalSeconds": 180.5,
@@ -90,6 +91,7 @@ def test_v2_trace_summarizes_agents_tools_rejections_and_costs():
     eligibility = view["byAgent"][1]
     assert eligibility["calls"] == 2 and eligibility["label"] == "자격 담당"
     assert eligibility["cachedTokens"] == 200000 and eligibility["costUsd"] == 0.0043
+
     # V1식 호출(그림 판독·재확인) 합계 + V2 호출
     assert view["totals"]["calls"] == 2 + 4
     assert view["totals"]["costUsd"] == round(0.004 + 0.0133 + 0.0026 + 0.0017 + 0.0015, 6)

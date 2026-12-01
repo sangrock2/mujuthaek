@@ -1,20 +1,16 @@
 package kr.mujuthaek.api.user.security;
 
-import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.*;
 import java.time.Duration;
-import java.util.Arrays;
-import java.util.Optional;
-import kr.mujuthaek.api.user.service.JwtProperties;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
+import java.util.*;
+import kr.mujuthaek.api.user.service.config.JwtProperties;
+import lombok.*;
+import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 
-/**
- * refresh token 쿠키. HttpOnly(자바스크립트로 못 읽음), SameSite=Lax(다른 사이트의 POST에는 안 실림),
- * Path=/api/auth(재발급·로그아웃 요청에만 실림), 운영은 Secure.
- */
+// refresh token 쿠키. HttpOnly(자바스크립트로 못 읽음), SameSite=Lax(다른 사이트의 POST에는 안 실림),
+// Path=/api/auth(재발급·로그아웃 요청에만 실림), 운영은 Secure
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @Component
 public class RefreshTokenCookies {
 
@@ -22,10 +18,6 @@ public class RefreshTokenCookies {
   private static final String PATH = "/api/auth";
 
   private final JwtProperties props;
-
-  RefreshTokenCookies(JwtProperties props) {
-    this.props = props;
-  }
 
   public Optional<String> read(HttpServletRequest request) {
     return Optional.ofNullable(request.getCookies()).stream()

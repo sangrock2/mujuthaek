@@ -69,6 +69,7 @@ export function WebScore() {
               const item = pointsOf(key);
               const max = scoreMax[key];
               const points = item?.points ?? null;
+
               return (
                 <div
                   key={key}

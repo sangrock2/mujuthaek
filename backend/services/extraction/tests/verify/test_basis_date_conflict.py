@@ -20,6 +20,7 @@ def test_two_basis_dates_for_the_same_criterion_are_flagged():
     [finding] = check(text)
     assert finding.code == "SOURCE_BASIS_DATE_CONFLICT" and finding.target == "/eligibility"
     assert "무주택: 공고일·신청일" in finding.description
+
     # 공개는 유지하고(보류하지 않는 메모) 검수 대기열에는 올라가요
     issue = finding.issue()
     assert is_note(issue)

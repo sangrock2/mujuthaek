@@ -33,6 +33,7 @@ def run(extra, *, missing=()):
     part["supplyGroups"].append(group)
     part["missingFields"] = list(missing)
     result = assemble([part], source)
+
     return result, text
 
 
@@ -52,6 +53,7 @@ def test_empty_table_cells_are_filled_from_a_sentence_with_the_amounts_and_units
     deposit_quote = quotes[prices["DEPOSIT"]["evidenceIds"][0]]
     start, end = deposit_quote["locator"]["start"], deposit_quote["locator"]["end"]
     assert text[start:end] == deposit_quote["quote"] == "202호 임대보증금 : 12,000천원"
+
     # 채운 값도 다른 가격과 같은 값–인용 대조(V9: 금액·단위)를 통과합니다
     bundle = SourceBundle(texts={"text1": text}, pdfs={}, units={})
     assert [f for f in check_claims(candidate, bundle) if f.target.startswith("/supplyGroups/1")] == []
@@ -64,6 +66,7 @@ def test_two_amounts_for_one_label_are_not_chosen_and_go_to_review():
     assert [p["kind"] for p in group["prices"]] == ["MONTHLY_RENT"]  # 월임대료는 하나라 채우고 보증금은 비움
     [issue] = issues(result)
     assert issue["target"] == "/supplyGroups/1" and "보증금" in issue["description"]
+
     # 같은 이름이 두 곳에서 다른 금액으로 나와도 고르지 않습니다
     result, _ = run("202호 임대보증금 : 12,000천원\n\n(변경) 202호 임대보증금 : 13,000천원")
     assert not any(p["kind"] == "DEPOSIT" for p in result.candidate["supplyGroups"][1]["prices"])
@@ -75,6 +78,7 @@ def test_no_sentence_leaves_the_cell_empty_with_review_unless_the_ai_said_why():
     assert result.candidate["supplyGroups"][1]["prices"] == []
     found = issues(result)
     assert {i["target"] for i in found} == {"/supplyGroups/1"} and all("찾지 못했습니다" in i["description"] for i in found)
+
     # AI가 「원문에 없음」으로 적었으면 그 기록을 두고 새 이슈는 만들지 않습니다
     noted = {"target": "/supplyGroups/1/prices", "reason": "NOT_IN_SOURCE", "description": "202호 금액 칸이 비어 있어요."}
     result, _ = run("그 밖의 호실은 추후 공지합니다.", missing=[noted])
@@ -108,6 +112,7 @@ def test_amounts_written_with_eok_and_man_are_read_and_announced_or_attached_pri
     price = groups[0]["prices"][0]
     assert (price["sourceAmount"], price["sourceUnit"], price["amountKrw"], price["evidenceIds"]) == ("1억 2,000만", "원", 120_000_000, ["ev-1"])
     assert made.evidence[0]["quote"] == "7호 : 분양가격 1억 2,000만원" and made.issues == []
+
     # AI가 「추후 안내」로 비운 금액은 글에 숫자가 있어도 채우지 않습니다
     groups = [copy.deepcopy(group)]
     made = fill_missing_prices(groups, text, "text1", [], {"/supplyGroups/0/prices/0/sourceAmount": "TO_BE_ANNOUNCED"})
@@ -131,6 +136,7 @@ def unit_7():
 def test_filling_stays_fast_on_long_numbers_and_many_amounts():
     """2026-11-16 M-6: 금액 뒤 긴 숫자(2만 4천 자리 20초)와 한 줄의 「보증금 1원」 4만 번(2.3초)에서 제곱으로 느려졌어요.
     추출 일꾼이 묶여 있는 동안 RabbitMQ 연결 유지·점유 연장이 멈춰 같은 공고를 두 번 처리할 수 있었어요."""
+
     for text, amount in (("7호 임대보증금 : 12,000천원 " + "1" * 24_000 + "\n", "12,000"), ("7호 " + "보증금 1원 " * 40_000 + "\n", "1")):
         groups = [unit_7()]
         started = time.perf_counter()

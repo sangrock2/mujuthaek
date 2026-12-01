@@ -27,6 +27,7 @@ class ServiceIsolation(unittest.TestCase):
             policy = isolation.resource_permissions(service)
             self.assertIsNone(re.fullmatch(policy['write'], 'amq.default'))
             self.assertIsNone(re.fullmatch(policy['configure'], isolation.EVENTS))
+
         collector = isolation.topic_permissions('collector')[0]
         self.assertIsNone(re.fullmatch(collector['write'], 'notification.requested'))
         self.assertIsNotNone(re.fullmatch(collector['write'], 'raw.notice.collected'))
@@ -49,6 +50,7 @@ class ServiceIsolation(unittest.TestCase):
         self.assertIsNotNone(re.fullmatch(topic['write'], queue))
         self.assertIsNone(re.fullmatch(topic['write'], 'mujuthaek.raw.policy'))
         self.assertNotIn(isolation.RECOVERY_USER, [u['name'] for u in self.definitions['users']])
+
         for binding in isolation.recovery_routes()['bindings']:
             self.assertIn(binding, self.definitions['bindings'])
 
@@ -59,6 +61,7 @@ class ServiceIsolation(unittest.TestCase):
             self.assertNotIn('PutObject', text)
             self.assertNotIn('DeleteObject', text)
             self.assertNotIn('/backups', text)
+
         self.assertNotIn('/area', str(isolation.storage_policy('extraction', 'synthetic-bucket')))
 
     def test_unused_legacy_admin_and_unknown_users_also_fail(self):

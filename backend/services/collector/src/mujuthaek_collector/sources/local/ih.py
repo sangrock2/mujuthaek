@@ -37,13 +37,18 @@ class IhSource(Source):
 
     def parse_list(self, board: Board, body: str, page_url: str) -> list[ListItem]:
         doc = soup(body)
+
         if doc.select_one("ul.generalList") is None and not doc.select("a[href*=bbsMsgDetail]"):
             raise ParseError("iH 목록(ul.generalList)을 찾지 못했어요")
+
         items, seen = [], set()
+
         for anchor in doc.select("p.title a[href*=bbsMsgDetail], a[href*=bbsMsgDetail]"):
             msg_seq = query_of(anchor["href"]).get("msg_seq")
+
             if not msg_seq or msg_seq in seen:
                 continue
+
             seen.add(msg_seq)
             li = anchor.find_parent("li") or anchor.parent
             dates = DATE.findall(text_of(li))  # 제목에도 날짜가 있을 수 있어서 행의 마지막 날짜(작성일)를 써요
@@ -63,20 +68,27 @@ class IhSource(Source):
                     },
                 )
             )
+
         return items
 
     def parse_detail(self, item: ListItem, body: str) -> Detail:
         doc = soup(body)
         content = doc.select_one("div.detail")
+
         if content is None:
             raise ParseError(f"iH 상세 본문(div.detail)을 찾지 못했어요: {item.post_key}")
+
         data_list = doc.select_one("ul.data_list")
         meta = {}
+
         if data_list is not None:
             meta = {text_of(dt): text_of(dt.find_next_sibling("dd")) for dt in data_list.find_all("dt")}
+
         files = []
+
         for anchor in doc.select("div.add_file a[href*=bbsMsgFileDown]"):
             url = abs_url(BASE, anchor["href"])
             index = int(query_of(url).get("fileno") or len(files) + 1)
             files.append(FileRef(text_of(anchor), url, index))
+
         return Detail(title=text_of(doc.select_one("div.title")) or item.title, body_text=body_text(content), files=files, meta=meta)

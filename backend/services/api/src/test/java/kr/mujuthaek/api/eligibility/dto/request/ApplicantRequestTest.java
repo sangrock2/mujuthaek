@@ -2,23 +2,18 @@ package kr.mujuthaek.api.eligibility.dto.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import jakarta.validation.Validation;
-import jakarta.validation.Validator;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import jakarta.validation.*;
+import java.time.*;
+import java.util.*;
 import java.util.stream.Collectors;
-import kr.mujuthaek.api.eligibility.rule.Applicant;
-import kr.mujuthaek.api.eligibility.rule.Bands;
+import kr.mujuthaek.api.eligibility.rule.*;
+import kr.mujuthaek.api.eligibility.rule.model.Applicant;
 import kr.mujuthaek.api.notice.NoticeFixtures;
 import org.junit.jupiter.api.Test;
 
 class ApplicantRequestTest {
 
-  private static final Validator VALIDATOR =
-      Validation.buildDefaultValidatorFactory().getValidator();
+  private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
   static ApplicantRequest sample() {
     return new ApplicantRequest(
@@ -41,23 +36,24 @@ class ApplicantRequestTest {
         2026,
         new ApplicantRequest.WonRange(25_000_000L, 50_000_000L),
         null,
-        List.of("R2_INCOME"));
+        List.of("R2_INCOME")
+    );
   }
 
   @Test
   void everyFieldMayBeEmpty() {
-    var empty =
-        new ApplicantRequest(
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null, null);
+    var empty = new ApplicantRequest(
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null
+    );
+
     assertThat(VALIDATOR.validate(empty)).isEmpty();
     assertThat(empty.toApplicant()).isEqualTo(Applicant.empty());
   }
 
   @Test
   void readsTheBandJson() {
-    String json =
-        """
+    String json = """
         {"birthDate":"1997-03-15","regionCode":"11440","householdHead":true,"householdSize":1,
          "dependents":0,"targetGroups":["YOUTH"],"marital":"SINGLE","marriedOn":null,"children":0,
          "homeOwner":false,"homelessYears":"3_5","subscription":{"months":"24_PLUS","payments":26},
@@ -75,6 +71,7 @@ class ApplicantRequestTest {
     Applicant a = old.toApplicant();
     assertThat(a.birthDate()).isNull();
     assertThat(a.birthMonth()).isEqualTo(YearMonth.of(1997, 3));
+
     // 기준일이 생일 달이면 출생 연월로는 나이가 둘이에요
     assertThat(a.ages(LocalDate.of(2026, 3, 10))).containsExactly(28, 29);
     assertThat(sample().toApplicant().ages(LocalDate.of(2026, 3, 10))).containsExactly(28, 28);
@@ -91,33 +88,33 @@ class ApplicantRequestTest {
 
   @Test
   void rejectsMalformedValuesByFieldName() {
-    var bad =
-        new ApplicantRequest(
-            LocalDate.now().plusDays(1),
-            YearMonth.now().plusMonths(1),
-            "1144",
-            null,
-            0,
-            -1,
-            List.of("STUDENT"),
-            "DIVORCED",
-            null,
-            null,
-            null,
-            "2_4",
-            new ApplicantRequest.SubscriptionRequest("3_YEARS", -3),
-            List.of("RICH"),
-            Map.of("MEDIAN_INCOME", new ApplicantRequest.PercentRange(100, 90, 1999)),
-            null,
-            1999,
-            new ApplicantRequest.WonRange(-1L, null),
-            new ApplicantRequest.WonRange(10L, 5L),
-            List.of("R9"));
+    var bad = new ApplicantRequest(
+        LocalDate.now().plusDays(1),
+        YearMonth.now().plusMonths(1),
+        "1144",
+        null,
+        0,
+        -1,
+        List.of("STUDENT"),
+        "DIVORCED",
+        null,
+        null,
+        null,
+        "2_4",
+        new ApplicantRequest.SubscriptionRequest("3_YEARS", -3),
+        List.of("RICH"),
+        Map.of("MEDIAN_INCOME", new ApplicantRequest.PercentRange(100, 90, 1999)),
+        null,
+        1999,
+        new ApplicantRequest.WonRange(-1L, null),
+        new ApplicantRequest.WonRange(10L, 5L),
+        List.of("R9")
+    );
 
-    Set<String> fields =
-        VALIDATOR.validate(bad).stream()
-            .map(v -> v.getPropertyPath().toString().replaceAll("\\[\\w*]\\.<.*>", ""))
-            .collect(Collectors.toSet());
+    Set<String> fields = VALIDATOR.validate(bad).stream()
+        .map(v -> v.getPropertyPath().toString().replaceAll("\\[\\w*]\\.<.*>", ""))
+        .collect(Collectors.toSet());
+
     assertThat(fields)
         .contains(
             "birthDate",
@@ -136,7 +133,8 @@ class ApplicantRequestTest {
             "incomeYear",
             "assets.gtWon",
             "car.ordered",
-            "rankChecks");
+            "rankChecks"
+        );
   }
 
   @Test
@@ -147,14 +145,12 @@ class ApplicantRequestTest {
         .startsWith("ApplicantRequest[")
         .contains("regionCode=11440", "birthDate=***", "personalIncome=***", "assets=***")
         .doesNotContain("1997-03", "gt=90", "25000000", "R2_INCOME");
-    assertThat(sample().toApplicant().toString())
-        .contains("birthDate=***")
-        .doesNotContain("1997-03");
+
+    assertThat(sample().toApplicant().toString()).contains("birthDate=***").doesNotContain("1997-03");
   }
 
   @Test
   void singlePersonHouseholdIncomeIsThePersonalIncome() {
-    assertThat(sample().toApplicant().householdIncomeOrSelf())
-        .containsEntry("URBAN_WORKER_INCOME", new Bands.Range(90L, 100L));
+    assertThat(sample().toApplicant().householdIncomeOrSelf()).containsEntry("URBAN_WORKER_INCOME", new Bands.Range(90L, 100L));
   }
 }

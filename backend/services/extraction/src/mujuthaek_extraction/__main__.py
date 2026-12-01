@@ -52,24 +52,30 @@ def main() -> None:
         worker.run(settings)
     elif args.command == "process-file":
         raw_event = json.loads(args.path.read_text(encoding="utf-8"))
+
         with worker.store_session(settings) as store:
             try:
                 job_id = worker.Processor(settings).handle(store, raw_event)
             except worker.ClaimBusy:
                 print("같은 원본 버전을 다른 처리가 하고 있습니다. 끝난 뒤 다시 실행하세요.")
+
                 return
+
         print(job_id or "이미 처리한 이벤트입니다.")
     elif args.command == "retry":
         processor = worker.Processor(settings)
+
         with worker.store_session(settings) as store:
             worker.purge_call_cache(settings, store)
             events = store.retryable_events(limit=args.limit, max_attempts=settings.max_attempts, reason=args.reason)
             busy = 0
+
             for raw_event in events:
                 try:
                     processor.handle(store, raw_event)
                 except worker.ClaimBusy:
                     busy += 1  # 다른 처리가 하고 있음: 그 처리가 결과를 남깁니다
+
         print(f"다시 처리 {len(events) - busy}건" + (f", 다른 처리 중이라 건너뜀 {busy}건" if busy else ""))
     elif args.command == "relay":
         conn = db.connect(settings.db_url)
@@ -98,10 +104,12 @@ def main() -> None:
         connection.close()
     elif args.command == "replay-dlq":
         dlq, queue = worker.DLQ_TARGETS[args.queue]
+
         with broker.connect(settings.rabbitmq_url, blocked_timeout=30) as connection:
             channel = connection.channel()
             worker.declare(channel)
             result = worker.replay_dlq(channel, dlq, queue, args.limit)
+
         print(f"{dlq} → {queue} 되돌림 {result.replayed}건, 재처리 한도 도달 {result.parked}건")
 
 

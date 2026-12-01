@@ -33,7 +33,7 @@ type Variant = "web" | "mobile";
 type SectionsProps = {
   doc: NoticeDoc;
   variant: Variant;
-  /** 원문 PDF가 있을 때만: 해당 쪽 열기 (anchor: 그 쪽 근거가 어느 PDF의 어느 문장인지, 실제 응답만) */
+  // 원문 PDF가 있을 때만: 해당 쪽 열기 (anchor: 그 쪽 근거가 어느 PDF의 어느 문장인지, 실제 응답만)
   onOpenPage?: (page: number, label: string, anchor?: PdfAnchor) => void;
   onOpenReview?: (id: string) => void;
   reviewIds?: ReadonlySet<string>;
@@ -48,9 +48,7 @@ type FoldItem = {
   reviewId?: string;
 };
 
-/**
- * 분류별로 접어 둔 목록 (누가 신청할 수 있나요 · 어떻게 뽑나요). 분류마다 배지 하나에 첫 항목을 한 줄로 미리 보여주고, 누르면 항목이 한 칸씩 펼쳐져요
- */
+// 분류별로 접어 둔 목록 (누가 신청할 수 있나요 · 어떻게 뽑나요). 분류마다 배지 하나에 첫 항목을 한 줄로 미리 보여주고, 누르면 항목이 한 칸씩 펼쳐져요
 function FoldGroups({
   groups,
   badge,
@@ -58,13 +56,14 @@ function FoldGroups({
   onOpenReview,
 }: {
   groups: { key: string; label: string; items: FoldItem[] }[];
-  /** 배지 색 */
+  // 배지 색
   badge: string;
   web: boolean;
   onOpenReview?: (id: string) => void;
 }) {
   const shown = groups.filter((g) => g.items.length);
   const sub = web ? "text-[15px]" : "text-[14px]";
+
   return (
     <ul className="m-0 flex list-none flex-col gap-[7px] p-0">
       {shown.map((g) => (
@@ -137,14 +136,16 @@ function FoldGroups({
   );
 }
 
-/** 일정 목록 (공고 일정과 후속 안내 일정이 같이 써요) */
+// 일정 목록 (공고 일정과 후속 안내 일정이 같이 써요)
 function ScheduleList({ items, web }: { items: NoticeScheduleItem[]; web: boolean }) {
   const sub = web ? "text-[15px]" : "text-[14px]";
+
   return (
     <ol className="m-0 flex list-none flex-col p-0">
       {items.map((s, i) => {
         const period = formatPeriod(s.start, s.end);
         const last = i === items.length - 1;
+
         return (
           <li key={s.id} className="relative flex gap-[14px] pb-[16px] last:pb-0">
             {!last && (
@@ -186,7 +187,7 @@ function ScheduleList({ items, web }: { items: NoticeScheduleItem[]; web: boolea
   );
 }
 
-/** 게시일: 다른 화면과 같은 「10월 20일 (화)」, 올해가 아니면 연도도 */
+// 게시일: 다른 화면과 같은 「10월 20일 (화)」, 올해가 아니면 연도도
 const postedText = (ymd: string) =>
   formatDay(ymd, ymd.slice(0, 4) !== String(new Date().getFullYear()));
 
@@ -201,8 +202,13 @@ export function NoticeHeldBanner({
   onOpenReview?: (id: string) => void;
 }) {
   const held = doc.held ?? [];
-  if (!held.length) return null;
+
+  if (!held.length) {
+    return null;
+  }
+
   const web = variant === "web";
+
   return (
     <div
       role="note"
@@ -235,12 +241,12 @@ export function NoticeHeldBanner({
   );
 }
 
-/** 가격 대상이 둘 이상일 때만 「가격 대상」 칸을 둬요 */
+// 가격 대상이 둘 이상일 때만 「가격 대상」 칸을 둬요
 const hasTarget = (types: NoticeHousingType[]) => new Set(types.map((t) => t.target)).size > 1;
 
 export const sectionId = (k: NoticeSectionKey) => `notice-${k}`;
 
-/** 목차: 누르면 해당 섹션으로 내려가요 */
+// 목차: 누르면 해당 섹션으로 내려가요
 export function NoticeToc({ doc, variant }: { doc: NoticeDoc; variant: Variant }) {
   const keys = visibleSections(doc);
   const web = variant === "web";
@@ -261,12 +267,14 @@ export function NoticeToc({ doc, variant }: { doc: NoticeDoc; variant: Variant }
     update();
     window.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
+
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
     };
   }, [doc, web]);
+
   return (
     <nav
       aria-label="공고 목차"
@@ -306,6 +314,7 @@ export function NoticeSections({
 }: SectionsProps) {
   const web = variant === "web";
   const keys = visibleSections(doc);
+
   const card = web
     ? "rounded-card-lg border-line-soft bg-surface flex flex-col gap-[16px] border px-[26px] py-[24px]"
     : "rounded-card border-line-soft bg-surface mx-3 flex flex-col gap-[12px] border px-[16px] py-[18px]";
@@ -315,6 +324,7 @@ export function NoticeSections({
   const header = (k: NoticeSectionKey) => {
     const page = doc.pages[k];
     const { heading } = sectionTitles[k];
+
     return (
       <div className="flex items-center justify-between gap-[10px]">
         <span className="flex min-w-0 flex-wrap items-center gap-[8px]">
@@ -408,6 +418,7 @@ export function NoticeSections({
                   <tbody>
                     {h.types.map((t, i) => {
                       const td = cn("px-[12px] py-[14px]", t.mine && "font-bold");
+
                       return (
                         <tr key={`${t.code}-${i}`} className={cn(t.mine && "bg-brand-soft")}>
                           <td className={cn(td, "font-bold", t.mine && "rounded-l-[12px]")}>
@@ -540,6 +551,7 @@ export function NoticeSections({
         apply.place && { label: "장소", value: `${apply.place.name} · ${apply.place.address}` },
         apply.hours && { label: "시간", value: apply.hours },
       ].filter(Boolean) as { label: string; value: string }[];
+
       return (
         <div className="flex flex-col gap-[14px]">
           {apply.method && <p className={cn(sub, "m-0 leading-[1.6]")}>{apply.method}</p>}

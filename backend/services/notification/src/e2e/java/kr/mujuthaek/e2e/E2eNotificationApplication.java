@@ -1,32 +1,26 @@
 package kr.mujuthaek.e2e;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
+import java.time.*;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import kr.mujuthaek.notification.NotificationApplication;
 import kr.mujuthaek.notification.delivery.email.EmailSender;
-import kr.mujuthaek.notification.delivery.push.PushResponse;
-import kr.mujuthaek.notification.delivery.push.PushSender;
+import kr.mujuthaek.notification.delivery.push.*;
+import kr.mujuthaek.notification.delivery.push.model.PushResponse;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-/** 외부 발송만 기록기로 대체. 수신·중복 방지·DB·채널·워커는 실제 구현을 사용한다. */
+// 외부 발송만 기록기로 대체. 수신·중복 방지·DB·채널·워커는 실제 구현을 사용한다
 public class E2eNotificationApplication {
   public static void main(String[] args) {
-    if (!"1".equals(System.getenv("E2E_ALLOW_LOCAL")) || System.getenv("E2E_CONTROL_KEY") == null)
+    if (!"1".equals(System.getenv("E2E_ALLOW_LOCAL")) || System.getenv("E2E_CONTROL_KEY") == null) {
       throw new IllegalStateException("E2E 전용 실행 도구로 시작하세요");
-    new SpringApplicationBuilder(NotificationApplication.class, Support.class)
-        .profiles("e2e")
-        .run(args);
+    }
+
+    new SpringApplicationBuilder(NotificationApplication.class, Support.class).profiles("e2e").run(args);
   }
 
   @Configuration(proxyBeanMethods = false)
@@ -47,6 +41,7 @@ public class E2eNotificationApplication {
     EmailSender recordingEmail(Recorder recorder) {
       return message -> {
         recorder.subjects.add(message.subject());
+
         return "e2e-recorded";
       };
     }
@@ -55,8 +50,8 @@ public class E2eNotificationApplication {
     @Primary
     PushSender recordingPush(Recorder recorder) {
       return message -> {
-        recorder.subjects.add(
-            new String(message.payload(), java.nio.charset.StandardCharsets.UTF_8));
+        recorder.subjects.add(new String(message.payload(), java.nio.charset.StandardCharsets.UTF_8));
+
         return new PushResponse(201, null);
       };
     }
@@ -68,8 +63,10 @@ public class E2eNotificationApplication {
 
     @GetMapping("/_e2e/sent")
     List<String> sent(@RequestHeader("X-E2E-Key") String key) {
-      if (!System.getenv("E2E_CONTROL_KEY").equals(key))
+      if (!System.getenv("E2E_CONTROL_KEY").equals(key)) {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+      }
+
       return List.copyOf(subjects);
     }
   }

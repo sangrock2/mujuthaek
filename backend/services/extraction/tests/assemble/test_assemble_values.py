@@ -317,7 +317,7 @@ def test_amount_with_per_unit_suffix_is_converted():
 
 
 def test_single_province_source_fills_omitted_sido():
-    # SH·부산도시공사 공고는 "중구"처럼 시도를 생략하기도 합니다. 출처가 한 시도뿐인 기관이면 그 시도로 찾습니다.
+    # SH·부산도시공사 공고는 "중구"처럼 시도를 생략하기도 합니다. 출처가 한 시도뿐인 기관이면 그 시도로 찾습니다
     table = RegionCodeTable.from_csv(OFFICIAL, reference_date="2026-09-29")
     assert table.lookup("중구").code is None  # 같은 이름의 구가 여러 시도에 있음
     assert table.lookup("중구", SOURCE_SIDO["sh"]).code == "1114000000"
@@ -386,6 +386,7 @@ def test_point_followed_by_three_digits_is_not_guessed():
     for amount, unit in (("18,400.000", "원"), ("389.000", "원"), ("12.500", "천원"), ("1.234 억원", None)):
         result = to_krw(amount, unit)
         assert result.amount_krw is None and "마침표" in result.reason
+
     assert to_krw("1.5", "억원").amount_krw == 150_000_000  # 소수점 한두 자리는 그대로 읽음
     assert to_krw("2.25", "만원").amount_krw == 22_500
     assert to_krw("18,400,000", "원").amount_krw == 18_400_000
@@ -418,6 +419,7 @@ def test_lines_joined_with_slash_are_found_in_the_source():
     quote = "- 대학생 : 대학에 재학 중이거나 다음 학기에 입·복학 예정인 사람 / 취업준비생 : 대학 또는 고등학교를 졸업한 지 2년 이내인 사람"
     [found] = resolve_item_quotes(text, [quote])
     assert found.status is QuoteStatus.FOUND and text[found.span[0] : found.span[1]].endswith("2년 이내인 사람")
+
     # 사이에 다른 문장이 끼면(이어진 줄이 아님) 찾지 않습니다
     apart = text.replace("\n- 취업준비생", "\n소득이 있는 사람은 제외합니다.\n- 취업준비생")
     assert resolve_item_quotes(apart, [quote])[0].status is QuoteStatus.NOT_FOUND
@@ -433,6 +435,7 @@ def test_table_row_quote_with_merged_cell_filled_is_that_row():
     )
     [found] = resolve_item_quotes(text, ["| | 2인 | | 1인 | 120% | 276,000,000원 |"])
     assert found.status is QuoteStatus.FOUND and text[found.span[0] : found.span[1]] == "|  |  | 1인 | 120% | 276,000,000원 |"
+
     # 원문 행의 값(120%)을 다르게 적었거나, 병합 복원으로 설명되지 않는 값(3인)이 있으면 그 행이 아닙니다
     for wrong in ("| | 2인 | | 1인 | 110% | 276,000,000원 |", "| | 3인 | | 1인 | 120% | 276,000,000원 |"):
         assert resolve_item_quotes(text, [wrong])[0].span != found.span
@@ -443,6 +446,7 @@ def test_digit_groups_that_are_not_three_digits_are_not_guessed():
     for amount in ("2억5,4000만원", "12,30", "1,0000"):
         result = to_krw(amount, None if "원" in amount else "원")
         assert result.amount_krw is None and "자릿수 쉼표" in result.reason
+
     assert to_krw("2억5,400만원", None).amount_krw == 254_000_000  # 세 자리씩이면 그대로 읽음
     assert to_krw("1,234,567", "원").amount_krw == 1_234_567
 

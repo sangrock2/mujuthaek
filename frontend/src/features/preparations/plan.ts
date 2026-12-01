@@ -31,9 +31,21 @@ export function taskCounts(tasks: PreparationTask[], today: string) {
 }
 
 export function taskDueLabel(task: PreparationTask, today: string) {
-  if (!task.dueOn) return "기한 없음";
-  if (task.done) return `${task.dueOn.replaceAll("-", ".")} · 완료`;
-  if (task.dueOn < today) return `기한 지남 · ${task.dueOn.replaceAll("-", ".")}`;
-  if (task.dueOn === today) return "오늘까지";
+  if (!task.dueOn) {
+    return "기한 없음";
+  }
+
+  if (task.done) {
+    return `${task.dueOn.replaceAll("-", ".")} · 완료`;
+  }
+
+  if (task.dueOn < today) {
+    return `기한 지남 · ${task.dueOn.replaceAll("-", ".")}`;
+  }
+
+  if (task.dueOn === today) {
+    return "오늘까지";
+  }
+
   return `${task.dueOn.replaceAll("-", ".")}까지`;
 }

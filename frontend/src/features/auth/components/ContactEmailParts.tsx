@@ -17,7 +17,7 @@ import { routes } from "@/shared/lib/routes";
 const inputCls =
   "rounded-control border-line bg-surface text-text min-h-[52px] w-full box-border border border-solid px-[14px] text-[16px]";
 
-/** 이메일 입력 + [선택] 수집·이용 동의 (목적 · 항목 · 보유 기간 · 거부할 권리를 바로 아래에 보여 줘요) */
+// 이메일 입력 + [선택] 수집·이용 동의 (목적 · 항목 · 보유 기간 · 거부할 권리를 바로 아래에 보여 줘요)
 export function ContactEmailFields({
   email,
   onEmail,
@@ -40,6 +40,7 @@ export function ContactEmailFields({
       : typed && !consent
         ? "이메일을 저장하려면 수집·이용에 동의해 주세요"
         : undefined);
+
   return (
     <div className="flex flex-col gap-[12px]">
       <label htmlFor={`${id}-email`} className="flex flex-col gap-[8px] text-[15px] font-bold">

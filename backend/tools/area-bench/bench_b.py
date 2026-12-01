@@ -24,6 +24,7 @@ def b1(cur, n, off):  # 조인 한 번
         {"n": n, "off": off, "show": SHOW},
     )
     cur.fetchall()
+
     return 1
 
 
@@ -38,6 +39,7 @@ def b2(cur, n, off):  # 나눠서 두 번
         {"ids": ids, "show": SHOW},
     )
     cur.fetchall()
+
     return 2
 
 
@@ -45,28 +47,34 @@ def b3(cur, n, off):  # 공고마다 (N+1)
     cur.execute(PAGE, {"n": n, "off": off})
     rows = cur.fetchall()
     q = 1
+
     for r in rows:
         cur.execute("select category, score from bench.loc_scores where site_id = %s", (r[1],))
         cur.fetchall()
         cur.execute("select metric, value from bench.loc_metrics where site_id = %s and metric = any(%s)", (r[1], SHOW))
         cur.fetchall()
         q += 2
+
     return q
 
 
 with psycopg.connect(DSN, autocommit=True) as conn, conn.cursor() as cur:
     for n in (20, 300):
         print(f"공고 {n}개씩 읽기 (300번 반복)")
+
         for name, fn in (("B1 조인 한 번", b1), ("B2 나눠서 두 번", b2), ("B3 공고마다(N+1)", b3)):
             random.seed(1)
             times = []
             q = 0
+
             for i in range(330):
                 t = time.perf_counter()
                 q = fn(cur, n, random.randint(0, 1200))
                 el = (time.perf_counter() - t) * 1000
+
                 if i >= 30:
                     times.append(el)
+
             times.sort()
             p50 = statistics.median(times)
             p95 = times[int(len(times) * 0.95)]

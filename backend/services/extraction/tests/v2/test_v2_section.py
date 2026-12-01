@@ -213,6 +213,7 @@ def test_verification_is_reported_after_each_turn_that_changed_the_draft_and_a_p
     def check():
         checked.append(draft.version)
         index = next(i for i, row in enumerate(draft.items["schedules"]) if row["id"] == "apply")
+
         return [{"code": "VALUE_NOT_IN_QUOTE", "target": f"/schedules/{index}/startsAt", "item": "apply", "description": "값이 인용에 없어요."}]
 
     context.check = check
@@ -249,6 +250,7 @@ def test_format_errors_that_make_the_assembler_drop_items_or_the_whole_answer_ar
 
 def test_section_agents_share_one_prefix_add_items_with_typed_tools_and_the_notice_is_published_like_v1(monkeypatch):
     recorded = answers()
+
     # 구조(공고·위치·공급)는 V1 방식(공급표 코드 + 한 번 호출)이라 시험에서는 그 결과를 꽂음
     monkeypatch.setattr(graph, "AGENTS", {"structure": lambda spec, state, rt: ([json.loads(recorded["structure"][0])], [])})
     part = ai_part(example("housing"))
@@ -276,18 +278,22 @@ def test_section_agents_share_one_prefix_add_items_with_typed_tools_and_the_noti
         def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             prefixes.append((messages[0].content, messages[1].content, self.__dict__.get("tool_names", ())))
             lengths.setdefault(self.__dict__.get("agent"), len(messages))
+
             return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
 
     def script(name):
         if name == section.PRIME:  # 데우기가 도구를 불러도 실행하지 않고 끝냄
             return iter([AIMessage(content="", tool_calls=[call("add_schedules", items=[])])])
+
         adds = [call(f"add_{s}", **({"item": items(s)[0]} if s == "notice" else {"items": items(s)})) for s in sections[name]]
         usage = {"input_tokens": 1_000, "output_tokens": 100, "total_tokens": 1_100}
+
         return iter([AIMessage(content="", tool_calls=adds, usage_metadata=usage), AIMessage(content="다 넣었어요.")])
 
     def chat(name, **kwargs):
         model = Recording(messages=script(name))
         model.__dict__["agent"] = name
+
         return model
 
     models = NoticeModels(RecordedModel({}, "local"), None, Budget("gpt-6-luna", 0.5), {"primary": "local"}, chat=chat)
@@ -297,8 +303,10 @@ def test_section_agents_share_one_prefix_add_items_with_typed_tools_and_the_noti
     calls = outcome.usage["v2"]["calls"]
     assert [c["agent"] for c in calls].count(section.PRIME) == 1 and {c["agent"] for c in calls} == {*sections, section.PRIME}
     assert len(calls) == 2 * len(sections) + 1  # 캐시 데우기 1번 + 담당마다 넣기·끝 2번(검증은 미들웨어가 차례를 쓰지 않고)
+
     # 데우기와 모든 담당이 같은 앞부분: 지시·첫 메시지(원문 전체)·도구 목록(모든 담당 섹션의 add 도구 + 쓰기 도구)
     assert len(set(prefixes)) == 1 and prefixes[0][1].startswith("# 원문") and "p1.1 " in prefixes[0][1]
+
     # 데우기 요청은 원문 메시지에서 끝남(OpenAI 캐시는 앞 요청이 끝난 곳까지 다시 씀), 담당은 그 뒤에 맡은 일
     assert lengths[section.PRIME] == 2 and {lengths[name] for name in sections} == {3}
     assert prefixes[0][2][:5] == ("add_schedules", "add_guidance", "add_eligibility", "add_selectionRules", "add_requiredDocuments")
@@ -354,11 +362,13 @@ def test_finish_ends_without_another_model_call_unless_verification_finds_a_new_
             context_schema=SectionContext,
         )
         result = agent.invoke({"messages": [HumanMessage("일정 담당")]}, context=context)
+
         return draft, [m for m in result["messages"] if m.type == "ai"]
 
     # 넣기와 끝내기를 한 차례에: 검증에 문제가 없으면 모델을 다시 부르지 않음
     draft, said = agent_run([AIMessage(content="", tool_calls=[add, call("finish", summary="일정 1개를 넣었어요.")]), AIMessage(content="불리면 안 됨")], {})
     assert len(said) == 1 and draft.finished == "일정 1개를 넣었어요." and len(draft.items["schedules"]) == 1
+
     # 새 문제가 나오면 끝내기를 거두고 알림 → 고친 뒤 다시 끝내기: 남은 문제가 앞서 알린 확인할 것뿐이면 끝(고칠 것은 아래 시험)
     issue = {"code": "EXCEPTION_SUSPECTED", "target": "/schedules/0/startsAt", "item": "apply", "description": "기준값 뒤에 다른 기준값이 있어요."}
     turns = [
@@ -390,6 +400,7 @@ def test_finishing_while_a_fix_shown_only_once_is_left_is_sent_back_once_marked_
         )
         result = agent.invoke({"messages": [HumanMessage("일정 담당")]}, context=context)
         reports = [m.content for m in result["messages"] if m.type == "human" and m.content.startswith("# 검증 결과")]
+
         return draft, reports, [m for m in result["messages"] if m.type == "ai"]
 
     add = AIMessage(content="", tool_calls=[call("add_schedules", items=[kept, later])])
@@ -400,18 +411,22 @@ def test_finishing_while_a_fix_shown_only_once_is_left_is_sent_back_once_marked_
         content="",
         tool_calls=[call("update_item", section="schedules", item_id="later", changes={"evidence": ["p1.2"]}), call("finish", summary="고쳐 넣었어요.")],
     )
+
     # 고치기가 실패한 차례의 끝내기는 거두고 「다시」로 알림 → 다른 방법으로 고쳐 넣고 끝냄
     draft, reports, said = agent_run(add, failed, fixed)
     assert len(said) == 3 and len(reports) == 2 and '"다시": true' in reports[1] and '"item": "later"' in reports[1]
     assert [row["id"] for row in draft.items["schedules"]] == ["kept", "later"] and draft.finished == "고쳐 넣었어요."
+
     # 「다시」로 알린 뒤에도 그대로 두고 끝내면 끝(한 번만 돌려보냄)
     draft, reports, said = agent_run(add, failed, AIMessage(content="", tool_calls=[call("finish", summary="원문상 그대로 둬요.")]))
     assert len(said) == 3 and len(reports) == 2 and draft.finished == "원문상 그대로 둬요." and ("schedules", "later") in draft.rejected
+
     # 확인할 것(의심 경고)만 남았거나, 담당이 PARTIAL로 적은 섹션의 범위 미완료면 돌려보내지 않음
     partial = AIMessage(
         content="",
         tool_calls=[call("add_schedules", items=[kept]), call("set_coverage", section="schedules", status="PARTIAL", reason="표 끝 행을 못 읽었어요.")],
     )
+
     for issue in (
         {"code": "EXCEPTION_SUSPECTED", "target": "/schedules/0", "item": "kept", "description": "기준값 뒤에 다른 기준값이 있어요."},
         {"code": "CONTRACT_INCOMPLETE_EXTRACTION", "target": "/quality/coverage/schedules", "description": "범위 미완료"},
@@ -444,7 +459,9 @@ def test_an_agent_that_keeps_failing_stops_alone_and_the_notice_goes_on(monkeypa
         if name == "eligibility":
             model = FlakyFake(messages=iter([]))
             model.__dict__["fail_times"] = 99
+
             return model
+
         return ToolCallingFake(messages=iter([AIMessage(content="끝")]))
 
     outcome = run(raw_event(), NoticeModels(RecordedModel({}, "local"), None, Budget("gpt-6-luna", 0.5), {"primary": "local"}, chat=chat))
@@ -456,7 +473,7 @@ def test_an_agent_that_keeps_failing_stops_alone_and_the_notice_goes_on(monkeypa
 
 
 def test_finishing_with_an_omission_warning_left_is_sent_back_once_with_only_those_warnings():
-    # 2026-11-09 유료 측정 jbdc-16011: 자격 담당이 기준표 21행 누락 메모(확인할 것)를 「소득표 일부는 가점 기준」으로 보고 끝냄.
+    # 2026-11-09 유료 측정 jbdc-16011: 자격 담당이 기준표 21행 누락 메모(확인할 것)를 「소득표 일부는 가점 기준」으로 보고 끝냄
     # 끝내기를 한 번 거두고 빠진 것 의심만 모아 행마다 정하게 하고, 두 번째 끝내기는 받음
     schedule = {**sparse({k: v for k, v in ai_part(example("housing"))["schedules"][0].items() if k != "quoteRefs"}), "id": "apply", "evidence": ["p1.2"]}
     omission = {
@@ -478,20 +495,24 @@ def test_finishing_with_an_omission_warning_left_is_sent_back_once_with_only_tho
         )
         result = agent.invoke({"messages": [HumanMessage("일정 담당")]}, context=context)
         humans = [m.content for m in result["messages"] if m.type == "human"][1:]
+
         return draft, humans, [m for m in result["messages"] if m.type == "ai"]
 
     def finish(summary):
         return AIMessage(content="", tool_calls=[call("finish", summary=summary)])
 
     add = AIMessage(content="", tool_calls=[call("add_schedules", items=[schedule]), call("finish", summary="다 넣었어요.")])
+
     # 넣기·끝내기 → 새 문제라 검증 결과로 거둠 → 끝내기 → 빠진 것 의심만 모아 한 번 더 거둠 → 이유를 적은 끝내기는 받음
     reason = "「서류심사」는 공고 일정표가 아니라 내부 절차라 넣지 않아요."
     draft, humans, said = agent_run(add, finish("확인했어요."), finish(reason), issues=[omission, suspect])
     assert len(said) == 3 and humans[0].startswith("# 검증 결과") and humans[1].startswith("# 끝내기 전 확인") and draft.finished == reason
     assert "SCHEDULE_OMISSION_SUSPECTED" in humans[1] and "EXCEPTION_SUSPECTED" not in humans[1]  # 그 메모만
+
     # 빠진 것 의심이 없으면 확인할 것만 남은 끝내기는 그대로 받음(한 번 더 거두지 않음)
     draft, humans, said = agent_run(add, finish("확인했어요."), issues=[suspect])
     assert len(said) == 2 and len(humans) == 1 and draft.finished == "확인했어요."
+
     # 호출 상한까지 두 차례가 남지 않았거나(두 번 부른 뒤 상한 3번), 상한을 모르는 해결 담당이면 빠진 것 의심이 남아도 받음
     for calls in (3, None):
         draft, humans, said = agent_run(add, finish("확인했어요."), issues=[omission, suspect], calls=calls)
@@ -519,9 +540,11 @@ def test_an_agent_cut_off_by_the_call_limit_before_finishing_sends_its_section_t
         def chat(name, **kwargs):
             if name == "eligibility":
                 return ToolCallingFake(messages=iter([AIMessage(content="", tool_calls=[call("add_eligibility", items=rows)]), *turns]))
+
             return ToolCallingFake(messages=iter([AIMessage(content="끝")]))
 
         outcome = run(raw_event(), NoticeModels(RecordedModel({}, "local"), None, Budget("gpt-6-luna", 0.5), {"primary": "local"}, chat=chat))
+
         return outcome, {t["agent"]: t for t in outcome.usage["v2"]["traces"]}
 
     def fix(n):
@@ -531,6 +554,7 @@ def test_an_agent_cut_off_by_the_call_limit_before_finishing_sends_its_section_t
     assert traces["eligibility"]["stopped"] == "모델 호출 상한(2번)" and traces["schedules"]["stopped"] is None
     coverage = outcome.candidate["quality"]["coverage"]["eligibility"]
     assert coverage["status"] == "PARTIAL" and "끝내기 전에 멈췄어요" in coverage["reason"] and outcome.candidate["eligibility"]  # 넣은 항목은 남김
+
     # 마지막 호출에서 끝내기까지 불렀으면 상한 답이 붙어도 끝낸 것입니다
     outcome, traces = outcome_with(AIMessage(content="", tool_calls=[fix(0), call("finish", summary="다 넣었어요.")]))
     assert traces["eligibility"]["stopped"] is None and outcome.candidate["quality"]["coverage"]["eligibility"]["status"] == "EXTRACTED"
@@ -538,7 +562,7 @@ def test_an_agent_cut_off_by_the_call_limit_before_finishing_sends_its_section_t
 
 
 def test_unknown_tool_arguments_and_tool_errors_come_back_as_errors_and_the_agent_goes_on():
-    # 2026-11-06 23건 측정: 넣기 도구에 evidence를 항목 밖에 적어 TypeError → 도구 실행기가 오류를 올려 측정 전체가 멈춤.
+    # 2026-11-06 23건 측정: 넣기 도구에 evidence를 항목 밖에 적어 TypeError → 도구 실행기가 오류를 올려 측정 전체가 멈춤
     # 항목 안으로 옮길 수 있는 맨 위 근거는 옮겨 넣고(아래 시험), 옮길 수 없으면(원문에 없는 id) 예전처럼 아무것도 넣지 않음
     schedule = {**sparse({k: v for k, v in ai_part(example("housing"))["schedules"][0].items() if k != "quoteRefs"}), "id": "apply"}
 
@@ -727,6 +751,7 @@ def test_a_fix_can_name_the_place_inside_the_item_the_way_the_verification_repor
 
 def cut_answer(name, arguments, call_id="cut-1"):
     """출력 한도에서 잘린 Responses API 답의 모양: 잘린 인자는 실행할 수 없는 호출(invalid_tool_calls)로만 오고, 답 내용에 호출 블록이 남음."""
+
     return AIMessage(
         content=[
             {"type": "reasoning", "id": "rs_1", "summary": []},
@@ -778,6 +803,7 @@ def test_an_agent_cut_off_without_an_add_call_to_keep_sends_its_section_to_revie
     def chat(name, **kwargs):
         if name == "eligibility":
             return ToolCallingFake(messages=iter([AIMessage(content="", tool_calls=[call("add_eligibility", items=rows)]), cut]))
+
         return ToolCallingFake(messages=iter([AIMessage(content="끝")]))
 
     outcome = run(raw_event(), NoticeModels(RecordedModel({}, "local"), None, Budget("gpt-6-luna", 0.5), {"primary": "local"}, chat=chat))
@@ -823,6 +849,7 @@ def test_the_whole_notice_scope_can_be_left_out_and_defaults_are_filled():
     # 2026-11-07 23건 측정: 넣기 인자 글자의 35~47%(서류·안내·일정·선정)가 공고 전체 범위를 그대로 적은 scope
     item = typed_item_schema("requiredDocuments", ("text",))
     assert "scope" not in item["required"] and {"supplyCategory", "resolution"}.isdisjoint(item["properties"]["scope"]["required"])
+
     # 2026-11-07 3건 표본: 「모든 공급」 문구 뒤 공급 묶음 id 없이 SUPPLY_GROUP으로 적어 거절 5번(이전 38건 0) → 대상만 다르면 NOTICE + targetGroups
     assert "targetGroups만" in item["properties"]["scope"]["description"]
     schedule = {**sparse({k: v for k, v in ai_part(example("housing"))["schedules"][0].items() if k not in ("quoteRefs", "scope")}), "evidence": ["p1.2"]}
@@ -842,6 +869,7 @@ def test_the_whole_notice_scope_can_be_left_out_and_defaults_are_filled():
 def _schema_nodes(node):
     if isinstance(node, dict):
         yield node
+
         for key, value in node.items():
             yield from _schema_nodes(list(value.values()) if key == "properties" and isinstance(value, dict) else value)
     elif isinstance(node, list):
@@ -872,6 +900,7 @@ def test_tool_definitions_read_every_turn_stay_short_and_deeper_conditions_are_s
     )
     age = sparse({k: v for k, v in ai_part(example("housing"))["eligibility"][0].items() if k not in ("quoteRefs", "originalText")})
     atom = age["rule"]["expression"]["children"][0]  # 예시는 ALL[나이 ≥ 19, 나이 ≤ 39]
+
     # 계약(AI 출력 형식, 결정 E5)이 받는 3단계: ALL[ANY[조건, 조건], 조건]
     age["rule"]["expression"] = {"kind": "ALL", "children": [{"kind": "ANY", "children": [atom, {**atom, "value": 20}]}, atom]}
     draft = SectionDraft(("eligibility",))
@@ -899,7 +928,7 @@ def test_agent_instructions_leave_out_the_location_and_supply_sections_the_agent
 
 
 def test_every_call_that_puts_documents_says_examples_after_a_kind_name_are_one_document():
-    # 2026-11-08 jbdc-16011: 「부양가족임을 확인할 수 있는 서류 (주민등록표등본, 가족관계증명서 등)」를 V2 서류 담당이 네 실행 모두 예시 둘로 나눠 넣음.
+    # 2026-11-08 jbdc-16011: 「부양가족임을 확인할 수 있는 서류 (주민등록표등본, 가족관계증명서 등)」를 V2 서류 담당이 네 실행 모두 예시 둘로 나눠 넣음
     # 서류 담당의 할 일(둘째 메시지)에만 실어, 같은 공고의 담당들이 함께 쓰는 앞부분(지시)과 구조 호출은 그대로
     from mujuthaek_extraction.rules.housing_notice import DOCUMENT_EXAMPLES_NOTE, DOCUMENT_NAME_NOTE, RULES
     from mujuthaek_extraction.v2.agents.prompt import system_prompt
@@ -924,6 +953,7 @@ def test_section_rules_go_only_to_the_call_of_that_section():
     assert "announcedOn은 null" in workers["structure"].instructions and "PARTIAL로 두지 않습니다" in workers["structure"].instructions
     assert "CAR_ASSETS_KRW LTE 0" in workers["eligibility"].instructions
     assert "WINNER_ANNOUNCEMENT" in workers["schedules"].instructions and "시작과 끝을 모두" in workers["schedules"].instructions
+
     # 새 속성(막내 자녀 나이)은 사전에 있어도 공통 지시의 속성 목록에 넣지 않고 자격 호출 지시에만(공통 지시가 바뀌면 모든 호출의 캐시가 바뀜)
     assert "YOUNGEST_CHILD_AGE_YEARS" not in system_prompt(RULES) and "YOUNGEST_CHILD_AGE_YEARS" not in RULES.system_prompt()
     assert "YOUNGEST_CHILD_AGE_YEARS" in workers["eligibility"].instructions and "「4,542」 다음 줄" in workers["eligibility"].instructions
@@ -968,6 +998,7 @@ def test_a_warning_comes_with_how_to_fix_it_from_the_common_rules():
 def test_tiers_split_into_separate_conditions_must_be_fixed_into_one_condition_with_exceptions():
     # 2026-11-08 유료 확인 dcco-24812: 「확인할 것」으로 받은 구간 조건 누락을 담당이 구간을 그리고로 붙인 조건 9개로 「고쳐」 자동 게시
     draft = SectionDraft(("eligibility",), items={"eligibility": [{"id": "a"}]})
+
     for code in ("TIER_CONDITION_MISSING", "TIER_CONDITION_CONJOINED"):
         issue = {"code": code, "target": "/eligibility/0", "item": "a", "description": "구간"}
         shown = verify_report(draft, [issue])
@@ -1040,6 +1071,7 @@ def test_the_resolver_rewrites_only_warned_items_and_its_draft_is_used_only_when
 
     def issues(spec, draft, state, rt, documents):
         rows = draft.items["eligibility"]
+
         return [
             {"code": "CRITERION_NOT_STRUCTURED", "target": f"/eligibility/{i}/rule", "item": row["id"], "description": "조건식 없이 글로만 남겼습니다."}
             for i, row in enumerate(rows)
@@ -1060,6 +1092,7 @@ def test_the_resolver_rewrites_only_warned_items_and_its_draft_is_used_only_when
         spec = SimpleNamespace(name="eligibility", sections=("eligibility",), max_output_tokens=1000)
         rt = SimpleNamespace(models=SimpleNamespace(budget=None))
         resolved, record = section._resolve(spec, draft, {"document": document}, rt, ("text",), lambda name, max_output_tokens=None: None, [])
+
         return draft, resolved, record
 
     monkeypatch.setattr(section, "_issues", issues)
@@ -1082,6 +1115,7 @@ def _text_only(document):
     age = sparse({k: v for k, v in ai_part(example("housing"))["eligibility"][0].items() if k != "quoteRefs"})
     row = {**age, "rule": {"status": "UNSTRUCTURED", "reason": "글로 남겨요.", "expression": None}, "evidence": ["p1.2"]}
     row["originalText"] = document.text("p1.2")
+
     return row, {**age["rule"], "reason": None}
 
 
@@ -1094,11 +1128,13 @@ def resolver_agents(replies, conversations, tasks):
             tasks.append(task)
             item = next(item for item in replies if f'"id": "{item}"' in task)
             reply = AIMessage(content="", tool_calls=[*replies[item], call("finish", summary="봤어요.")])
+
             return ChatResult(generations=[ChatGeneration(message=reply)])
 
     def agent(model, name, state, documents, middleware):
         conversations.append(name)
         tools_ = [add_tool("eligibility", ("text",)), *WRITE_TOOLS]
+
         return create_agent(ByItem(messages=iter([])), tools=tools_, middleware=middleware, context_schema=SectionContext)
 
     return agent
@@ -1115,13 +1151,16 @@ def test_items_with_the_same_warning_are_resolved_in_one_conversation_and_other_
         rows = draft.items["eligibility"]
         shared = all(row["rule"]["status"] == "UNSTRUCTURED" for row in rows if row["id"] in ("age", "age2"))
         found = []
+
         for i, row in enumerate(rows):
             if row["id"] in ("age", "age2") and shared:  # 한 항목이 그 값을 쓰면 같은 값을 가리키던 경고가 함께 풀림
                 found.append({"code": "EXCEPTION_SUSPECTED", "target": f"/eligibility/{i}", "item": row["id"], "description": suspected.format(row["id"])})
+
             if row["id"] == "age3" and row["rule"]["status"] == "UNSTRUCTURED":
                 found.append(
                     {"code": "CRITERION_NOT_STRUCTURED", "target": f"/eligibility/{i}/rule", "item": "age3", "description": "조건식 없이 글로만 남겼습니다."}
                 )
+
         return found
 
     replies = {
@@ -1198,8 +1237,10 @@ def test_after_each_round_the_resolver_skips_warnings_that_earlier_fixes_cleared
             for i, row in enumerate(rows)
             if row["id"] != "age3" and row["rule"]["status"] == "UNSTRUCTURED"
         ]
+
         if rows[0]["rule"]["status"] == "UNSTRUCTURED":  # age0을 고치면 풀리는 age3 경고
             found.append({"code": "EXCEPTION_SUSPECTED", "target": "/eligibility/3", "item": "age3", "description": "다른 기준값(110%)"})
+
         return found
 
     replies = {name: [call("update_item", section="eligibility", item_id=name, changes={"rule": structured})] for name in names}
@@ -1251,6 +1292,7 @@ def test_criteria_table_helpers_add_their_rows_first_and_the_eligibility_agent_i
             first = "r16~r19" not in task
             add = call("add_eligibility", items=[{**age, "id": "income", "evidence": ["t1-1.r0" if first else "t1-1.r16"]}])
             calls = [add, call("finish", summary="넣었어요.")] if first else [add]  # 둘째 묶음은 끝내지 못하고 호출 상한
+
             return ChatResult(generations=[ChatGeneration(message=AIMessage(content="", tool_calls=calls))])
 
     names, limits = [], []
@@ -1258,6 +1300,7 @@ def test_criteria_table_helpers_add_their_rows_first_and_the_eligibility_agent_i
     def agent(model, name, state, documents, middleware):
         names.append(name)
         tools_ = [add_tool("eligibility", ("text",)), *WRITE_TOOLS]
+
         return create_agent(ByChunk(messages=iter([])), tools=tools_, middleware=middleware, context_schema=SectionContext)
 
     def chat(name, max_output_tokens=None):
@@ -1314,6 +1357,7 @@ def run_after_helpers(monkeypatch, found, given=None):
         draft.items.setdefault("eligibility", []).append(dict(merged))
         draft.version += 1
         usage.append({"agent": section.TABLE, "costUsd": 0.001})
+
         return [{"table": "t1-1", "rows": "t1-1 행 r0~r15", "groups": ["일반공급"], "stopped": None, "items": ["t1-1-age"], "brief": ["t1-1-age: …"]}]
 
     turns = []
@@ -1322,6 +1366,7 @@ def run_after_helpers(monkeypatch, found, given=None):
         def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             turns.append(list(messages))
             reply = AIMessage(content="", tool_calls=[call("finish", summary="기준표 담당 항목을 봤어요.")])
+
             return ChatResult(generations=[ChatGeneration(message=reply)])
 
     def agent(model, name, state, documents, middleware):
@@ -1336,6 +1381,7 @@ def run_after_helpers(monkeypatch, found, given=None):
     monkeypatch.setenv(section.RESOLVER_ENV, "false")
     spec = SimpleNamespace(name="eligibility", sections=("eligibility",), instructions="자격을 넣습니다.", max_output_tokens=1000)
     rt = SimpleNamespace(models=SimpleNamespace(chat=lambda name, max_output_tokens=None: None, budget=None))
+
     return (turns, *section.run_section(spec, {"document": document, "material": None}, rt))
 
 
@@ -1372,6 +1418,7 @@ def test_rows_a_stopped_table_helper_left_send_the_section_to_review_when_still_
         age, _ = _text_only(document)
         draft.items.setdefault("eligibility", []).append({**age, "id": "t1-1-age"})
         draft.version += 1
+
         return [
             {"table": "t1-1", "rows": "t1-1 행 r0~r15", "groups": [], "stopped": "모델 호출 상한(6번)", "items": ["t1-1-age"], "brief": [], "spots": [3, 4]}
         ]
@@ -1404,6 +1451,7 @@ def test_rows_a_criteria_table_helper_could_not_add_are_handed_to_the_eligibilit
             add = call("add_eligibility", items=[{**age, "id": "income", "evidence": ["t1-1.r0"]}, {**age, "id": "bad", "evidence": []}])
             cover = call("set_coverage", section="eligibility", status="PARTIAL", reason="기관추천 행을 넣지 못함")
             reply = AIMessage(content="", tool_calls=[add, cover, call("finish", summary="일부만 넣었어요.")])
+
             return ChatResult(generations=[ChatGeneration(message=reply)])
 
     def agent(model, name, state, documents, middleware):
@@ -1504,6 +1552,7 @@ def _same_turn(monkeypatch, name, calls):
         return real(*args, **kwargs)
 
     monkeypatch.setattr(write, name, after_both_read)
+
     with ThreadPoolExecutor(len(calls)) as pool:
         return [json.loads(answer) for answer in pool.map(lambda run: run(), calls)]
 

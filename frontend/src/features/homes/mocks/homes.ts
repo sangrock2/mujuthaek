@@ -1,27 +1,27 @@
-// 화면용 예시 데이터 (디자인 WebHomes · MHomes). 실제 값은 API에서 받아요.
+// 화면용 예시 데이터 (디자인 WebHomes · MHomes). 실제 값은 API에서 받아요
 import type { ListingVerdict } from "@/shared/ui/Badge";
 
 export type HomeListing = {
   id: string;
   verdict: ListingVerdict;
-  /** 순위가 있는 공고만 */
+  // 순위가 있는 공고만
   rank?: number;
   org: string;
   title: string;
   price: string;
   tags: string[];
-  /** "생활권 82점" · 단지가 여럿이면 "생활권 최고 82점". 점수가 없으면 없음 */
+  // "생활권 82점" · 단지가 여럿이면 "생활권 최고 82점". 점수가 없으면 없음
   life?: string;
-  /** 준비할 돈. 없으면 note를 보여줘요 */
+  // 준비할 돈. 없으면 note를 보여줘요
   prepAmount?: string;
   prepNote?: string;
-  /** 모바일 · 지도에서 쓰는 짧은 마감 표시 */
+  // 모바일 · 지도에서 쓰는 짧은 마감 표시
   due: string;
-  /** PC 카드에서 쓰는 마감 표시 (없으면 due) */
+  // PC 카드에서 쓰는 마감 표시 (없으면 due)
   dueLong?: string;
-  /** 공고 지역 코드 (시·군·구 5자리). 전국 대상이면 "nationwide" */
+  // 공고 지역 코드 (시·군·구 5자리). 전국 대상이면 "nationwide"
   region: string;
-  /** 서버가 준 지역 이름 ("경남 양산시"). 없으면 region 코드로 이름을 찾아요 */
+  // 서버가 준 지역 이름 ("경남 양산시"). 없으면 region 코드로 이름을 찾아요
   regionName?: string;
   liked: boolean;
 };
@@ -36,7 +36,7 @@ export type HomeMapPin = {
 
 export type HomesSummary = {
   total: number;
-  /** 첫 화면에 보여주는 개수 */
+  // 첫 화면에 보여주는 개수
   pageSize: number;
   listings: HomeListing[];
   mapPins: HomeMapPin[];

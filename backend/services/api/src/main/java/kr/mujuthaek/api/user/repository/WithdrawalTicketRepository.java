@@ -1,12 +1,9 @@
 package kr.mujuthaek.api.user.repository;
 
 import java.time.Instant;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.user.domain.WithdrawalTicket;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.*;
 
 public interface WithdrawalTicketRepository extends JpaRepository<WithdrawalTicket, UUID> {
 

@@ -7,10 +7,10 @@ import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/features/auth/session";
 import { LandingIntro } from "@/features/main/LandingIntro";
 import { useStartLinks } from "@/features/main/start";
-import { faqs, howSteps, trust } from "@/features/main/landing";
+import { faqs, howSteps, trust } from "@/features/main/constants/landing";
 import { reportHref } from "@/features/me/tabs";
 import { routes } from "@/shared/lib/routes";
-import { landingSources } from "@/features/main/sources";
+import { landingSources } from "@/features/main/constants/sources";
 
 const eyebrow = "text-brand-strong text-[14px] font-bold";
 const h2 = "tracking-h1 m-0 text-[26px] leading-[1.35] font-extrabold";

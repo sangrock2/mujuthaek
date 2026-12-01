@@ -1,6 +1,6 @@
 import { cn } from "@/shared/lib/cn";
 
-/** 공급 주택 목록 필터: 전체 / 신청 가능만 (PC) */
+// 공급 주택 목록 필터: 전체 / 신청 가능만 (PC)
 export function WebUnitFilter({
   onlyOk,
   setOnlyOk,
@@ -12,7 +12,7 @@ export function WebUnitFilter({
   setOnlyOk: (v: boolean) => void;
   countAll: number;
   countOk: number;
-  /** 주택목록 공고는 안쪽 여백이 14px */
+  // 주택목록 공고는 안쪽 여백이 14px
   wide?: boolean;
 }) {
   const item = (on: boolean) =>
@@ -21,6 +21,7 @@ export function WebUnitFilter({
       wide ? "px-[14px]" : "px-[12px]",
       on ? "bg-surface text-text shadow-seg" : "text-text-sub bg-transparent",
     );
+
   return (
     <div role="group" aria-label="목록 필터" className="bg-fill flex rounded-sm p-[4px]">
       <button

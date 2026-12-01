@@ -10,15 +10,15 @@ export type ActivityKind =
   | "CRITERIA"
   | "ROLE";
 
-/** 화면에 보여 줄 기록 한 줄 (세 API를 합친 모양) */
+// 화면에 보여 줄 기록 한 줄 (세 API를 합친 모양)
 export type ActivityItem = {
   at: string;
   kind: ActivityKind;
-  /** 검수 APPROVED·EDITED_APPROVED·REJECTED·REOPENED, 제보 FIXED·KEPT, 기준값 REPLACED, 관리자 APPOINT·DISMISS·GRANT·REVOKE·SUSPEND·UNSUSPEND·TRANSFER·FREEZE·UNFREEZE */
+  // 검수 APPROVED·EDITED_APPROVED·REJECTED·REOPENED, 제보 FIXED·KEPT, 기준값 REPLACED, 관리자 APPOINT·DISMISS·GRANT·REVOKE·SUSPEND·UNSUSPEND·TRANSFER·FREEZE·UNFREEZE
   action: string;
   title: string | null;
   detail: string | null;
-  /** 처리한 관리자 (회원 ID 또는 이름) */
+  // 처리한 관리자 (회원 ID 또는 이름)
   by: string | null;
 };
 

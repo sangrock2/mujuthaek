@@ -23,6 +23,7 @@ def stopped_usage():
     trace = v2["traces"][0]
     trace["tables"] = [{"table": "t1", "rows": "1~3", "groups": [], "stopped": None, "turns": [{"calls": [], "results": [failed_add]}]}]
     trace["resolver"]["items"][0]["turns"] = [{"calls": [], "results": [failed_add, {"name": "update_item", "result": '{"error": "x"}'}]}]
+
     return data
 
 
@@ -54,6 +55,7 @@ def test_usage_stats_sums_agents_cache_stops_rejections_and_resolver():
     assert stats["cachedRatio"] == round(stats["cachedTokens"] / stats["inputTokens"], 4)
 
     stops = stats["stops"]
+
     # 구조 시간 초과(두 기록 모두) + 호출 상한·예산 2·출력 한도
     assert {s["kind"]: s["count"] for s in stops["byKind"]} == {"CALL_LIMIT": 1, "BUDGET": 2, "OUTPUT_LIMIT": 1, "ERROR": 2}
     assert stops["total"] == 6 and stops["jobs"] == 2
@@ -140,5 +142,6 @@ def test_review_service_checks_days_range():
     service = ReviewService(session, lambda *a: {})
     assert service.extraction_stats(None) == (200, {"days": 30})
     assert service.extraction_stats("7") == (200, {"days": 7}) and store.days == 7
+
     for bad in ("0", "91", "x", "-1"):
         assert service.extraction_stats(bad)[0] == 400

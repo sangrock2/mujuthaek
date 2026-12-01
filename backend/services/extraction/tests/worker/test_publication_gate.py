@@ -23,10 +23,12 @@ def test_verified_mode_publishes_partial_results_but_blocks_whole_notice_review(
 @pytest.mark.parametrize("value", [None, "", "  "])
 def test_unset_mode_holds_results_until_review(monkeypatch, value):
     """설정을 빠뜨리면 검수가 필요한 결과를 공개하지 않아요(2026-11-16 보안 감사 4장)."""
+
     if value is None:
         monkeypatch.delenv("EXTRACTION_PUBLICATION_MODE", raising=False)
     else:
         monkeypatch.setenv("EXTRACTION_PUBLICATION_MODE", value)
+
     gate = PublicationGate()
     assert gate.mode == "manual"
     assert not gate.allows(notice("IN_REVIEW")) and not gate.allows(notice("AUTO_PASSED")) and gate.allows(notice("APPROVED"))
@@ -36,6 +38,7 @@ def test_legacy_mode_only_when_written_explicitly(monkeypatch):
     monkeypatch.setenv("EXTRACTION_PUBLICATION_MODE", "legacy")
     assert PublicationGate().allows(notice("IN_REVIEW"))
     monkeypatch.setenv("EXTRACTION_PUBLICATION_MODE", "open")
+
     with pytest.raises(ValueError):
         PublicationGate()
 
@@ -84,5 +87,6 @@ def test_release_only_sends_verified_records_and_updates_the_exact_job(monkeypat
     updates = [(args[0], args[1]) for args, _ in cur.execute.call_args_list if args[0].startswith("update ")]
     assert len(updates) == 4 and updates[1][1] == ("COMPLETED", "event-1", "job-1")
     assert updates[-1][1] == ("PARTIAL", "event-2", "job-2")
+
     with pytest.raises(ValueError):
         PublicationGate("manual").release(conn)

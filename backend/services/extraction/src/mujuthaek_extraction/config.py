@@ -56,6 +56,7 @@ SERVICE_DIR = Path(__file__).resolve().parents[2]
 LOCAL_S3_ENDPOINT = "http://127.0.0.1:9000"  # infra/docker-compose.yml의 MinIO
 LOCAL_S3_KEYS = ("minio", "minio-pass")  # infra/.env.example의 MINIO_ROOT_USER·MINIO_ROOT_PASSWORD
 MODEL_MODES = {"auto", "recorded", "standin"}
+
 # LangChain·LangGraph는 추적 설정을 환경 변수로만 읽으므로 .env의 값을 넘깁니다(Settings.export_tracing)
 TRACING_ENV_NAMES = ("LANGSMITH_TRACING", "LANGSMITH_API_KEY", "LANGSMITH_PROJECT", "LANGSMITH_ENDPOINT", "LANGSMITH_WORKSPACE_ID")
 SLACK_WEBHOOK_ENV_NAMES = ("EXTRACTION_SLACK_WEBHOOK_URL", "SLACK_WEBHOOK_URL")  # 서비스 전용 이름 먼저(이전 이름 유지), 공통 이름은 나중
@@ -104,6 +105,7 @@ class Settings:
     call_cache_days: int = 90  # 저장 응답 보관 일수 (EXTRACTION_CALL_CACHE_DAYS)
     parallel_calls: int = 4  # 구조 호출 뒤 동시에 보낼 섹션 호출 수 (EXTRACTION_PARALLEL_CALLS, 1이면 하나씩)
     parallel_stagger_seconds: float = 1.5  # 병렬 섹션 호출을 내보내는 간격 (EXTRACTION_PARALLEL_STAGGER_SECONDS, 0이면 한꺼번에)
+
     # 주거·이주 혜택(BENEFIT) 정제를 켤지 (EXTRACTION_BENEFIT_ENABLED). 2026-10-25 추가. 켜면 쌓인 정책(로컬 온통청년만 3천여 건)이
     # 유료 AI를 타므로 배포 때 사람이 켭니다. 꺼져 있으면 이전처럼 BENEFIT 이벤트를 받고 넘깁니다
     benefit_enabled: bool = False
@@ -115,16 +117,22 @@ class Settings:
         endpoint = os.getenv("S3_ENDPOINT", LOCAL_S3_ENDPOINT) or None  # 빈 값이면 AWS S3 (인증은 EC2 역할)
         access_key, secret_key = LOCAL_S3_KEYS if endpoint else (None, None)
         mode = os.getenv("EXTRACTION_MODEL_MODE", "auto")
+
         if mode not in MODEL_MODES:
             raise ValueError(f"EXTRACTION_MODEL_MODE는 {sorted(MODEL_MODES)} 중 하나여야 합니다: {mode!r}")
+
         recorded = os.getenv("EXTRACTION_RECORDED_DIR")
+
         if os.getenv("EXTRACTION_ENV", "").lower() == "production":
             # 운영에서는 개발용 기본값(로컬 DB·MinIO·개발 비밀번호)으로 조용히 돌지 않게 필수 값을 확인합니다(검토 2026-10-16)
             missing = [name for name in ("DB_URL", "RABBITMQ_URL", "S3_BUCKET", "EXTRACTION_REVIEW_TOKEN") if not os.getenv(name)]
+
             if "S3_ENDPOINT" not in os.environ:
                 missing.append("S3_ENDPOINT(AWS S3면 빈 값)")
+
             if missing:
                 raise ValueError("운영(EXTRACTION_ENV=production)에 필요한 설정이 없습니다: " + ", ".join(missing))
+
         return cls(
             db_url=os.getenv("DB_URL", "postgresql://extraction_app:extraction-pass@127.0.0.1:5432/extraction"),
             rabbitmq_url=os.getenv("RABBITMQ_URL", "amqp://mujuthaek:mq-pass@127.0.0.1:5672/"),
@@ -170,11 +178,14 @@ class Settings:
         """LangSmith 추적 설정(LANGSMITH_*)을 .env에서 읽어 환경 변수에 둡니다(이미 있으면 그대로). V2(LangChain·LangGraph) 실행만
         추적되고 V1(OpenAI SDK 직접 호출)은 영향이 없습니다. 값은 출력하지 않고 넘긴 이름만 돌려줍니다."""
         exported = []
+
         for name in TRACING_ENV_NAMES:
             value = None if name in os.environ else read_env_value(name, self.env_file)
+
             if value:
                 os.environ[name] = value
                 exported.append(name)
+
         return exported
 
     def openai_api_key(self) -> str | None:

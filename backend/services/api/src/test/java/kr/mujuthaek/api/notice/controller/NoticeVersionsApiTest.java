@@ -1,12 +1,10 @@
 package kr.mujuthaek.api.notice.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.UUID;
-import kr.mujuthaek.api.notice.NoticeApiFixture;
-import kr.mujuthaek.api.notice.NoticeFixtures;
+import kr.mujuthaek.api.notice.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.node.ObjectNode;
@@ -19,15 +17,18 @@ class NoticeVersionsApiTest {
   @Test
   void correctionsShowWhatChanged() throws Exception {
     UUID id = f.notice(p -> {});
-    UUID original =
-        f.jdbc.queryForObject(
-            "select raw_post_id from notice.notices where id = ?", UUID.class, id);
+
+    UUID original = f.jdbc.queryForObject("select raw_post_id from notice.notices where id = ?", UUID.class, id);
+
     ObjectNode fix = NoticeFixtures.correction(UUID.randomUUID(), original);
+
     fix.put("provider", f.provider);
     NoticeFixtures.schedule(fix, "2026-10-01", "2026-11-07");
     fix.put("summary", "마감일을 늦췄어요");
     f.receive(fix);
+
     ObjectNode inReview = NoticeFixtures.correction(UUID.randomUUID(), original);
+
     inReview.put("reviewStatus", "IN_REVIEW"); // 공개되지 않은 버전은 이력에 없어요
     f.receive(inReview);
 
@@ -46,8 +47,6 @@ class NoticeVersionsApiTest {
 
   @Test
   void unknownNoticeIsNotFound() throws Exception {
-    mvc.perform(get("/api/v1/notices/{id}/versions", UUID.randomUUID()))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("NOTICE_NOT_FOUND"));
+    mvc.perform(get("/api/v1/notices/{id}/versions", UUID.randomUUID())).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOTICE_NOT_FOUND"));
   }
 }

@@ -22,7 +22,7 @@ const h3 = "m-0 text-[17px] font-extrabold";
 const row = (last: boolean) =>
   cn("flex justify-between text-[15px]", last ? "" : "border-line-soft border-b border-solid");
 
-/** 돌아갈 목록과 머리 제목: 공간 상세 · 사업 지원 상세 */
+// 돌아갈 목록과 머리 제목: 공간 상세 · 사업 지원 상세
 type Back = { href: string; title: string; noun: string };
 
 export function MSpaceDetail({ id }: { id: string }) {
@@ -71,6 +71,7 @@ function MBizDetail({
       </MPage>
     );
   }
+
   return <MSpaceDetailView data={data} back={back} />;
 }
 
@@ -260,6 +261,7 @@ function MSpaceDetailView({ data, back }: { data: SpaceDetail; back: Back }) {
             <ol className="m-0 flex list-none flex-col gap-[6px] p-0">
               {data.schedule.map((s) => {
                 const now = s.step === data.currentStep;
+
                 return (
                   <li
                     key={s.step}

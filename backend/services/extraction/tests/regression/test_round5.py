@@ -51,6 +51,7 @@ def limit_part(limit, deposits, rents, columns=LIMIT_COLUMNS, titles=None):
     table = st.Table("6-1", 6, "임대조건", rows[0], rows, ((0, 1, 2, 3, 4, 5), (6, 7, 8, 9, 10, 11)))
     mapping = {"tables": [{"table": "6-1", "role": "SUPPLY", "rowUnit": "HOUSING_TYPE", "complex": None, "columns": columns}]}
     [group] = st.build_part([table], mapping, "pdf-text")["supplyGroups"]
+
     return [(p["kind"], p["sourceAmount"], p["priceStage"]) for p in group["prices"]]
 
 
@@ -378,10 +379,12 @@ def test_long_notice_quote_not_found_without_core_values_holds_only_the_descript
         (issue("EVIDENCE_QUOTE_NOT_FOUND", "청년 계층 사회주택 입주자격 무주택 요건을 갖춘 사람을 대상으로"), "/notice"),
         (issue("EVIDENCE_QUOTE_NOT_FOUND", f"청년 계층 입주자격」, 「{stitched}"), "/notice"),
     ]
+
     for found, target in cases:
         candidate = {"notice": notice, "quality": {"reviewIssues": [found]}, "supplyGroups": []}
         narrow_notice_issues(candidate)
         assert candidate["quality"]["reviewIssues"][0]["target"] == target
+
     assert held_target({"notice": notice, "supplyGroups": []}, "/notice/description") == ("/notice/description", "ITEM")
 
 
@@ -407,6 +410,7 @@ def test_ambiguous_amount_is_read_by_the_plan_whole_equal_to_contract_plus_balan
     plan = [p("DEPOSIT", 92_000_000), contract, p("BALANCE", 73_600_000), p("MONTHLY_RENT", 389_000)]
     assert _read_by_parts(plan, 1, readings) == 18_400_000
     assert _read_by_parts([p("DEPOSIT", 73_618_400), contract, p("BALANCE", 73_600_000)], 1, readings) == 18_400  # 소수점 읽기가 맞으면 그쪽
+
     # 합이 어느 읽기로도 안 맞거나, 잔금을 모르거나, 다른 금액(OTHER)이 섞였거나, 같은 요금안이 아니면 정하지 않습니다
     assert _read_by_parts([p("DEPOSIT", 90_000_000), contract, p("BALANCE", 73_600_000)], 1, readings) is None
     assert _read_by_parts([p("DEPOSIT", 92_000_000), contract, p("BALANCE", None, "73,600.000")], 1, readings) is None

@@ -26,6 +26,7 @@ def assembled(name="housing"):
     source = source_for(name, data)
     result = assemble([ai_part(data)], source)
     assert result.contract_errors == [] and result.issues == []
+
     return result.candidate, SourceBundle.from_material(source.material)
 
 
@@ -196,6 +197,7 @@ def test_schema_broken_candidate_is_not_checked_further():
 def test_completion_gate_rechecks_ready_conditions():
     candidate, sources = assembled()
     assert candidate["eligibility"][0]["rule"]["reason"] is None
+
     # 검수 대기 중에는 허용되지만 완료(PASSED)에는 자격 조건의 미확정 누락이 없어야 합니다
     candidate["quality"]["missingFields"].append({"target": "/eligibility/0/rule/reason", "reason": "NEEDS_REVIEW", "description": "확인 필요"})
     report = verify_extraction(candidate, sources, None, clock=clock)
@@ -217,6 +219,7 @@ def test_unresolved_missing_value_outside_judgment_sections_is_note():
 def with_lh_identity(candidate):
     reference = candidate["sourceReferences"][0]
     reference.update(sourceCode="lh", sourceNoticeId="0000061143")
+
     return reference
 
 
@@ -232,6 +235,7 @@ def api(candidate, body, **overrides):
         body=raw,
     )
     values.update(overrides)
+
     return ApiReference(**values)
 
 
@@ -317,6 +321,7 @@ def _without_offered_but_with_total(total):
     counts[0]["value"] = None
     counts.append(total_count)
     candidate["quality"]["missingFields"].append({"target": "/notice/counts/0/value", "reason": "NOT_IN_SOURCE", "description": "모집 수가 없습니다."})
+
     return candidate, sources
 
 

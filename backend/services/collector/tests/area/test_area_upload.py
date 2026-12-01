@@ -39,6 +39,7 @@ def test_local_minio_stream_upload_and_metadata(tmp_path):
     path = tmp_path / "big.csv"
     path.write_bytes(b"a,b\n" + b"1,2\n" * 3_000_000)  # 12MB: boto3 기본 기준(8MB)을 넘어 여러 조각으로 올라가요
     sha = sha256_of(path)
+
     try:
         assert files.metadata(key) is None
         assert upload_once(files, key, path, "BUS_STOP", date(2025, 10, 31), sha) is True

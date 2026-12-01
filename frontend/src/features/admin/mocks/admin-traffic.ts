@@ -8,9 +8,11 @@ export type TrafficDaily = {
   pageViews: number;
 };
 export type FunnelStep = { event: string; label: string; count: number; users: number };
-/** 많이 본 공고 한 줄 (제목은 화면이 공고 ID로 찾아요) */
+
+// 많이 본 공고 한 줄 (제목은 화면이 공고 ID로 찾아요)
 export type NoticeView = { noticeId: string; views: number; users: number };
-/** 지금 접속자 (GA 실시간, GET /api/admin/traffic/realtime) */
+
+// 지금 접속자 (GA 실시간, GET /api/admin/traffic/realtime)
 export type RealtimeData = {
   connected: boolean;
   error: string | null;
@@ -57,7 +59,7 @@ export type BotAccess = {
   at: string;
   method: string;
   path: string;
-  /** 화면 요청(프론트 서버가 넘긴 것)은 응답 코드를 몰라 null */
+  // 화면 요청(프론트 서버가 넘긴 것)은 응답 코드를 몰라 null
   status: number | null;
   maskedIp: string | null;
   client: ClientKind;
@@ -247,7 +249,7 @@ export const realtimeMock: RealtimeData = {
   ],
 };
 
-/** 목업 공고 제목 (사용자 화면 /notices/n1 …) */
+// 목업 공고 제목 (사용자 화면 /notices/n1 …)
 export const noticeTitlesMock: Record<string, string> = {
   n1: "○○ 행복주택 입주자 모집",
   n2: "○○ 국민임대 예비입주자 모집",

@@ -26,18 +26,22 @@ class FakeSource(Source):
     def parse_list(self, board, body, page_url):
         if body == "BROKEN":
             raise ParseError("목록 표 없음")
+
         rows = self.rows if page_url.endswith("page=1") else []
+
         return [ListItem(board.key, key, title, day, f"https://a.kr/view?id={key}") for key, title, day in rows]
 
     def parse_detail(self, item, body):
         if body == "BROKEN":
             raise ParseError("본문 없음")
+
         return Detail(item.title, body, [FileRef("모집공고문.pdf", f"https://a.kr/f/{item.post_key}.pdf", 1)])
 
 
 def pages(client, rows, body="본문"):
     for n in (1, 2, 3):
         client.pages[f"https://a.kr/list?page={n}"] = "list"
+
     for key, *_ in rows:
         client.pages[f"https://a.kr/view?id={key}"] = body
         client.files[f"https://a.kr/f/{key}.pdf"] = b"%PDF-1.4 fake"
@@ -139,8 +143,10 @@ class TwoBoardSource(FakeSource):
 
     def parse_list(self, board, body, page_url):
         items = super().parse_list(board, body, page_url)
+
         for item in items:
             item.detail_url = f"{item.detail_url}&board={board.key}"
+
         return items
 
 
@@ -148,8 +154,10 @@ def test_a_post_listed_on_two_boards_keeps_the_list_line_of_its_own_board(client
     """2026-11-10 재검토: 다른 게시판의 줄로 목록 값을 덮어, 정정 확인 때 상세를 다른 게시판 주소로 열었어요."""
     rows = ROWS[:1]
     pages(client, rows)
+
     for board in ("open", "myhome"):
         client.pages[f"https://a.kr/view?id=1&board={board}"] = "본문"
+
     run(TwoBoardSource(rows), client, store, file_store, settings, monkeypatch)
     run(TwoBoardSource(rows), client, store, file_store, settings, monkeypatch, recheck=True)
     post = store.by_key("1")
@@ -246,8 +254,10 @@ def test_flaky_attachment_does_not_make_a_version_without_it(client, store, file
     assert (store.by_key("1").status, store.by_key("1").attempts, store.by_key("1").latest_version) == ("DONE", 0, 1)  # 실패 횟수도 되돌림
 
     client.pages["https://a.kr/view?id=1"] = "정정된 본문"
+
     for _ in range(MAX_ATTEMPTS - 1):
         assert run(FakeSource(rows), client, store, file_store, settings, monkeypatch, recheck=True).new_count == 0
+
     assert run(FakeSource(rows), client, store, file_store, settings, monkeypatch).new_count == 1  # 마지막 시도: 정정된 본문 + 이전 공고문
     first, second = store.versions[0], store.versions[-1]
     assert second.body_text == "정정된 본문" and second.files[0].s3_key == first.files[0].s3_key
@@ -256,9 +266,11 @@ def test_flaky_attachment_does_not_make_a_version_without_it(client, store, file
     new = [("7", "2026년 국민임대 입주자 모집공고", date(2026, 10, 7))]
     pages(client, new)
     client.files["https://a.kr/f/7.pdf"] = httpx.ConnectError("연결 끊김")
+
     for attempt in range(1, MAX_ATTEMPTS):
         assert run(FakeSource(new), client, store, file_store, settings, monkeypatch).new_count == 0
         assert (store.by_key("7").status, store.by_key("7").attempts) == ("FAILED", attempt)
+
     assert run(FakeSource(new), client, store, file_store, settings, monkeypatch).new_count == 1  # 마지막 시도
     assert store.events[-1]["payload"]["files"] == []
 
@@ -284,8 +296,10 @@ def test_old_posts_are_not_opened(client, store, file_store, settings, monkeypat
 
 def test_empty_list_counts_towards_structure_alert(client, store, file_store, settings, monkeypatch):
     pages(client, [])
+
     for _ in range(3):
         result = run(FakeSource([]), client, store, file_store, settings, monkeypatch)
+
     assert store.boards[("dcco", "43")].empty_runs == 3 and "구조 변경 의심" in result.warnings[-1]
 
 
@@ -307,6 +321,7 @@ class RegionSource(FakeSource):
         detail = super().parse_detail(item, body)
         detail.meta = {"유형": "국민임대", "_raw": {"응답": "원본 그대로"}}
         detail.region_code = "11110"
+
         return detail
 
 
@@ -366,6 +381,7 @@ class PagedListBodySource(ListBodySource):
     def parse_list(self, board, body, page_url):
         page = int(page_url.rsplit("=", 1)[1])
         rows = self.rows[page - 1 : page]
+
         return [ListItem(board.key, key, title, day, f"https://a.kr/view?id={key}", meta={"content": self.bodies[key]}) for key, title, day in rows]
 
 

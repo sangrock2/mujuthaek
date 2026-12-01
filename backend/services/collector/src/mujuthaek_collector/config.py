@@ -31,6 +31,7 @@ class Settings:
     max_file_bytes: int = 30 * 1024 * 1024
     empty_alert: int = 3  # 목록 0건이 이만큼 연속이면 구조 변경 경고
     parallel_sources: int = 4  # 게시판 출처를 동시에 몇 개까지 수집할지 (출처마다 도메인이 달라 요청 간격은 그대로)
+
     # 처음 수집 개수 제한 (core/intake.py): 처음 한 번 묶음마다 최신 몇 개만 AI 추출로 보낼지 (2026-10-27 결정)
     intake_housing_lh: int = 10  # LH 주거 공고
     intake_housing_other: int = 10  # LH 말고 다른 게시판 주거 공고 (합쳐서)
@@ -53,6 +54,7 @@ class Settings:
     def from_env(cls) -> "Settings":
         endpoint = os.getenv("S3_ENDPOINT", LOCAL_S3_ENDPOINT) or None  # 기본은 로컬 MinIO, 빈 값이면 AWS S3
         access_key, secret_key = LOCAL_S3_KEYS if endpoint else (None, None)
+
         return cls(
             db_url=os.getenv("DB_URL", "postgresql://collector_app:collector-pass@localhost:5432/collector"),
             # localhost면 pika가 IPv6(::1)부터 시도해 거절 오류 로그를 남겨요. RabbitMQ는 127.0.0.1에만 열려 있어요

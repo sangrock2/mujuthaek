@@ -24,6 +24,7 @@ def test_the_memory_only_records_whether_a_new_reading_matches_the_remembered_on
     assert format_memory.observe("bmc", ([table("1-1")], reading("1-1"))) is None  # 설정이 없으면 꺼짐
     monkeypatch.setenv(format_memory.ENV, str(tmp_path))
     assert format_memory.observe("bmc", ([table("1-1")], reading("1-1"))) == {"tables": 1, "remembered": 0, "same": 0, "changed": []}
+
     # 다른 공고의 같은 모양 표: 표 번호·단지 이름은 공고마다 달라도 해석이 같으면 일치
     assert format_memory.observe("bmc", ([table("3-2")], reading("3-2", complex_name="다대4"))) == {"tables": 1, "remembered": 1, "same": 1, "changed": []}
     assert format_memory.observe("bmc", ([table("2-1")], reading("2-1", kind="TOTAL_HOUSING"))) == {

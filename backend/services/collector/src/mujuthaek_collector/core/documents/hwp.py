@@ -19,6 +19,7 @@ MAX_TEXT_BYTES = 50 * 1024 * 1024  # hwp5txt 출력·hwp5html 파일. HWPX 해�
 MAX_ERROR_BYTES = 64 * 1024  # 오류 출력은 마지막 줄만 써요
 READ_CHUNK = 64 * 1024
 WATCH_SECONDS = 0.2  # 만드는 HTML 파일 크기를 이 간격으로 확인해요
+
 # 변환기에 넘기는 환경변수. Windows에서 파이썬을 띄우려면 SYSTEMROOT가 필요해요
 PASSED_ENV = ("PATH", "SYSTEMROOT", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "PYTHONUTF8", "PYTHONIOENCODING")
 
@@ -37,6 +38,7 @@ class Finished:
 def tool(name: str) -> str | None:
     """pyhwp 명령 경로. 가상환경을 켜지 않고 .venv/bin/python으로 실행한 경우도 찾아요."""
     sibling = os.path.join(os.path.dirname(sys.executable), name)
+
     return shutil.which(name) or (sibling if os.path.exists(sibling) else None)
 
 
@@ -45,22 +47,28 @@ def converter_env(work_dir: Path) -> dict[str, str]:
     env = {key: os.environ[key] for key in PASSED_ENV if key in os.environ}
     folder = str(work_dir)
     env.update(HOME=folder, TMPDIR=folder, TEMP=folder, TMP=folder)
+
     return env
 
 
 def _drain(stream, limit: int, chunks: list[bytes], overflow: threading.Event | None, process: subprocess.Popen) -> None:
     """파이프를 끝까지 비워요. overflow가 있으면 한도를 넘을 때 프로세스를 끝내고, 없으면 마지막 limit바이트만 남겨요(오류 출력)."""
     size = 0
+
     try:
         while chunk := stream.read1(READ_CHUNK):
             size += len(chunk)
             chunks.append(chunk)
+
             if size <= limit:
                 continue
+
             if overflow is not None:
                 overflow.set()
                 process.kill()
+
                 return
+
             tail = b"".join(chunks)[-limit:]
             chunks[:] = [tail]
             size = len(tail)
@@ -94,18 +102,24 @@ def run_converter(
         threading.Thread(target=_drain, args=(process.stdout, max_stdout, out, overflow, process), daemon=True),
         threading.Thread(target=_drain, args=(process.stderr, max_stderr, err, None, process), daemon=True),
     ]
+
     for reader in readers:
         reader.start()
+
     deadline = time.monotonic() + timeout
+
     try:
         while process.poll() is None:
             if overflow.is_set():
                 break
+
             if watch is not None and watch.exists() and watch.stat().st_size > max_watch_bytes:
                 overflow.set()
                 break
+
             if time.monotonic() >= deadline:
                 raise subprocess.TimeoutExpired(command, timeout)
+
             try:
                 process.wait(WATCH_SECONDS)
             except subprocess.TimeoutExpired:
@@ -113,13 +127,18 @@ def run_converter(
     finally:
         if process.poll() is None:
             process.kill()
+
         process.wait()
+
         for reader in readers:
             reader.join(5)
+
         for stream in (process.stdout, process.stderr):
             stream.close()
+
     if overflow.is_set():
         raise OutputTooLarge(command[0])
+
     return Finished(process.returncode, b"".join(out), b"".join(err))
 
 
@@ -131,41 +150,54 @@ def _last_error(stderr: bytes) -> str:
 def _read_html(out: Path) -> str | None:
     if out.exists() and 200 < out.stat().st_size <= MAX_TEXT_BYTES:
         return out.read_text(encoding="utf-8", errors="replace")
+
     return None
 
 
 def hwp_to_html(path: Path) -> tuple[str | None, str]:
     """(HTML, 오류 문구). 한 번 바꾼 결과는 같은 폴더에 남겨 다시 쓰지 않아요."""
     out = path.with_suffix(path.suffix + ".html")
+
     if (cached := _read_html(out)) is not None:
         return cached, ""
+
     command = tool("hwp5html")
+
     if not command:
         return None, "hwp5html 없음 (uv add pyhwp six)"
+
     try:
         done = run_converter([command, "--html", "--output", str(out), str(path)], path.parent, watch=out)
     except subprocess.TimeoutExpired:
         return None, "HWP→HTML 변환 시간 초과"
     except OutputTooLarge:
         out.unlink(missing_ok=True)
+
         return None, "HWP→HTML 변환 결과가 너무 큼"
+
     if done.returncode == 0 and (html := _read_html(out)) is not None:
         return html, ""
+
     return None, _last_error(done.stderr)
 
 
 def hwp_to_plain_text(path: Path) -> tuple[str | None, str]:
     """HTML 변환이 안 될 때의 예비 수단 (표 구조 없이 글자만)."""
     command = tool("hwp5txt")
+
     if not command:
         return None, "hwp5txt 없음 (uv add pyhwp six)"
+
     try:
         done = run_converter([command, str(path)], path.parent)
     except subprocess.TimeoutExpired:
         return None, "HWP 변환 시간 초과"
     except OutputTooLarge:
         return None, "HWP 변환 결과가 너무 큼"
+
     text = done.stdout.decode("utf-8", errors="replace")
+
     if done.returncode == 0 and len(text.strip()) >= 200:
         return text, ""
+
     return None, _last_error(done.stderr)

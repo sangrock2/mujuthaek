@@ -105,6 +105,7 @@ export function WebBizSupport() {
               )}
               {visible.map((it) => {
                 const Icon = typeIcon[it.type];
+
                 return (
                   <div
                     key={it.id}

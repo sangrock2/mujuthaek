@@ -43,19 +43,25 @@ def sql(database, statement):
 
 def queues(rows, now):
     result = {}
+
     for row in rows:
         name = row['name']
+
         if not name.startswith('mujuthaek.'):
             continue
+
         age = None
         head = row.get('head_message_timestamp')
+
         if type(head) is int and 0 < head <= now.timestamp():
             age = int(now.timestamp() - head)
+
         ready = row['messages_ready']
         result[name] = {
             'type': row['type'], 'ready': ready, 'unacked': row['messages_unacknowledged'],
             'consumers': row['consumers'], 'head_age_seconds': age if ready else None,
         }
+
     return result
 
 
@@ -71,21 +77,26 @@ def collect(now):
         'extraction': sql('extraction', EXTRACTION_SQL),
         'outboxes': {},
     }
+
     for database, table in OUTBOXES.items():
         snapshot['outboxes'][database] = sql(database, f"""
             select json_build_object('pending', count(*), 'max_attempts', coalesce(max(attempts), 0),
               'oldest_pending_seconds', extract(epoch from now() - min(created_at))::bigint)
             from {table} where published_at is null
         """)
+
     return snapshot
 
 
 def compare(current, previous):
     interval = (datetime.fromisoformat(current['checked_at']) - datetime.fromisoformat(previous['checked_at']))
     seconds = interval.total_seconds()
+
     if seconds <= 0:
         raise ValueError('The previous sample must be older than the current sample')
+
     before = previous['queues']
+
     for name, status in current['queues'].items():
         if name in before:
             change = sum(status[key] - before[name][key] for key in ('ready', 'unacked'))
@@ -96,12 +107,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--previous', type=Path, help='Compare a prior JSON sample from this host')
     args = parser.parse_args()
+
     try:
         snapshot = collect(datetime.now(timezone.utc))
+
         if args.previous:
             compare(snapshot, json.loads(args.previous.read_text(encoding='utf-8-sig')))
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         raise SystemExit('Broker status unavailable. Check host access, RabbitMQ and database connectivity.') from None
+
     print(json.dumps(snapshot, indent=2))
 
 

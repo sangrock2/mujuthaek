@@ -19,15 +19,20 @@ def xlsx_to_csv(source: Path, target: Path) -> int:
 
     check_zip_path(source, max_entries=MAX_XLSX_ENTRIES)  # openpyxl도 zipfile로 열어서 중앙 디렉터리를 먼저 확인해요(2026-11-16 보안 감사 4장)
     workbook = load_workbook(source, read_only=True, data_only=True)
+
     try:
         rows = 0
+
         with target.open("w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
+
             for row in workbook.active.iter_rows(values_only=True):
                 if row is None or all(v is None for v in row):
                     continue
+
                 writer.writerow([_cell(v) for v in row])
                 rows += 1
+
         return max(rows - 1, 0)
     finally:
         workbook.close()
@@ -36,6 +41,8 @@ def xlsx_to_csv(source: Path, target: Path) -> int:
 def _cell(value) -> str:
     if value is None:
         return ""
+
     if hasattr(value, "strftime"):
         return value.strftime("%Y-%m-%d")
+
     return str(value)

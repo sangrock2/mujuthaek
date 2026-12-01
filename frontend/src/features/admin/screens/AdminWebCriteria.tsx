@@ -32,19 +32,30 @@ function IncomePanel() {
   const [year, setYear] = useState(THIS_YEAR);
   const [note, setNote] = useState<string | null>(null);
   const setCounts = useSetAdminCounts();
+
   // 2027년 고시값을 「적용 예약」으로 실제 기준값 API에 넣어요
   const schedule = async (form: HTMLElement | null) => {
-    if (USE_MOCKS || !form) return;
-    const inputs = [...form.querySelectorAll<HTMLInputElement>("input[data-household]")];
-    const monthly: Record<string, number> = {};
-    for (const i of inputs) {
-      const v = Number(i.value.replace(/[^0-9]/g, ""));
-      if (v > 0) monthly[i.dataset.household as string] = v;
-    }
-    if (!monthly["1"]) {
-      setNote("1인 가구 값부터 넣어 주세요");
+    if (USE_MOCKS || !form) {
       return;
     }
+
+    const inputs = [...form.querySelectorAll<HTMLInputElement>("input[data-household]")];
+    const monthly: Record<string, number> = {};
+
+    for (const i of inputs) {
+      const v = Number(i.value.replace(/[^0-9]/g, ""));
+
+      if (v > 0) {
+        monthly[i.dataset.household as string] = v;
+      }
+    }
+
+    if (!monthly["1"]) {
+      setNote("1인 가구 값부터 넣어 주세요");
+
+      return;
+    }
+
     try {
       await scheduleMedianIncome(year, monthly, "관리자 화면 입력");
       setNote(`${year}년 값을 예약했어요 · ${year}년 1월 1일 0시부터 판정에 쓰여요`);
@@ -73,6 +84,7 @@ function IncomePanel() {
           <div role="group" aria-label="연도" className="bg-fill flex rounded-sm p-[4px]">
             {YEARS.map((y) => {
               const on = y.y === year;
+
               return (
                 <button
                   key={y.y}
@@ -229,6 +241,7 @@ function IncomePanel() {
 
 function ScorePanel() {
   const { data } = useAdminCriteria();
+
   return (
     <section
       aria-labelledby="sc-h"
@@ -263,6 +276,7 @@ function ScorePanel() {
 
 function RegionPanel() {
   const { data } = useAdminCriteria();
+
   return (
     <section
       aria-labelledby="rg-h"
@@ -313,6 +327,7 @@ export function AdminWebCriteria() {
         >
           {TABS.map((t) => {
             const on = t.key === tab;
+
             return (
               <button
                 key={t.key}

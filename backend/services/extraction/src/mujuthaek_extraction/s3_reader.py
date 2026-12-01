@@ -26,28 +26,37 @@ class S3SourceReader:
             import boto3
 
             client = boto3.client("s3", endpoint_url=endpoint, aws_access_key_id=access_key, aws_secret_access_key=secret_key)
+
         self.bucket = bucket
         self.client = client
 
     def _get(self, key: str) -> bytes | None:
         """키의 내용을 바이트로 읽습니다. 없는 키면 None, 너무 크면 SourceTooLarge, 그 밖의 오류는 그대로 올립니다."""
+
         try:
             response = self.client.get_object(Bucket=self.bucket, Key=key)
             length = response.get("ContentLength")
+
             if isinstance(length, int) and length > MAX_OBJECT_BYTES:
                 raise SourceTooLarge(f"{key}: {length}바이트")
+
             data = response["Body"].read(MAX_OBJECT_BYTES + 1)  # 길이를 안 알려 주는 저장소도 한도까지만 읽습니다
+
             if len(data) > MAX_OBJECT_BYTES:
                 raise SourceTooLarge(f"{key}: {MAX_OBJECT_BYTES}바이트 초과")
+
             return data
         except SourceTooLarge:
             log.warning("S3 자료가 너무 커서 읽지 않았습니다", extra={"key": key})
             raise
         except Exception as error:
             code = str(((getattr(error, "response", None) or {}).get("Error") or {}).get("Code") or "")
+
             if code in MISSING_CODES:
                 log.info("S3 자료가 아직 없습니다", extra={"key": key})
+
                 return None
+
             log.warning("S3 자료를 읽을 수 없습니다(설정 확인)", extra={"key": key, "error": type(error).__name__, "code": code or None})
             raise
 

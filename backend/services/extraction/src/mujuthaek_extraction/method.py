@@ -19,6 +19,8 @@ METHODS = (STRUCTURED, LEGACY)
 
 def extraction_method() -> str:
     method = os.getenv("EXTRACTION_METHOD", STRUCTURED)
+
     if method not in METHODS:
         raise ValueError(f"EXTRACTION_METHOD는 {list(METHODS)} 중 하나여야 합니다: {method!r}")
+
     return method

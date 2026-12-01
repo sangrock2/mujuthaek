@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
 
-// 「무주택자들은 어떻게 만들었나요」 내용. PC(WebHowItWorks) · 모바일(MHowItWorks)이 같이 써요.
+// 「무주택자들은 어떻게 만들었나요」 내용. PC(WebHowItWorks) · 모바일(MHowItWorks)이 같이 써요
 // 숫자는 추출 평가 기록(정답표 23건, 같은 채점 기준)에 있는 값만, 측정 조건과 함께 적어요
 
 type Variant = { web: boolean };
@@ -55,7 +55,7 @@ const steps: Step[] = [
   },
 ];
 
-/** 핵심 원칙 두 가지 */
+// 핵심 원칙 두 가지
 export function Principles({ web }: Variant) {
   const items = [
     {
@@ -69,6 +69,7 @@ export function Principles({ web }: Variant) {
       desc: "AI가 뽑은 값마다 원문의 어느 줄 · 어느 표 칸에서 왔는지 남겨요. 인용 글은 AI가 옮겨 적지 않고 코드가 원문에서 그대로 꺼내요.",
     },
   ];
+
   return (
     <section aria-label="핵심 원칙" className={cn("grid gap-3", web && "grid-cols-2")}>
       {items.map(({ title, desc, icon: Icon }) => (
@@ -84,7 +85,7 @@ export function Principles({ web }: Variant) {
   );
 }
 
-/** 전체 흐름: PC는 3칸 × 2줄, 모바일은 세로 줄 */
+// 전체 흐름: PC는 3칸 × 2줄, 모바일은 세로 줄
 export function FlowSteps({ web }: Variant) {
   return (
     <ol className={cn("m-0 list-none p-0", web ? "grid grid-cols-3 gap-3" : "flex flex-col gap-2")}>
@@ -183,7 +184,7 @@ export function AgentLoop() {
   );
 }
 
-/* ---------- AI와 코드의 역할 ---------- */
+// ---------- AI와 코드의 역할 ----------
 
 const roles = [
   { work: "원문", ai: "읽고 판단해요", code: "줄 · 표 칸마다 번호를 붙인 문서로 만들어요" },
@@ -228,6 +229,7 @@ export function Roles({ web }: Variant) {
       </ul>
     );
   }
+
   return (
     <div className="rounded-card bg-surface overflow-hidden">
       <table className="w-full border-collapse text-left text-[15px]">
@@ -260,7 +262,7 @@ export function Roles({ web }: Variant) {
   );
 }
 
-/* ---------- 확인 필요로 보내는 경우 ---------- */
+// ---------- 확인 필요로 보내는 경우 ----------
 
 const reviewCases = [
   "그림 속 표를 두 번 따로 읽었는데 숫자가 다르면, 그 행의 가격 · 수량",
@@ -293,7 +295,7 @@ export function ReviewCases({ web }: Variant) {
   );
 }
 
-/* ---------- 숫자: 처음 방식(V1) → 지금 방식(V2) ---------- */
+// ---------- 숫자: 처음 방식(V1) → 지금 방식(V2) ----------
 
 const metrics = [
   {
@@ -400,7 +402,7 @@ export function Numbers({ web }: Variant) {
   );
 }
 
-/* ---------- 판정 ---------- */
+// ---------- 판정 ----------
 
 const verdicts = [
   { badge: "지원 가능", tone: "bg-ok-bg text-ok-text", desc: "자격 조건을 모두 충족해요" },
@@ -450,7 +452,7 @@ export function Verdicts({ web }: Variant) {
   );
 }
 
-/** 섹션 제목 */
+// 섹션 제목
 export function SectionTitle({ title, sub, web }: { title: string; sub?: string } & Variant) {
   return (
     <div className={cn("flex flex-col gap-[4px]", !web && "px-[4px]")}>

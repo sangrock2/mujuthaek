@@ -21,16 +21,23 @@ def discover(package: ModuleType | None = None) -> tuple[dict[str, FieldRules], 
     package = package or importlib.import_module(__name__)
     current: dict[str, FieldRules] = {}
     legacy: dict[str, FieldRules] = {}
+
     for info in sorted(pkgutil.iter_modules(package.__path__), key=lambda i: i.name):
         if not info.ispkg:  # base.py 같은 파일은 분야가 아닙니다
             continue
+
         module = importlib.import_module(f"{package.__name__}.{info.name}")
         field, rules = getattr(module, "FIELD", None), getattr(module, "RULES", None)
+
         if not isinstance(field, str) or not isinstance(rules, FieldRules):
             continue
+
         if field in current:
             raise ValueError(f"{field} 분야 규칙이 두 폴더에 있습니다({info.name}).")
+
         current[field] = rules
+
         if isinstance(old := getattr(module, "RULES_LEGACY", None), FieldRules):
             legacy[field] = old
+
     return current, legacy

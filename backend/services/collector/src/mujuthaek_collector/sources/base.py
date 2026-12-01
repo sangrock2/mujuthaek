@@ -55,6 +55,7 @@ class ListItem:
         data = asdict(self)
         data["posted_on"] = self.posted_on.isoformat() if self.posted_on else None
         data["deadline_on"] = self.deadline_on.isoformat() if self.deadline_on else None
+
         return data
 
     @classmethod
@@ -63,6 +64,7 @@ class ListItem:
         values["posted_on"] = date.fromisoformat(values["posted_on"]) if values.get("posted_on") else None
         values["deadline_on"] = date.fromisoformat(values["deadline_on"]) if values.get("deadline_on") else None
         values["files"] = [FileRef(**f) for f in values.get("files") or []]
+
         return cls(**values)
 
 
@@ -112,9 +114,11 @@ class Source(ABC):
     def fetch_list(self, client: Fetcher, board: Board, page: int) -> list[ListItem]:
         request = self.list_request(board, page)
         body = client.text(request.url, data=request.data, referer=request.referer)
+
         return self.parse_list(board, body, request.url)
 
     def fetch_detail(self, client: Fetcher, item: ListItem) -> Detail:
         request = self.detail_request(item)
         body = client.text(request.url, data=request.data, referer=request.referer)
+
         return self.parse_detail(item, body)

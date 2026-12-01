@@ -2,11 +2,9 @@ import type { NextConfig } from "next";
 import { browserApiOrigin, secureApiOrigin } from "./src/shared/lib/api/origin";
 import { safeGaId, securityHeaders, serviceWorkerPolicy } from "./src/shared/lib/securityHeaders";
 
-/**
- * 백엔드 주소 (서버 전용, Vercel 환경별 HTTPS origin). 있으면 브라우저는 이 사이트 주소만 부르고
- * Vercel이 TLS로 백엔드에 넘겨요(rewrites). refresh token 쿠키는 같은 사이트 쿠키로 사용해요.
- * 없으면(로컬 개발) 넘기지 않고, 브라우저가 NEXT_PUBLIC_API_BASE_URL로 백엔드를 바로 불러요.
- */
+// 백엔드 주소 (서버 전용, Vercel 환경별 HTTPS origin). 있으면 브라우저는 이 사이트 주소만 부르고
+// Vercel이 TLS로 백엔드에 넘겨요(rewrites). refresh token 쿠키는 같은 사이트 쿠키로 사용해요
+// 없으면(로컬 개발) 넘기지 않고, 브라우저가 NEXT_PUBLIC_API_BASE_URL로 백엔드를 바로 불러요
 const hosted = process.env.VERCEL === "1";
 const API_ORIGIN = secureApiOrigin(process.env.API_ORIGIN, hosted);
 const CANONICAL_WEB_ORIGIN = secureApiOrigin(process.env.CANONICAL_WEB_ORIGIN, hosted);
@@ -33,7 +31,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: {
     useOffline: true,
-    // 빌드한 Next 자산의 무결성을 브라우저도 확인해요. 동적으로 배포되는 외부 SDK까지 고정하는 기능은 아니에요.
+    // 빌드한 Next 자산의 무결성을 브라우저도 확인해요. 동적으로 배포되는 외부 SDK까지 고정하는 기능은 아니에요
     sri: { algorithm: "sha384" },
   },
   turbopack: {
@@ -45,7 +43,10 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
-    if (!API_ORIGIN) return [];
+    if (!API_ORIGIN) {
+      return [];
+    }
+
     return {
       // 화면보다 먼저: /login 화면은 그대로 두고 백엔드 OAuth 콜백(/login/oauth2/**)만 넘겨요
       beforeFiles: [

@@ -12,7 +12,8 @@ import { apiPath, isUuid, pathSegment } from "@/shared/lib/api/path";
 
 export type TraceToolCall = { name: string | null; args: string | null };
 export type TraceToolResult = { name: string | null; result: string | null; failed: boolean };
-/** 담당 대화의 한 차례: 모델이 부른 도구들과 결과, 그 차례 뒤 검증 미들웨어가 알려 준 문제 */
+
+// 담당 대화의 한 차례: 모델이 부른 도구들과 결과, 그 차례 뒤 검증 미들웨어가 알려 준 문제
 export type TraceTurn = {
   calls: TraceToolCall[];
   results: TraceToolResult[];
@@ -23,16 +24,16 @@ export type TraceTurn = {
 export type TraceAgent = {
   agent: string | null;
   label: string;
-  /** 끝내기 전에 멈춘 이유(호출 상한·예산·모델 오류). 끝까지 갔으면 null */
+  // 끝내기 전에 멈춘 이유(호출 상한·예산·모델 오류). 끝까지 갔으면 null
   stopped: string | null;
   finished: boolean;
-  /** 담당이 끝낼 때 남긴 요약 */
+  // 담당이 끝낼 때 남긴 요약
   summary: string | null;
-  /** 섹션별 넣은 항목 수 */
+  // 섹션별 넣은 항목 수
   items: Record<string, number>;
   coverage: Record<string, { status: string; reason: string | null }>;
   missing: number;
-  /** 넣지 못한 항목과 이유 */
+  // 넣지 못한 항목과 이유
   rejected: { item: string; reasons: string[] }[];
   tools: Record<string, number>;
   failedResults: number;
@@ -80,7 +81,7 @@ export type ExtractionTrace = {
   rawPostId: string | null;
   modelUsed: string | null;
   costUsd: number;
-  /** V2: 섹션 담당 에이전트 · V1: 예전 방식(합계만) */
+  // V2: 섹션 담당 에이전트 · V1: 예전 방식(합계만)
   engine: "V2" | "V1";
   totalSeconds: number | null;
   workers: { agent: string; label: string }[];
@@ -93,52 +94,71 @@ export type ExtractionTrace = {
   };
   v1Calls: { calls: number; costUsd: number };
   byAgent: TraceAgentCost[];
-  /** 끝내기 전에 멈춘 담당(호출 상한·예산·모델 오류)과 응답을 받지 못한 시도(데우기·구조) */
+  // 끝내기 전에 멈춘 담당(호출 상한·예산·모델 오류)과 응답을 받지 못한 시도(데우기·구조)
   stopped: { agent: string | null; label: string; reason: string }[];
   agents: TraceAgent[];
-  /** 원문 글자에 들어간 PDF 차례대로 (id는 관리자 원문 PDF API의 fileId). 예전 응답엔 없어요 */
+  // 원문 글자에 들어간 PDF 차례대로 (id는 관리자 원문 PDF API의 fileId). 예전 응답엔 없어요
   documents?: TraceDocument[];
-  /** 근거 id(줄 p3.12 · 표 행 t4-1.r3 · 칸 t4-1.r3.c2 · 둘째 PDF d2.p3.12) → 원문 PDF 위치 */
+  // 근거 id(줄 p3.12 · 표 행 t4-1.r3 · 칸 t4-1.r3.c2 · 둘째 PDF d2.p3.12) → 원문 PDF 위치
   refs?: Record<string, TraceRef>;
 };
 
 export type TraceDocument = { id: string; name: string; pageCount: number | null };
-/** text: 그 id의 원문 글 (PDF에서 찾아 강조, 예전 작업은 null이라 쪽만 열어요) */
+
+// text: 그 id의 원문 글 (PDF에서 찾아 강조, 예전 작업은 null이라 쪽만 열어요)
 export type TraceRef = { documentId: string; page: number; text: string | null };
 
-/** 글 속 근거 id 후보 (추출 서비스 v2/sources.py와 같은 규칙) */
+// 글 속 근거 id 후보 (추출 서비스 v2/sources.py와 같은 규칙)
 const REF_TOKEN = /[A-Za-z0-9][A-Za-z0-9.-]*/g;
 
-/** 글을 근거 id와 나머지로 나눠요. refs에 있는 id만 근거로 봐요 */
+// 글을 근거 id와 나머지로 나눠요. refs에 있는 id만 근거로 봐요
 export function splitRefs(text: string, refs: Record<string, TraceRef> | undefined) {
   const parts: { text: string; ref?: string }[] = [];
-  if (!refs || Object.keys(refs).length === 0) return [{ text }];
+
+  if (!refs || Object.keys(refs).length === 0) {
+    return [{ text }];
+  }
+
   let last = 0;
+
   for (const m of text.matchAll(REF_TOKEN)) {
     const ref = m[0].replace(/[.-]+$/, "");
-    if (!refs[ref]) continue;
+
+    if (!refs[ref]) {
+      continue;
+    }
+
     const at = m.index ?? 0;
-    if (at > last) parts.push({ text: text.slice(last, at) });
+
+    if (at > last) {
+      parts.push({ text: text.slice(last, at) });
+    }
+
     parts.push({ text: ref, ref });
     last = at + ref.length;
   }
-  if (last < text.length) parts.push({ text: text.slice(last) });
+
+  if (last < text.length) {
+    parts.push({ text: text.slice(last) });
+  }
+
   return parts;
 }
 
-/** 관리자 원문 PDF 주소 (GET /api/admin/reviews/{jobId}/files/{fileId}). 목업이면 그 파일 ID의 시연용 예시 PDF (public/mock) */
+// 관리자 원문 PDF 주소 (GET /api/admin/reviews/{jobId}/files/{fileId}). 목업이면 그 파일 ID의 시연용 예시 PDF (public/mock)
 export function tracePdfUrl(jobId: string | null, fileId: string) {
   return USE_MOCKS || !jobId
     ? `/mock/${pathSegment(fileId)}.pdf`
     : `${API_BASE_URL}${apiPath`/api/admin/reviews/${jobId}/files/${fileId}`}`;
 }
 
-/** 로그인이 필요한 관리자 원문 PDF를 받아요 (토큰이 끝났으면 한 번 다시 받아서) */
+// 로그인이 필요한 관리자 원문 PDF를 받아요 (토큰이 끝났으면 한 번 다시 받아서)
 export async function fetchAdminPdf(src: string): Promise<ArrayBuffer> {
   const base = API_BASE_URL || window.location.origin;
   const url = new URL(src, base);
   const reviewFile = /^\/api\/admin\/reviews\/[^/]+\/files\/[^/]+$/.test(url.pathname);
   const demoFile = USE_MOCKS && /^\/mock\/[^/]+\.pdf$/.test(url.pathname);
+
   if (
     url.origin !== new URL(base).origin ||
     url.username ||
@@ -149,6 +169,7 @@ export async function fetchAdminPdf(src: string): Promise<ArrayBuffer> {
   ) {
     throw new Error("검수 원문 주소를 확인하지 못했어요.");
   }
+
   const send = () =>
     fetch(url.href, {
       headers: {
@@ -159,22 +180,28 @@ export async function fetchAdminPdf(src: string): Promise<ArrayBuffer> {
       cache: "no-store",
     });
   let res = await send();
-  if (res.status === 401 && (await refreshAccessToken())) res = await send();
-  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+
+  if (res.status === 401 && (await refreshAccessToken())) {
+    res = await send();
+  }
+
+  if (!res.ok) {
+    throw new ApiError(res.status, await res.json().catch(() => null));
+  }
+
   return res.arrayBuffer();
 }
 
-/** 검수 대기열 항목 ID(「n:작업 ID」) → 작업 ID. 공고가 아니면(혜택 「b:…」) null */
+// 검수 대기열 항목 ID(「n:작업 ID」) → 작업 ID. 공고가 아니면(혜택 「b:…」) null
 export function traceJobOf(reviewItemId: string): string | null {
   return reviewItemId.startsWith("n:") ? reviewItemId.slice(2) : null;
 }
 
-/**
- * 작업 하나의 추출 과정. 작업 ID는 주소(?job=)에서 오니 UUID일 때만 부르고 경로에 인코딩해 넣어요
- * (2026-11-16 보안 감사 L-6: 「..%2Fusers%3F…」 같은 값이 관리자 토큰으로 다른 API를 부르던 문제)
- */
+// 작업 하나의 추출 과정. 작업 ID는 주소(?job=)에서 오니 UUID일 때만 부르고 경로에 인코딩해 넣어요
+// (2026-11-16 보안 감사 L-6: 「..%2Fusers%3F…」 같은 값이 관리자 토큰으로 다른 API를 부르던 문제)
 export function useExtractionTrace(jobId: string | null) {
   const valid = isUuid(jobId);
+
   return useQuery({
     queryKey: ["admin", "extractionTrace", USE_MOCKS ? "mock" : "live", jobId],
     queryFn: () =>
@@ -187,16 +214,14 @@ export function useExtractionTrace(jobId: string | null) {
   });
 }
 
-/** 목업에서 「추출 과정 보기」를 여는 검수 대기열 항목 (○○지구 행복주택 · 공고 n1과 같은 공고) */
+// 목업에서 「추출 과정 보기」를 여는 검수 대기열 항목 (○○지구 행복주택 · 공고 n1과 같은 공고)
 export const MOCK_TRACE_REVIEW_ID = "r2";
 
 const DEMO_FILE = "notice-n1";
 
-/**
- * 목업: 실제 V2 기록과 같은 모양의 예. 검수 대기열 r2(○○지구 행복주택)의 추출 기록이고, 근거 id(refs)의 글은 시연용 예시 PDF
- * (public/mock/notice-n1.pdf) 3쪽에 그대로 있어서 누르면 그 문장을 강조해요. 자산·자동차 표 칸은 두 번 읽은 값이 달라 확인 필요로 남겨,
- * 공고 화면(n1)에 「원문과 다시 확인하는 중」으로 보여요
- */
+// 목업: 실제 V2 기록과 같은 모양의 예. 검수 대기열 r2(○○지구 행복주택)의 추출 기록이고, 근거 id(refs)의 글은 시연용 예시 PDF
+// (public/mock/notice-n1.pdf) 3쪽에 그대로 있어서 누르면 그 문장을 강조해요. 자산·자동차 표 칸은 두 번 읽은 값이 달라 확인 필요로 남겨,
+// 공고 화면(n1)에 「원문과 다시 확인하는 중」으로 보여요
 export const mockTrace: ExtractionTrace = {
   jobId: "demo-job-n1",
   jobStatus: "PARTIAL",

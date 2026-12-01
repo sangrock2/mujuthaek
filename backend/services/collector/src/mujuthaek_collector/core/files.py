@@ -47,6 +47,7 @@ class FileRef:
     def notice_doc(self) -> bool:
         if self.personal or self.unit_list or NOT_NOTICE_FILE.search(self.name):
             return False
+
         return not FORM_FILE.search(self.name) or bool(STRONG_NOTICE_NAME.search(self.name))
 
 
@@ -56,6 +57,7 @@ def pick_notice_files(files: list[FileRef], prefer: str = "pdf") -> list[FileRef
     usable = notice_candidates(files)
     order = {"pdf": 0, "hwpx": 1, "hwp": 2} if prefer == "pdf" else {"hwp": 0, "hwpx": 1, "pdf": 2}
     usable.sort(key=lambda f: (name_rank(f.name), order[f.ext], f.index))
+
     return usable[:2]
 
 
@@ -68,8 +70,10 @@ def unclear_notice(files: list[FileRef]) -> bool:
     """이름으로 공고문을 알 수 없는데 후보 문서가 여러 개예요 (첨부 순서로 고르니 잘못 골랐을 수 있음).
     같은 문서를 PDF·HWP로 함께 올린 건 하나로 쳐요."""
     usable = notice_candidates(files)
+
     if any(NOTICE_FILE_NAME.search(f.name) for f in usable):
         return False
+
     return len({_stem(f.name) for f in usable}) > 1
 
 
@@ -82,11 +86,14 @@ def pick_unit_lists(files: list[FileRef]) -> list[FileRef]:
     lists = [f for f in files if f.unit_list and f.ext in UNIT_LIST_EXTS]
     lists.sort(key=lambda f: ("상세" not in f.name, f.ext not in EXCEL_EXTS, f.name))
     picked, stems = [], set()
+
     for file in lists:
         stem = _stem(file.name)
+
         if stem not in stems:
             stems.add(stem)
             picked.append(file)
+
     return picked[:2]
 
 

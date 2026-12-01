@@ -46,6 +46,7 @@ const CHANNEL_KO: Record<string, string> = {
   Unassigned: "분류 안 됨",
 };
 const DEVICE_KO: Record<string, string> = { mobile: "모바일", desktop: "PC", tablet: "태블릿" };
+
 // GA는 지역 이름을 영어로 줘요
 const SIDO_KO: Record<string, string> = {
   Seoul: "서울",
@@ -150,9 +151,15 @@ export function AdminWebTraffic() {
 
 function GaPanels({ tab, days }: { tab: Tab; days: number }) {
   const { data, isPending, isError } = useAdminTraffic(days);
-  if (isPending) return <Empty text="불러오는 중이에요" />;
-  if (isError || !data)
+
+  if (isPending) {
+    return <Empty text="불러오는 중이에요" />;
+  }
+
+  if (isError || !data) {
     return <Empty text="트래픽을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요" />;
+  }
+
   return (
     <>
       {!data.ga.connected && (
@@ -254,6 +261,7 @@ function Overview({ data }: { data: TrafficData }) {
           rows={[...dates].reverse().map((date) => {
             const g = gaByDay.get(date);
             const s = serverByDay.get(date);
+
             return [
               date,
               g ? num(g.activeUsers) : "-",
@@ -300,12 +308,14 @@ function Acquisition({ ga }: { ga: TrafficData["ga"] }) {
 
 function Engagement({ ga }: { ga: TrafficData["ga"] }) {
   const first = Math.max(1, ga.funnel[0]?.users ?? 1);
+
   return (
     <>
       <Card title="이용 흐름" desc="각 단계를 한 사람 수(괄호는 횟수). 비율은 방문한 사람 대비예요">
         <ol className="m-0 flex list-none flex-col gap-[10px] p-0">
           {ga.funnel.map((f) => {
             const share = Math.round((f.users / first) * 100);
+
             return (
               <li key={f.event} className="flex flex-col gap-[4px]">
                 <div className="flex items-baseline justify-between gap-[12px] text-[14px]">
@@ -346,8 +356,15 @@ function Engagement({ ga }: { ga: TrafficData["ga"] }) {
 
 function BotsPanel({ days }: { days: number }) {
   const { data, isPending, isError } = useAdminBotTraffic(days);
-  if (isPending) return <Empty text="불러오는 중이에요" />;
-  if (isError || !data) return <Empty text="봇·보안 기록을 불러오지 못했어요" />;
+
+  if (isPending) {
+    return <Empty text="불러오는 중이에요" />;
+  }
+
+  if (isError || !data) {
+    return <Empty text="봇·보안 기록을 불러오지 못했어요" />;
+  }
+
   return <Bots data={data} />;
 }
 
@@ -385,6 +402,7 @@ function Bots({ data }: { data: BotTrafficData }) {
               <div className="bg-fill flex h-[14px] min-w-0 flex-1 overflow-hidden rounded-[4px]">
                 {kinds.map((k) => {
                   const n = d.rows.find((r) => r.client === k)?.requests ?? 0;
+
                   return n ? (
                     <div
                       key={k}
@@ -470,6 +488,7 @@ function Segmented({
     <div role="tablist" aria-label={label} className="rounded-control bg-surface flex p-[4px]">
       {options.map((o) => {
         const on = o.key === value;
+
         return (
           <button
             key={o.key}
@@ -490,10 +509,14 @@ function Segmented({
   );
 }
 
-/** 지금 접속자 (GA 실시간: 동의한 사람만, 최근 30분) */
+// 지금 접속자 (GA 실시간: 동의한 사람만, 최근 30분)
 function Realtime() {
   const { data } = useAdminRealtime();
-  if (!data) return null;
+
+  if (!data) {
+    return null;
+  }
+
   if (!data.connected) {
     return (
       <div className="rounded-card bg-surface text-text-sub px-[24px] py-[16px] text-[14px]">
@@ -501,6 +524,7 @@ function Realtime() {
       </div>
     );
   }
+
   return (
     <section
       aria-label="지금 접속자"
@@ -525,11 +549,16 @@ function Realtime() {
   );
 }
 
-/** 많이 본 공고: 공고 ID를 제목으로 바꿔 보여 줘요(못 찾으면 ID) */
+// 많이 본 공고: 공고 ID를 제목으로 바꿔 보여 줘요(못 찾으면 ID)
 function PopularNotices({ items }: { items: NoticeView[] }) {
   const { data: titles } = useNoticeTitles(items.map((i) => i.noticeId));
-  if (items.length === 0) return <span className="text-text-sub text-[14px]">아직 없어요</span>;
+
+  if (items.length === 0) {
+    return <span className="text-text-sub text-[14px]">아직 없어요</span>;
+  }
+
   const max = Math.max(1, ...items.map((i) => i.views));
+
   return (
     <ol className="m-0 flex list-none flex-col gap-[10px] p-0">
       {items.map((i, rank) => (
@@ -617,8 +646,12 @@ function BarList({
   unit: string;
   label?: (name: string) => string;
 }) {
-  if (items.length === 0) return <span className="text-text-sub text-[14px]">아직 없어요</span>;
+  if (items.length === 0) {
+    return <span className="text-text-sub text-[14px]">아직 없어요</span>;
+  }
+
   const max = Math.max(1, ...items.map((i) => i.value));
+
   return (
     <ul className="m-0 flex list-none flex-col gap-[10px] p-0">
       {items.map((i) => (
@@ -641,7 +674,10 @@ function BarList({
 }
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
-  if (rows.length === 0) return <span className="text-text-sub text-[14px]">아직 없어요</span>;
+  if (rows.length === 0) {
+    return <span className="text-text-sub text-[14px]">아직 없어요</span>;
+  }
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-[14px]">
@@ -680,7 +716,10 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 }
 
 function AccessList({ items }: { items: BotAccess[] }) {
-  if (items.length === 0) return <span className="text-text-sub text-[14px]">없어요</span>;
+  if (items.length === 0) {
+    return <span className="text-text-sub text-[14px]">없어요</span>;
+  }
+
   return (
     <ul className="m-0 flex list-none flex-col p-0 text-[14px]">
       {items.map((a, i) => (

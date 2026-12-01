@@ -12,6 +12,7 @@ def source(deliveries=1, count=0):
     channel.queue_declare.return_value.method.message_count = deliveries
     props = pika.BasicProperties(headers={recovery.REPLAY_HEADER: count}, message_id="stable-id")
     channel.basic_get.return_value = SimpleNamespace(delivery_tag=3), props, b"event"
+
     return channel, props
 
 
@@ -40,8 +41,10 @@ def test_confirmed_replay_retains_id_and_acks_only_after_publish():
 def test_return_or_nack_leaves_original_in_dlq(failure):
     channel, _ = source()
     channel.basic_publish.side_effect = failure
+
     with pytest.raises(type(failure)):
         replay(channel)
+
     channel.basic_ack.assert_not_called()
     channel.basic_nack.assert_called_once_with(3, requeue=True)
 
@@ -49,8 +52,10 @@ def test_return_or_nack_leaves_original_in_dlq(failure):
 def test_connection_loss_leaves_original_unacked():
     channel, _ = source()
     channel.basic_publish.side_effect = pika.exceptions.StreamLostError()
+
     with pytest.raises(pika.exceptions.StreamLostError):
         replay(channel)
+
     channel.basic_ack.assert_not_called()
 
 

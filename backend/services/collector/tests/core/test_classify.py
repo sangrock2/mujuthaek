@@ -159,10 +159,12 @@ def test_title_checks_stay_fast_on_hostile_titles(monkeypatch, limit):
     hostile = [" " * 100_000, "가" * 100_000, "(" * 100_000, "[" * 100_000, "(1" * 50_000, "(정정 " * 20_000, "동" + " " * 100_000 + "x"]
     hostile.append("가" * 100_000 + "(2026.10.01) 당첨자 발표")
     started = time.perf_counter()
+
     for title in hostile:
         classify(title)
         title_ref(title)
         ref_qualifiers(title)
         qualifiers(title)
+
     assert time.perf_counter() - started < 1
     assert (title_ref(hostile[-1]) is not None) == (limit > 100_000)  # 잘라 보면 10만 자 뒤의 공고일은 안 봐요

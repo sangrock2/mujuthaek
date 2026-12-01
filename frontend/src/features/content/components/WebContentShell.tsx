@@ -119,7 +119,7 @@ export function WebContentShell({
   );
 }
 
-/** 고객센터 본문 영역 (PC) */
+// 고객센터 본문 영역 (PC)
 export function WebContentMain({
   className,
   children,
@@ -141,7 +141,7 @@ export function WebContentMain({
   );
 }
 
-/** 고객센터 페이지 제목 + 설명 (PC) */
+// 고객센터 페이지 제목 + 설명 (PC)
 export function WebContentTitle({ title, sub }: { title: string; sub: string }) {
   return (
     <div className="flex flex-col gap-[6px]">

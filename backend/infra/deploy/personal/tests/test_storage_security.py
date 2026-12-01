@@ -24,6 +24,7 @@ class StorageSecurityTests(unittest.TestCase):
         self.assertIn('OPENAI_API_KEY=example-only\n', value)
         self.assertIn('COLLECTOR_RELEASE=' + 'a' * 40, value)
         self.assertIn('EXTRACTION_RELEASE=' + 'a' * 40, value)
+
         with self.assertRaises(ValueError): updated_settings(original, 'main; command')
 
     def test_transport_deny_covers_bucket_and_objects_but_preserves_service_principals(self):
@@ -63,21 +64,26 @@ class StorageSecurityTests(unittest.TestCase):
             configs = iter([old, new])
             def compose(host, *args):
                 if args[0] == 'config': return SimpleNamespace(stdout=json.dumps({'services': next(configs)}))
+
                 calls.append((base / '.env').read_text())
             def private(text):
                 path = base / 'pending'
                 path.write_text(text)
+
                 return path
             host = SimpleNamespace(download=lambda key, name: checksum if name.endswith('.sha256') else archive,
                                    worker_cpu_budget=contextlib.nullcontext)
+
             with patch.object(workers, 'BASE', base), patch.object(workers, 'compose', side_effect=compose), \
                  patch.object(workers, 'private_file', side_effect=private), patch.object(workers, 'migration_hash', return_value='b' * 64), \
                  patch.object(workers.subprocess, 'run'), patch.object(workers, 'load_images') as load, \
                  patch.object(workers, 'wait_worker', side_effect=[RuntimeError('not healthy'), None, None]):
                 with self.assertRaises(RuntimeError): workers.update(host, 'a' * 40)
+
             self.assertEqual((base / '.env').read_text(), original)
             self.assertEqual(calls[-2:], [original, original])
-            # Only this commit's two worker tags may come out of the archive (security audit section 4).
+
+            # Only this commit's two worker tags may come out of the archive (security audit section 4)
             self.assertEqual(load.call_args.args[1], [f'mujuthaek-personal-{name}:' + 'a' * 40 for name in workers.WORKERS])
 
 

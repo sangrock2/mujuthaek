@@ -29,20 +29,24 @@ from mujuthaek_extraction.model.base import ModelRequest
 from mujuthaek_extraction.rules.base import output_limit
 
 CALL_NAME = "supply_tables"
-# 출력 한도: 실측 최대 2,422(인천 4358, 시도 17건). 표 수에 따라 늘어 1.3배보다 조금 넉넉히 둡니다(이전 16,000).
+
+# 출력 한도: 실측 최대 2,422(인천 4358, 시도 17건). 표 수에 따라 늘어 1.3배보다 조금 넉넉히 둡니다(이전 16,000)
 # 잘리면 열 의미 없이 이전 방식(구조 호출이 공급까지)으로 돌아갑니다. 설정 EXTRACTION_MAX_OUTPUT_TOKENS의 supply_tables로 바꿀 수 있습니다
 MAX_OUTPUT_TOKENS = 4_000
+
 # 표가 많으면 한도를 늘립니다(2026-10-24 일곱 번째 채점: 단지가 많은 공고의 표 10개 열 의미가 4,000토큰에서 잘려 답 전체를 버림 →
 # 코드가 표를 옮기는 경로가 꺼지고 공급 묶음 72개 중 16개만 나옴). 표 하나에 약 700토큰, 상한 16,000
 TOKENS_PER_TABLE = 700
 MAX_OUTPUT_TOKENS_CAP = 16_000
+
 # v8(2026-11-07 23건 대조): 요약표에만 있는 금액 열(단지별 「월평균임대료」, bmc-72·106)은 SUPPLY로 이름 칸과 금액 열만,
-#   행마다 소득 구간이 다른 임대조건표(bmc-75 「[39A] 구간별 임대조건」, 첫 행 구간을 열 전체 대상으로 답해 표 4개 96값이 빠짐)는 그 칸을 TARGET_GROUP.
+#   행마다 소득 구간이 다른 임대조건표(bmc-75 「[39A] 구간별 임대조건」, 첫 행 구간을 열 전체 대상으로 답해 표 4개 96값이 빠짐)는 그 칸을 TARGET_GROUP
 # v7(2026-10-24): 표 전체가 특정 대상의 요금(「상한 임대조건」「수급자 등」「적용 대상자」)이면 모든 가격 열 targetGroup에 그 대상,
-#   주택형이 표 제목에만 있으면 프로그램이 그 표 행에 붙인다는 안내.
-# v6(2026-10-23): 보증금을 내린 전환안·무보증금 월세 열은 CONVERSION_DEPOSIT_DOWN, 적용 대상이 적혀 있으면 targetGroup.
+#   주택형이 표 제목에만 있으면 프로그램이 그 표 행에 붙인다는 안내
+# v6(2026-10-23): 보증금을 내린 전환안·무보증금 월세 열은 CONVERSION_DEPOSIT_DOWN, 적용 대상이 적혀 있으면 targetGroup
 # v5(2026-10-20): 표마다 절 제목. v4: 주소 칸 ADDRESS. v3: 행마다 다른 요금안 칸 PLAN_NAME. v2: 첨부 엑셀 공급주택목록 표, 공고문 요약표와 중복 방지 안내
 PROMPT_VERSION = "supply_tables/v8"
+
 # 옵션 가격표의 절 제목(가장 안쪽 제목). 본 가격표 제목에도 「발코니 확장비 별도」가 붙으므로 주택가격·공급금액·별도가 있으면 아님
 # (실측 2026-10-20 LH 대전대동2 「5. 발코니 확장 및 추가선택품목 › ■ 발코니 확장 안내」 표를 AI가 공급표로 답해 확장비 계약금·잔금 32개가
 #  59A 등의 계약금·잔금으로 자동 게시됨. 수집 공고 72건의 후보 표 182개 중 이 규칙에 맞는 것은 옵션 표 3개뿐)
@@ -58,6 +62,7 @@ def option_table(table: Table) -> bool:
 MAX_TABLES = 40
 SUPPLY_HINT = re.compile(r"보증금|임대료|월세|분양|가격|전용|면적|호수|세대\s*수|모집|공급|공가|예비|deposit|rent|price|area|units", re.I)
 UNIT_FLOOR = re.compile(r"(\d{1,2})\d{2}")  # 3~4자리 숫자 호수의 앞자리 = 층 (지하·문자 호수는 건드리지 않음)
+
 # 호실 행의 입주 상태(2026-11-07 gndc-ddb1: 「비 고」 칸이 「입주완료」(세 호실에 병합)·「즉시 입주 가능」(한 호실)인 표에 수량 열이 없어 네 호실을
 # 모두 모집 1로 셈 — 공고는 즉시 입주 1명·예비 4명 모집. 이미 입주한 호실은 이번 모집 호실이 아닙니다)
 # 「임대완료」「계약진행중」도 이번 모집 호실이 아님(2026-11-10 코드 검토: 이 표시는 빠져 있어 그 호실까지 모집 1로 셈)
@@ -69,17 +74,19 @@ SUBTOTAL = re.compile(r"^(?:합\s*계|소\s*계|총\s*계|계|합계)$")
 def _occupied(row: list[str]) -> bool:
     """호실 행이 이미 입주한 호실인지: 행의 어느 칸(병합 칸을 채운 값 포함)에 입주 완료·거주 중 표시가 있고 공가·입주 가능 표시는 없음."""
     text = " ".join(row)
+
     return bool(OCCUPIED_UNIT.search(text)) and not AVAILABLE_UNIT.search(text)
 
 
 # 공급 규모 줄이 이번에 공급하는 호실을 괄호 안에 이름으로 적은 경우(2026-11-07 gndc-12394176: 「□ 공급규모 : 1인실 2호(남성 : 101호, 여성 : 202-1호)」
 # 인데 아래 호실 표는 일곱 호실의 임대료 표라, 행마다 모집 1로 세면 다섯 호실이 틀린 모집 1. gndc-ddb1 「□ 공급세대 : 1호(202-2호, 셰어하우스)」도 같은 꼴)
-# 「기공급호실 : 301호」(이미 공급한 호실)·「미공급호실 : 101호」(뜻이 공고마다 다름)는 이번 모집 호실로 읽지 않아요(2026-11-10 재검토).
+# 「기공급호실 : 301호」(이미 공급한 호실)·「미공급호실 : 101호」(뜻이 공고마다 다름)는 이번 모집 호실로 읽지 않아요(2026-11-10 재검토)
 # 「추가모집 호실」처럼 앞에 다른 낱말이 붙은 것은 그대로 읽어요
 NOT_OFFERED_BEFORE = r"(?<![기미])"
 OFFER_LINE = re.compile(rf"{NOT_OFFERED_BEFORE}(?:공급|모집)\s*(?:규모|호수|세대|호실|가구)\s*[:：][^\n(]*?(\d+)\s*(?:호|세대|실|가구)\s*\(([^)\n]*)\)")
 OFFER_UNIT = re.compile(r"(?<![\d-])(\d{1,4}(?:-\d{1,3})?)\s*호(?!선)")
-# 호실 번호만 늘어놓고 끝에만 「호」를 붙인 목록(「101, 202호」), 공급 호실을 수 없이 바로 적은 줄(「□ 공급호실 - 101호, 202호」).
+
+# 호실 번호만 늘어놓고 끝에만 「호」를 붙인 목록(「101, 202호」), 공급 호실을 수 없이 바로 적은 줄(「□ 공급호실 - 101호, 202호」)
 # 예전엔 둘 다 못 읽어 표의 모든 호실을 모집 1로 셈(2026-11-10 코드 검토)
 UNIT_NUMBER = r"\d{1,4}(?:-\d{1,3})?"
 BARE_UNIT_LIST = re.compile(rf"^\s*{UNIT_NUMBER}(?:\s*호)?(?:\s*[,·/]\s*{UNIT_NUMBER}(?:\s*호)?)*\s*호\s*$")
@@ -91,6 +98,7 @@ OFFER_LIST = re.compile(  # 「공급호수 : 2호」는 호실이 아니라 수
 def _listed_units(listed: str) -> set[str]:
     if BARE_UNIT_LIST.match(listed):
         return set(re.findall(rf"(?<![\d-]){UNIT_NUMBER}", listed))
+
     return set(OFFER_UNIT.findall(listed))
 
 
@@ -98,18 +106,23 @@ def offered_units(text: str) -> set[str]:
     """공급 규모 줄의 괄호에 적은 공급 호실 번호(「2호(남성 : 101호, 여성 : 202-1호)」 → {101, 202-1}). 괄호 앞 수와 호실 수가 같고
     「등」「외」로 줄여 적지 않았을 때만 셉니다. 수 없이 호실만 적은 줄(「공급호실 - 101호, 202호」)도 셉니다. 없으면 빈 집합."""
     found: set[str] = set()
+
     for match in OFFER_LINE.finditer(text or ""):
         units = _listed_units(match[2])
+
         if units and len(units) == int(match[1]) and not re.search(r"등|외", match[2]):
             found |= units
+
     for match in OFFER_LIST.finditer(text or ""):
         found |= _listed_units(match[1])
+
     return found
 
 
 def _unit_key(text: str | None) -> str | None:
     """호실 이름의 번호(「201-1호」 → 201-1). 공급 규모 줄의 호실과 맞춥니다."""
     match = re.search(r"\d{1,4}(?:-\d{1,3})?", text or "")
+
     return match[0] if match else None
 
 
@@ -120,6 +133,7 @@ COUNT_KINDS = ["TOTAL_HOUSING", "OFFERED", "RESERVE", "CURRENT_VACANCIES", "WAIT
 PRICE_KINDS = ["DEPOSIT", "MONTHLY_RENT", "SALE_PRICE", "CONTRACT_PAYMENT", "BALANCE", "OTHER"]
 STAGES = ["STANDARD", "CONVERSION_DEPOSIT_UP", "CONVERSION_DEPOSIT_DOWN", "BEFORE_SUPPORT", "AFTER_SUPPORT", "OTHER"]
 MEANINGS = [*KEY_MEANINGS, "AREA_EXCLUSIVE", "COUNT", "PRICE", "CONVERSION_LIMIT", "PLAN_NAME", "IGNORE"]
+
 # 실측(2026-10-17): 열 의미 답 10건 중 9건이 표 번호를 「표 3-1」「표 3-1 (3쪽)」로 적어 표를 못 찾고 이전 방식으로 돌아갔습니다
 LABEL_NOISE = re.compile(r"^\s*표\s*|\s*\(\s*\d+\s*쪽\s*\)\s*$")
 SIGN_CELL = re.compile(r"\(?\s*([+\-−])\s*\)?")  # 전환 구분 칸 「(+)」「(-)」
@@ -127,27 +141,33 @@ SUPPLY_COUNT_KINDS = {"OFFERED", "RESERVE", "WAITLIST", "CURRENT_VACANCIES"}
 HOUSING_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 SPLIT_DECIMAL = re.compile(r"(\d)\.\s+(\d)")
 ABOVE_LINES = 3  # 표 위에서 볼 글 줄 수
-# 표 제목에만 있는 주택형(2026-10-24 채점: 「【31A】 구간별 임대조건」 표의 구간별 가격 18묶음이 주택형 없이 따로 남음).
+
+# 표 제목에만 있는 주택형(2026-10-24 채점: 「【31A】 구간별 임대조건」 표의 구간별 가격 18묶음이 주택형 없이 따로 남음)
 # 짧은 제목 줄(※·- 같은 안내 표시로 시작하지 않음)의 주택형 낱말만 봅니다. 줄에 주택형이 여럿이면 정하지 않고 검수 이슈로 둡니다
 TITLE_TYPE = re.compile(r"(?<![\d.A-Za-z])(\d{2,3}[A-Z]{1,2}\d?|\d{2,3}\s*형)(?![\d.A-Za-z])")
 TITLE_CHARS = 40
 NOTE_MARK = re.compile(r"^\s*[※*＊\-·•▶]")
 TYPE_AMBIGUOUS = "SUPPLY_TYPE_AMBIGUOUS"
+
 # 가격 열은 있는데 행마다 어느 주택형·대상의 금액인지 정할 칸(KEY_MEANINGS)이 하나도 없는 가격표. 예전엔 표 전체를 표시 없이 건너뛰었음
 # (2026-11-07 23건 대조 bmc-75: 「[39A] 구간별 임대조건」처럼 행이 소득 구간이고 주택형이 표 제목에 있는 표 4개, 가격 96개가 검수 없이 빠짐)
 PRICE_TABLE_UNREAD = "SUPPLY_PRICE_TABLE_UNREAD"
+
 # 표 전체(또는 열)가 특정 대상의 요금임을 말하는 낱말(2026-10-24 채점: 「[주거급여 수급자가 아닌 경우] 상한 임대조건」 표가 대상 없는
-# 기본 요금으로 그 주택형에 붙음). 이런 표·열의 가격을 AI가 대상 없이 STANDARD로 답하면 기본 요금 자리에 두지 않고 보류합니다.
+# 기본 요금으로 그 주택형에 붙음). 이런 표·열의 가격을 AI가 대상 없이 STANDARD로 답하면 기본 요금 자리에 두지 않고 보류합니다
 # 「분양가상한제」는 대상 낱말이 아닙니다
 RESTRICTED_PRICE = re.compile(r"(?<!분양가)(?<!분양가 )상한(?!\s*제)|수급자|적용\s*대상|해당자에\s*한|에\s*한하여|에\s*한함|만\s*해당|만\s*적용")
 SCOPE_UNCERTAIN = "PRICE_SCOPE_UNCERTAIN"
+
 # 대상 한정 낱말을 찾을 표 위 글(2026-10-24 네 번째 채점: 표 위 입지 설명 「「경제자유구역…법」 제2조…(산업단지 근로자인 경우에만 해당)에
 # 건설되거나」의 「만 해당」에 걸려 임대조건 12묶음이 통째로 숨음). 요금을 말하는 줄만 보고, 법령 인용 줄은 보지 않습니다
 PRICE_TITLE_WORDS = re.compile(r"임대\s*조건|임대료|요금|보증금|월\s*세|가격|분양가|전환")
 LAW_TEXT = re.compile(r"「[^」]*법[^」]*」|제\s*\d+\s*조")
+
 # 병합된 한 칸의 수량을 여러 공급 행이 나눠 가짐: 행마다 그 수 전체로 보이므로(2026-10-24 채점: 49형 두 행이 「금회 모집 60」을 둘 다 가져
 # 합이 120으로 보임) 표의 합계 행이 그 칸을 한 번만 센 합과 같을 때만 그대로 두고, 아니면 그 묶음들을 보류합니다
 COUNT_MERGED = "COUNT_MERGED_AMBIGUOUS"
+
 # 전환안 방향 검산(2026-10-24 세 번째 채점: 부호 「(+)」만 보고 기본 보증금보다 줄어든 감액안을 증액안으로 둠). assemble.conversion
 DIRECTION_CORRECTED = "CONVERSION_DIRECTION_CORRECTED"  # 숫자로 분명해 고침(표시만)
 DIRECTION_UNCERTAIN = "CONVERSION_DIRECTION_UNCERTAIN"  # 숫자로도 정할 수 없음(그 묶음 가격 보류)
@@ -247,6 +267,7 @@ class Table:
     continues: str | None = None  # 앞 쪽 표가 머리 행 없이 이어진 표면 그 표 번호(열 의미를 물려받음)
     section: str = ""  # 표가 속한 절 제목(「5. 발코니 확장 및 추가선택품목 › ■ 발코니 확장 안내」). 쪽을 넘어 이어집니다
     above: tuple[str, ...] = ()  # 표 바로 위 글 줄(가까운 줄부터 최대 ABOVE_LINES개). 표 제목의 주택형(「【31A】 구간별 임대조건」)을 찾습니다
+
     # 같은 쪽 바로 앞 표와 짧은 이음말만 사이에 둔 표면 그 표 번호. 행이 하나씩 같으면 그 표의 행 이름·제목 주택형을 이어받습니다(build_part)
     beside: str | None = None
 
@@ -254,6 +275,7 @@ class Table:
 # 절 제목 줄: 「5. 발코니 확장…」 「■ 분양가격 납부조건」 「Ⅲ. 공급대상」. 「※」 안내·「- 4 -」 쪽 번호는 아님
 SECTION_LINE = re.compile(r"^\s*(?:(?P<top>\d{1,2}\s*[.)]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]\s*\.?)|(?P<sub>[■□◆◇▶]))\s*\S")
 SECTION_CHARS = 60
+
 # 두 표 사이 이음말의 글자 수 상한(공백 빼고). 실측 2026-11-07 bmc-75: 「[39A] 구간별 임대조건」 표 오른쪽에 화살표와 「임차인 선택사항」(8자)을
 # 사이에 두고 같은 구간 행의 「상호전환 시 임대조건」 표가 따로 읽혀, 오른쪽 표는 제목의 주택형을 몰랐음
 CONNECTOR_CHARS = 20
@@ -262,19 +284,24 @@ CONNECTOR_CHARS = 20
 def _connector(texts: list[str]) -> bool:
     """두 표 사이 글이 짧은 이음말뿐인지: 공백 뺀 글자 CONNECTOR_CHARS자 이하이고 주택형 낱말·절 제목 줄이 없습니다."""
     text = "\n".join(texts)
+
     return len(re.sub(r"\s", "", text)) <= CONNECTOR_CHARS and not TITLE_TYPE.search(text) and not any(SECTION_LINE.match(line) for line in text.split("\n"))
 
 
 def _section(text: str, top: str, sub: str) -> tuple[str, str]:
     """글 블록의 절 제목 줄로 (큰 절, 작은 절)을 갱신합니다. 큰 절이 바뀌면 작은 절은 비웁니다."""
+
     for line in text.split("\n"):
         match = SECTION_LINE.match(line)
+
         if not match or len(line.strip()) > SECTION_CHARS:
             continue
+
         if match.group("top"):
             top, sub = line.strip(), ""
         else:
             sub = line.strip()
+
     return top, sub
 
 
@@ -287,15 +314,18 @@ def candidates(material: ExtractionMaterial) -> list[Table]:
     최대 MAX_TABLES개 고릅니다. 엑셀은 행이 많아도 표 하나입니다."""
     found: list[Table] = sheet_tables(material)
     many = len(material.pdf_pages) > 1
+
     for number, document in enumerate(material.pdf_pages, start=1):
         last: Table | None = None  # 이 문서에서 마지막으로 고른 표(다음 쪽 첫 표가 그 표의 이어짐인지 봅니다)
         top = sub = ""
+
         for page in document.get("pages") or []:
             heading = ""
             above: tuple[str, ...] = ()
             first_table = True
             between: list[str] = []  # 바로 앞 표 블록 뒤의 글
             neighbor: Table | None = None  # 이 쪽의 바로 앞 표 블록이 고른 표였으면 그 표
+
             for block in page.get("blocks") or []:
                 if block.get("type") == "text":
                     heading = " ".join(block.get("text", "").strip().split("\n")[-2:])[-160:]
@@ -303,6 +333,7 @@ def candidates(material: ExtractionMaterial) -> list[Table]:
                     top, sub = _section(block.get("text", ""), top, sub)
                     between.append(block.get("text", ""))
                     continue
+
                 beside = neighbor.label if neighbor is not None and _connector(between) else None
                 between, neighbor = [], None
                 section = " › ".join(x for x in (top, sub) if x)
@@ -312,15 +343,20 @@ def candidates(material: ExtractionMaterial) -> list[Table]:
                 label = f"{number}:{block['id']}" if many else str(block["id"])
                 page_number = int(page.get("page") or 0)
                 numeric = any(_numeric(c) for r in rows for c in r)
+
                 if first_table and last is not None and not columns:
                     aligned, aligned_cells = _aligned(rows, cells, len(last.columns))
+
                     if _continues(last, page_number, columns, aligned):
                         rows, cells = aligned, aligned_cells
+
                 continues = first_table and _continues(last, page_number, columns, rows) and numeric
                 first_table = False
                 table_above, above = above, ()  # 다음 표는 그 사이 글 줄만 봅니다
+
                 if not continues and columns and len(set(c for c in columns if c)) == 1:
                     columns, rows, cells = _recovered(columns, rows, cells)
+
                 if continues and last is not None:
                     # 머리 행 없이 다음 쪽 맨 위로 이어진 표(실측 LH 청주지북 분양가 표: 55A·55A-1 뒤 55B~59C 행이 다음 쪽
                     # 머리 없는 표로 읽혀 매핑되지 않음 — 분양가 55개 빠짐). 앞 표의 열 제목을 쓰고 매핑은 앞 표를 따릅니다
@@ -344,9 +380,12 @@ def candidates(material: ExtractionMaterial) -> list[Table]:
                 else:
                     last = None
                     continue
+
                 neighbor = last
+
                 if len(found) >= MAX_TABLES:
                     return found
+
     return (found + image_tables(material))[:MAX_TABLES]
 
 
@@ -366,22 +405,28 @@ def special_tables(material: ExtractionMaterial) -> list[Table]:
     """첨부 PDF의 특별공급 세대수 표(위 설명). 합친 대상 모집 수를 나눌 때만 씁니다(build_part specials)."""
     found: list[Table] = []
     many = len(material.pdf_pages) > 1
+
     for number, document in enumerate(material.pdf_pages, start=1):
         for page in document.get("pages") or []:
             above: tuple[str, ...] = ()
+
             for block in page.get("blocks") or []:
                 if block.get("type") == "text":
                     above = tuple(line.strip() for line in reversed(block.get("text", "").split("\n")) if line.strip())[:ABOVE_LINES]
                     continue
+
                 table_above, above = above, ()
                 columns = tuple(block.get("columns") or ())
+
                 if not any(SPECIAL_SUPPLY in line for line in table_above) or sum(1 for c in columns if _type_key(c)) < 2:
                     continue
+
                 cells = block.get("cells")
                 rows = tuple(tuple(r) for r in block.get("rows") or ())
                 label = f"{number}:{block['id']}" if many else str(block["id"])
                 page_number = int(page.get("page") or 0)
                 found.append(Table(label, page_number, table_above[0], columns, rows, tuple(tuple(r) for r in cells) if cells else None, None, "", table_above))
+
     return found
 
 
@@ -394,22 +439,29 @@ def image_tables(material: ExtractionMaterial) -> list[Table]:
     (여러 줄이면 이어 붙임)을 열 제목, 그 아래 숫자가 있는 행을 행으로. 열 제목에 공급 단서가 있는 표만 고릅니다.
     (2026-11-05 sh-311087: 가격표가 그림이라 판독 글에만 있어 후보가 없었고, 구조 호출이 37행을 인용만 하고 공급 묶음은 1개만 만듦 — 가격 4/148)"""
     found: list[Table] = []
+
     for block in (getattr(material, "text", "") or "").split(IMAGE_BLOCK_HEAD)[1:]:
         head, _, body = block.partition("\n")
         runs: list[list[tuple[str, ...]]] = [[]]
+
         for line in body.split("\n"):
             stripped = line.strip()
+
             if len(stripped) > 1 and stripped.startswith("|") and stripped.endswith("|"):
                 runs[-1].append(tuple(c.strip() for c in stripped[1:-1].split("|")))
             elif runs[-1]:
                 runs.append([])
+
         for rows in (tuple(run) for run in runs):
             if not rows or not _header_like(rows[0]):
                 continue
+
             columns, first = _merged_header(rows, 0)
             body_rows = tuple(r for r in rows[first:] if any(_numeric(c) for c in r))
+
             if body_rows and any(SUPPLY_HINT.search(c) for c in columns):
                 found.append(Table(f"{IMAGE_LABEL}{len(found) + 1}", 0, f"{IMAGE_BLOCK_HEAD}{head}"[:160], columns, body_rows, None))
+
     return found
 
 
@@ -419,10 +471,13 @@ SHEET_LABEL = "엑셀"
 
 def _sheet_header(rows: tuple[tuple[str, ...], ...]) -> int | None:
     """시트의 머리 행 번호: 맨 위 몇 행 중 숫자가 아닌 칸이 셋 이상이고 공급 낱말이 있는 첫 행. 없으면 None."""
+
     for index, row in enumerate(rows[:SHEET_HEADER_SCAN]):
         words = [c for c in row if c and not _numeric(c)]
+
         if len(words) >= 3 and any(SUPPLY_HINT.search(c) or re.search(r"주소|소재지|주택|호", c) for c in words):
             return index
+
     return None
 
 
@@ -436,17 +491,24 @@ def _header_like(row: tuple[str, ...]) -> bool:
 def _merged_header(rows: tuple[tuple[str, ...], ...], start: int) -> tuple[tuple[str, ...], int]:
     """머리 행이 여러 줄이면(묶음 제목 줄 + 칸 이름 줄) 칸마다 위아래 글을 이어 하나의 열 제목으로. (열 제목, 머리 다음 행 번호)."""
     end = start + 1
+
     while end < len(rows) and end - start < SHEET_HEADER_DEPTH and _header_like(rows[end]):
         end += 1
+
     width = max(len(r) for r in rows[start:end])
     titles = []
+
     for i in range(width):
         parts: list[str] = []
+
         for row in rows[start:end]:
             cell = row[i] if i < len(row) else ""
+
             if cell and cell not in parts:
                 parts.append(cell)
+
         titles.append(" ".join(parts))
+
     return tuple(titles), end
 
 
@@ -454,26 +516,34 @@ def sheet_tables(material: ExtractionMaterial) -> list[Table]:
     """첨부 엑셀 시트를 공급표 후보로: 머리 행(여러 줄이면 이어 붙임)을 열 제목, 그 아래 숫자가 있는 행 전부를 행으로.
     행 줄은 원문에 붙인 「| … |」 줄과 같습니다(실측: LH 공급대상주택 목록은 제목·안내 줄 다음에 「주택정보」「임대조건」 묶음 줄과 칸 이름 줄)."""
     found: list[Table] = []
+
     for number, sheet in enumerate(getattr(material, "sheets", ()), start=1):
         rows = tuple(tuple(r) for r in sheet.get("rows") or ())
         header = _sheet_header(rows)
+
         if header is None:
             continue
+
         columns, first = _merged_header(rows, header)
         body = tuple(r for r in rows[first:] if any(_numeric(c) for c in r))
+
         if body:
             heading = f"첨부 엑셀 {sheet.get('name') or ''} · 시트 {sheet.get('sheet') or ''} ({len(body)}행)"
             found.append(Table(f"{SHEET_LABEL}{number}", 0, heading, columns, body, None))
+
     return found
 
 
 def _continues(last: Table | None, page: int, columns: tuple[str, ...], rows: tuple[tuple[str, ...], ...]) -> bool:
     """머리 행 없는 표가 앞 쪽 마지막 공급 표의 이어짐인지: 바로 다음 쪽의 첫 표이고, 칸 수가 같고, 숫자가 있는 칸이
     앞 표에서도 숫자가 있던 칸이며 그 칸의 절반 이상을 채웁니다(제목 없는 안내 표를 잘못 잇지 않게)."""
+
     if last is None or columns or page != last.page + 1 or not rows or any(len(r) != len(last.columns) for r in rows):
         return False
+
     before = {c for r in last.rows for c, v in enumerate(r) if _numeric(v)}
     now = {c for r in rows for c, v in enumerate(r) if _numeric(v)}
+
     return bool(now) and now <= before and 2 * len(now) >= len(before)
 
 
@@ -488,20 +558,26 @@ def _recovered(columns: tuple[str, ...], rows: tuple[tuple[str, ...], ...], cell
     「공급규모․공급대상 및 공급가격 등」, 셋째 행이 공고 설명 전체, 넷째 행이 「주택형 | … | 주택가격 | 계약금」 머리라 후보에서 빠지고
     옵션 가격표만 매핑됨 — 분양가 576개 미추출). 머리 행을 못 찾으면 그대로 돌려줍니다."""
     cells = tuple(tuple(r) for r in cells) if cells else None
+
     for index, row in enumerate(rows[:SHEET_HEADER_SCAN]):
         words = [c for c in row if c]
+
         if not (_header_like(row) and max(len(c) for c in words) <= HEADER_CELL_CHARS and any(SUPPLY_HINT.search(c) for c in words)):
             continue
+
         titles, first = _merged_header(rows, index)
         body = rows[first:]
         keep = [i for i in range(len(titles)) if titles[i] or any(i < len(r) and r[i] for r in body)]
+
         if len(keep) < 3:
             break
+
         return (
             _pick(titles, keep, ""),
             tuple(_pick(r, keep, "") for r in body),
             tuple(_pick(r, keep, -1) for r in _body_cells(cells, first, body)) if cells else None,
         )
+
     return columns, rows, cells
 
 
@@ -515,6 +591,7 @@ def _body_cells(cells: tuple[tuple[int, ...], ...], first: int, body: tuple[tupl
     글자가 있으면 병합 없는 칸으로 고칩니다."""
     above = {cid for line in cells[:first] for cid in line}
     fixed: list[tuple[int, ...]] = []
+
     for r, line in enumerate(cells[first:]):
         row = body[r] if r < len(body) else ()
         fixed.append(
@@ -523,6 +600,7 @@ def _body_cells(cells: tuple[tuple[int, ...], ...], first: int, body: tuple[tupl
                 for c, cid in enumerate(line)
             )
         )
+
     return fixed
 
 
@@ -532,8 +610,10 @@ def _aligned(rows: tuple[tuple[str, ...], ...], cells: Any, width: int) -> tuple
     「2 | 신청자격 및 입주자 선정기준」을 왼쪽을 채워 맞추면 「2」가 모집 수 칸에 들어감)."""
     cells = tuple(tuple(r) for r in cells) if cells else None
     widths = {len(r) for r in rows}
+
     if len(widths) != 1 or (extra := widths.pop() - width) <= 0 or any(c for r in rows for c in r[:extra]):
         return rows, cells
+
     return tuple(r[extra:] for r in rows), tuple(r[extra:] for r in cells) if cells else None
 
 
@@ -544,15 +624,18 @@ def _row_line(row: tuple[str, ...]) -> str:
 def mapping_request(base: ModelRequest, tables: list[Table], max_output_tokens: int | None = None) -> ModelRequest:
     """base: 구조 호출 요청. 같은 [공통 지시 → 원문] 앞부분을 그대로 써서 입력 캐시를 함께 쓰고, 지시·출력 형식만 바꿉니다."""
     listing = []
+
     for table in tables:
         if table.continues:
             continue  # 이어진 표는 앞 표의 답을 따릅니다
+
         sample = next((r for r in table.rows if any(_numeric(c) for c in r)), table.rows[0] if table.rows else ())
         titles = " | ".join(f"{i + 1}. {t or '-'}" for i, t in enumerate(table.columns))
         where = "첨부 엑셀" if table.label.startswith(SHEET_LABEL) else f"{table.page}쪽"
         listing.append(
             f"## 표 번호 {table.label} — {where}\n절: {table.section or '-'}\n앞 글: {table.heading or '-'}\n[열 제목] {titles}\n예시 행: {_row_line(sample)}"
         )
+
     return replace(
         base,
         prompt_version=PROMPT_VERSION,
@@ -572,23 +655,31 @@ def salvage_mapping(raw: str) -> list[dict[str, Any]]:
     """출력 한도로 잘린 열 의미 답에서 끝까지 적힌 표 답만 꺼냅니다(「tables」 배열의 완성된 객체들)."""
     text = raw.strip().removeprefix("```json").removeprefix("```")
     start = text.find('"tables"')
+
     if start < 0:
         return []
+
     at = text.find("[", start)
+
     if at < 0:
         return []
+
     decoder = json.JSONDecoder()
     found: list[dict[str, Any]] = []
     at += 1
+
     while True:
         while at < len(text) and text[at] in " \t\r\n,":
             at += 1
+
         if at >= len(text) or text[at] != "{":
             return found
+
         try:
             value, at = decoder.raw_decode(text, at)
         except ValueError:
             return found  # 잘린 마지막 객체
+
         if isinstance(value, dict):
             found.append(value)
 
@@ -599,25 +690,32 @@ def _filled(table: Table, seed: dict[int, str] | None = None) -> tuple[list[list
     쪽을 넘어 이어진 것이라 그 글자로 채우고 처음 나온 행을 -1(앞 조각)로 둡니다."""
     first: dict[int, tuple[int, str]] = {}
     filled, origin = [], []
+
     for r, row in enumerate(table.rows):
         line, source = [], []
+
         for c, value in enumerate(row):
             cid = table.cells[r][c] if table.cells and r < len(table.cells) and c < len(table.cells[r]) else -1
+
             if cid >= 0 and cid in first and not value:
                 line.append(first[cid][1])
                 source.append(first[cid][0])
             elif r == 0 and not value and seed and seed.get(c):
                 if cid >= 0:
                     first[cid] = (-1, seed[c])
+
                 line.append(seed[c])
                 source.append(-1)
             else:
                 if cid >= 0 and cid not in first:
                     first[cid] = (r, value)
+
                 line.append(value)
                 source.append(r)
+
         filled.append(line)
         origin.append(source)
+
     return filled, origin
 
 
@@ -627,8 +725,10 @@ def _cell_id(table: Table, r: int, c: int) -> int:
 
 def _number(text: str, last: bool = False) -> float | None:
     found = NUMBER.findall(text.replace(" ", ""))
+
     if not found:
         return None
+
     return float((found[-1] if last else found[0]).replace(",", ""))
 
 
@@ -639,18 +739,24 @@ def _slug(text: str) -> str:
 def _unit(column: dict[str, Any], title: str) -> str:
     if column.get("unit"):
         return column["unit"]
+
     match = UNIT_IN_TITLE.search(title)
+
     return (match.group(1) or match.group(2)) if match else "원"
 
 
 def _title_types(table: Table) -> list[str]:
     """표 위 글 줄 중 가장 가까운 짧은 제목 줄의 주택형 낱말들(겹침 없이). 주택형이 적힌 제목 줄이 없으면 빈 목록."""
+
     for line in table.above:
         if len(line) > TITLE_CHARS or NOTE_MARK.match(line):
             continue
+
         found = list(dict.fromkeys(re.sub(r"\s+", "", t).removesuffix("형") for t in TITLE_TYPE.findall(line)))
+
         if found:
             return found
+
     return []
 
 
@@ -658,25 +764,34 @@ def _names(values: dict[int, str], keys: list[dict[str, Any]]) -> dict[str, str]
     """행의 이름 칸 글자(의미 → 글자). 같은 의미 칸이 둘이면 이어 씁니다(실측 대전대동2 「059.8900A」|「59A」: 뒤 칸만 남아 주택형 코드의
     면적이 빠짐). 대상 칸이 둘 이상(「청년」|「소득無」)이어도 이어 씁니다(예전엔 마지막 칸만 남아 「소득無」가 대상이 됨, 실측: LH 포항 행복주택)."""
     named: dict[str, str] = {}
+
     for c in keys:
         value = values[c["column"] - 1]
+
         if value and value not in named.get(c["meaning"], "").split(" "):
             named[c["meaning"]] = f"{named[c['meaning']]} {value}" if c["meaning"] in named else value
+
     parts = list(dict.fromkeys(values[c["column"] - 1] for c in keys if c["meaning"] == "TARGET_GROUP" and values[c["column"] - 1]))
+
     if parts:
         named["TARGET_GROUP"] = " ".join(parts)
+
     return named
 
 
 def _row_names(filled: list[list[str]], columns: list[dict[str, Any]], keys: list[dict[str, Any]], first_data: int) -> list[tuple[int, dict[str, str]]]:
     """표의 공급 행마다 (행 번호, 이름 칸 글자). build_part처럼 합계 행과 읽는 칸에 숫자가 없는 행은 뺍니다."""
     out = []
+
     for r in range(first_data, len(filled)):
         row = filled[r]
         values = {c["column"] - 1: row[c["column"] - 1] if c["column"] - 1 < len(row) else "" for c in columns}
+
         if any(SUBTOTAL.match(values[c["column"] - 1] or "") for c in keys) or not any(_numeric(v) for v in values.values()):
             continue
+
         out.append((r, _names(values, keys)))
+
     return out
 
 
@@ -687,6 +802,7 @@ def _label_core(text: str) -> str:
 def _same_rows(mine: list[tuple[int, dict[str, str]]], theirs: list[tuple[int, dict[str, str]]]) -> bool:
     """옆 표의 행이 앞 표의 행과 하나씩 같은지: 행 수가 같고(둘 이상), 행마다 이 표의 이름 칸 글자가 앞 표의 같은 의미 칸과
     괄호 설명·띄어쓰기를 빼고 같습니다(세로 글자 「1 구 간」 = 「1구간 (~30%)」)."""
+
     return len(mine) == len(theirs) >= 2 and all(
         names and all(_label_core(value) == _label_core(other.get(meaning, "")) for meaning, value in names.items())
         for (_, names), (_, other) in zip(mine, theirs, strict=True)
@@ -705,6 +821,7 @@ def _restricted(text: str) -> str | None:
 def _table_restriction(table: Table) -> str | None:
     """표 전체가 특정 대상의 요금임을 말하는 낱말. 표 제목·바로 위 글 중 요금을 말하고 법령 인용이 아닌 줄과 절 제목에서만 찾습니다."""
     lines = [line for line in (table.heading, *table.above) if PRICE_TITLE_WORDS.search(line or "") and not LAW_TEXT.search(line or "")]
+
     return _restricted(" ".join([*lines, table.section.split(" › ")[-1]]))
 
 
@@ -740,61 +857,80 @@ def build_part(
         if line not in quote_of:
             quote_of[line] = f"t{len(quote_of) + 1}"
             quotes.append({"ref": quote_of[line], "documentId": document_id, "text": line})
+
         return quote_of[line]
 
     entries = [dict(e) for e in mapping.get("tables") or [] if isinstance(e, dict)]  # 이름 칸을 빌려 고칠 수 있어 사본으로
     supply_of = {str(e.get("table")): e for e in entries if e.get("role") == "SUPPLY"}
+
     for table in tables:  # 이어진 표는 앞 표와 같은 열 의미로 읽습니다
         if table.continues and table.continues in supply_of and table.label not in supply_of:
             entries.append({**supply_of[table.continues], "table": table.label})
+
     _borrow_keys(entries, by_label)
     order = {t.label: i for i, t in enumerate(tables)}
     resolved = []
+
     for entry in entries:
         table = by_label.get(str(entry.get("table"))) or by_label.get(LABEL_NOISE.sub("", str(entry.get("table") or "")))
+
         if table is not None and entry.get("role") == "SUPPLY":
             resolved.append((order[table.label], table, entry))
+
     previous: tuple[Table, list[str]] | None = None  # 바로 앞에 읽은 표와 그 마지막 행(병합 복원)
     current: dict[str, Any] | None = None
     current_key: tuple[str, ...] | None = None
     unread: list[str] = []  # 행 이름 칸이 없어 읽지 못한 가격표
     read: dict[str, tuple[list[str], list[tuple[int, dict[str, str]]], str | None]] = {}  # 읽은 표 → (제목 주택형, 행 이름, 대상 한정 낱말)
+
     for _, table, entry in sorted(resolved, key=lambda item: item[0]):  # 표 순서대로(쪽을 넘어 이어진 표가 앞 조각 바로 뒤에 오게)
         width = len(table.columns)
         columns = [c for c in entry.get("columns") or [] if 1 <= int(c.get("column") or 0) <= width and c.get("meaning") != "IGNORE"]
         keys = [c for c in columns if c["meaning"] in KEY_MEANINGS]
+
         if not keys or not any(c["meaning"] in ("PRICE", "COUNT", "AREA_EXCLUSIVE") for c in columns):
             if not keys and any(c["meaning"] == "PRICE" for c in columns) and not option_table(table):
                 unread.append(table.label)
+
             continue
+
         root = table.continues or table.label
         title_types = [] if any(c["meaning"] == "HOUSING_TYPE" for c in keys) else _title_types(table)
         table_restriction = _table_restriction(table)
+
         if option_table(table) and not any(c["meaning"] in ("COUNT", "AREA_EXCLUSIVE") for c in columns):
             continue  # 발코니 확장·선택품목 가격표는 주택 가격이 아닙니다(AI가 공급표로 답해도)
+
         # 앞 쪽에서 이어진 표는 앞 조각의 마지막 묶음을 이어 갑니다(쪽 첫 행이 앞 쪽 주택형·층의 둘째 행일 수 있음: 실측 LH 대전대동2
         # 3쪽 첫 행 「| | | | 마이너스옵션 | 321,050,000 |」은 2쪽 끝 「059.8900A 59A 2층」의 마이너스옵션). 이어지지 않으면 새로 시작합니다
         at = order[table.label]
         carried = previous is not None and table.continues is not None and at > 0 and tables[at - 1] is previous[0]
         seed = {c["column"] - 1: previous[1][c["column"] - 1] for c in keys if c["column"] - 1 < len(previous[1])} if carried and previous else None
+
         if not carried:
             current, current_key = None, None
+
         filled, origin = _filled(table, seed)
+
         if filled:
             previous = (table, filled[-1])
-        # 호실마다 한 행인 모집 표(동·호·면적·보증금)에 수량 열이 없으면 한 행이 모집 1호입니다(실측 LH 김포 장애인 자립주택: 모집 수 0/4).
+
+        # 호실마다 한 행인 모집 표(동·호·면적·보증금)에 수량 열이 없으면 한 행이 모집 1호입니다(실측 LH 김포 장애인 자립주택: 모집 수 0/4)
         # 이미 입주한 호실(행의 어느 칸이든 「입주완료」, 병합 칸 포함)은 빼고(_occupied), 공급 규모 줄이 이 표의 호실을 이름으로 적었으면
         # 그 호실만 셉니다(named_units)
         unit_rows = entry.get("rowUnit") == "HOUSING_UNIT" and not any(c["meaning"] == "COUNT" for c in columns)
         first_data = next((r for r, row in enumerate(filled) if any(_numeric(c) for c in row)), None)
+
         if first_data is None:
             continue
+
         unit_columns = [c["column"] - 1 for c in keys if c["meaning"] == "UNIT"]
         table_units = {_unit_key(row[i]) for row in filled[first_data:] for i in unit_columns if i < len(row)} - {None}
         named_units = (offered or set()) & table_units
         row_names = _row_names(filled, columns, keys, first_data)
         side = read.get(table.beside or "")
         inherited: dict[int, dict[str, str]] = {}
+
         if (
             side
             and not title_types
@@ -807,52 +943,74 @@ def build_part(
             title_types = side[0]
             table_restriction = table_restriction or side[2]
             inherited = {r: names for (r, _), (_, names) in zip(row_names, side[1], strict=True)}
+
         read[table.label] = (title_types, row_names, table_restriction)
+
         for c in columns:  # 한도 열로 답했지만 제목에 한도가 없고 금액 종류까지 적은 열은 전환 후 금액입니다(실측: LH 양산 「① 감액 › 임대보증금」)
             if c["meaning"] == "CONVERSION_LIMIT" and c.get("priceKind") and not LIMIT_WORDS.search(table.columns[c["column"] - 1]):
                 c["meaning"] = "PRICE"
+
         limit_column = next((c["column"] - 1 for c in columns if c["meaning"] == "CONVERSION_LIMIT"), None)
         after_limit_kinds = {
             (c.get("priceKind"), True) for c in columns if c["meaning"] == "PRICE" and limit_column is not None and c["column"] - 1 > limit_column
         }
+
         # 같은 가격 열을 전환 방향마다 여러 번 답한 경우(칸 하나에 여러 줄의 금액): 열마다 (답, 방향)을 답한 순서대로
         stacked: dict[tuple[int, Any], list[tuple[dict[str, Any], str]]] = {}
+
         for c in columns:
             way = _entry_direction(c, table.columns[c["column"] - 1]) if c["meaning"] == "PRICE" else None
+
             if way:
                 stacked.setdefault((c["column"], c.get("priceKind")), []).append((c, way))
+
         first_price = min((c["column"] for c in columns if c["meaning"] == "PRICE"), default=0)
+
         for c in columns:  # 종류를 비운 수량 열은 열 제목으로 정합니다(실측: 인천 「호수」 열을 COUNT로만 답해 대상 주택 수가 모두 빠짐)
             if c["meaning"] != "COUNT":
                 continue
+
             title = table.columns[c["column"] - 1]
             parts = [_count_kind_from_title(t) for t in title.split("/")] if title.count("/") == 1 else []
+
             if len(parts) == 2 and all(parts) and (not c.get("countKind") or c["countKind"] in parts):
                 c["splitKinds"] = parts  # 「현재 공가 호수 / 전체 호수」 칸의 「7/8」 → 공가 7, 대상 주택 8 (답이 둘 중 하나만 골라도 나눔)
+
             if not c.get("countKind"):
                 c["countKind"] = parts[0] if c.get("splitKinds") else _count_kind_from_title(title)
+
         same_kind = Counter(c.get("countKind") for c in columns if c["meaning"] == "COUNT" and not c.get("targetGroup"))
+
         for c in columns:  # 같은 종류 수량 열이 둘 이상인데 대상을 비워 답하면(실측: SH 일반공급·우선공급) 열 제목 끝 이름을 대상으로
             if c["meaning"] == "COUNT" and not c.get("targetGroup") and same_kind[c.get("countKind")] > 1:
                 c["targetGroup"] = table.columns[c["column"] - 1].split("›")[-1].strip() or None
+
         current_rows: set[int] = set()
+
         for r in range(first_data, len(filled)):
             row = filled[r]
             values = {c["column"] - 1: row[c["column"] - 1] if c["column"] - 1 < len(row) else "" for c in columns}
             key = tuple(values[c["column"] - 1] for c in keys)
+
             if any(SUBTOTAL.match(v or "") for v in key):
                 for c in columns:  # 합계 행의 수량: 병합 칸 수량을 한 번만 센 합과 맞는지 봅니다
                     total = _number(values[c["column"] - 1] or "") if c["meaning"] == "COUNT" and c.get("countKind") else None
+
                     if total is not None:
                         subtotals[(root, c["column"] - 1, c["countKind"])] = int(total)
+
                 continue
+
             if not any(_numeric(v) for v in values.values()):
                 continue
+
             if not any(key):
                 key = current_key or key  # 이름 칸이 비어 있으면(병합 정보 없는 이어지는 행) 앞 묶음의 행
+
             _split_shifted_pairs(values, columns)
             line = _row_line(table.rows[r])
             ref = quote(line)
+
             # 주택형 칸이 세로로 병합되어 이름이 같아도 그 행의 전용면적이 다르면 다른 공급 행입니다
             # (실측 2026-10-18 LH 철원갈말: 「24A」 한 칸 아래 24.59㎡ 8호·24.66㎡ 12호 두 행이 한 묶음으로 합쳐져 둘째 행이 빠짐)
             own_area = next(
@@ -861,6 +1019,7 @@ def build_part(
             )
             area = _number(own_area) if own_area else None
             new_area = current is not None and area is not None and current.get("exclusiveAreaSqm") not in (None, area)
+
             # 이름·면적 칸이 위 행과 병합된 이어지는 행이라도 자기 수량 칸에 다른 수가 있으면 다른 공급 행입니다
             # (실측: LH 아산읍내 「26.37」 한 칸 아래 건설 세대수 478·596 두 행 중 596이 빠짐). 같은 수의 되풀이는 같은 행
             had = {(cnt["kind"], cnt["value"]) for cnt in current["counts"]} if current is not None else set()
@@ -876,10 +1035,13 @@ def build_part(
                     for c in columns
                 )
             )
+
             if key != current_key or current is None or new_area or own_count:
                 named = {**_names(values, keys), **inherited.get(r, {})}
+
                 if len(title_types) == 1:  # 주택형 열이 없고 표 제목에 주택형 하나: 이 표의 행은 그 주택형
                     named = {"HOUSING_TYPE": title_types[0], **named}
+
                 group_id = f"sg-t{_slug(table.label)}-r{r}"
                 target = named.get("TARGET_GROUP")
                 name = " ".join(v for m, v in named.items() if m != "TARGET_GROUP") or table.label
@@ -908,10 +1070,13 @@ def build_part(
                     "_row_words": _row_words(row),  # 열 의미를 답하지 않은 칸까지 행의 이름 칸 낱말(_attach_price_tables)
                     "_row_cells": [cell for cell in row if cell],  # 원문 행의 칸 글(병합 칸 이어받음, _pair_by_row_codes)
                 }
+
                 if len(title_types) > 1:
                     current["_type_ambiguous"] = title_types
+
                 groups.append(current)
                 current_key, current_rows = key, set()
+
                 if unit_rows and not _occupied(row) and (not named_units or _unit_key(named.get("UNIT")) in named_units):
                     current["counts"].append(
                         {
@@ -925,22 +1090,29 @@ def build_part(
                             "quoteRefs": [ref],
                         }
                     )
+
                 for column in columns:
                     c = column["column"] - 1
                     value = values[c]
+
                     if column["meaning"] == "AREA_EXCLUSIVE" and value:
                         span = re.findall(r"\d+(?:\.\d+)?", value)
+
                         if len(span) == 2 and re.search(r"[~∼～〜]", value):
                             current["exclusiveAreaRange"] = {"min": float(span[0]), "max": float(span[1])}
                         elif span:
                             current["exclusiveAreaSqm"] = float(span[0])
+
                     if column["meaning"] == "COUNT" and column.get("countKind") and value:
                         pieces = value.split("/") if column.get("splitKinds") and value.count("/") == 1 else [value]
                         kinds = column["splitKinds"] if len(pieces) == 2 else [column["countKind"]]
+
                         for kind, piece in zip(kinds, pieces, strict=True):
                             number = 0 if piece.strip() in {"-", "−", "–"} else _number(piece, last=kind == "TOTAL_HOUSING" and "/" in piece)
+
                             if number is None:
                                 continue
+
                             count = {
                                 "id": f"{group_id}.count{len(current['counts']) + 1}",
                                 "kind": kind,
@@ -963,110 +1135,150 @@ def build_part(
                             cell = (table.label, _cell_id(table, origin[r][c], c), kind)  # 「7/8」처럼 한 칸의 두 수는 종류별로 따로 묶음
                             once = (table.label, cell[1] if cell[1] >= 0 else f"r{origin[r][c]}")
                             column_values.setdefault((root, c, kind), {})[once] = int(number)
+
                             if cell[1] >= 0:
                                 shared.setdefault(cell, set()).add(group_id)
                                 pending_pools.append((count, cell))
                                 pool_column[cell] = (root, c, kind)
+
             current_rows.add(r)
             sign = _sign(row, limit_column)
             row_plan = " ".join(dict.fromkeys(values[c["column"] - 1] for c in columns if c["meaning"] == "PLAN_NAME" and values[c["column"] - 1]))
             line_plans: dict[int, str] = {}  # 여러 줄 칸의 줄 번호 → 요금안 이름
+
             for column in columns:
                 c = column["column"] - 1
+
                 if column["meaning"] != "PRICE" or not column.get("priceKind"):
                     continue
+
                 value = values[c].strip()
+
                 if not value or value in {"-", "−", "–"} or _number(value) is None or _number(value) == 0:
                     # 0원 칸은 그 안이 없는 행입니다(실측 2026-10-20 LH 대구경북 기존주택매입 엑셀: 무보증월세여부 N인 140호의
                     # 무보증전환임대료 「0」이 월임대료 0원으로 게시됨). 진짜 0원이어도 빠진 가격으로 검수하는 쪽이 안전합니다
                     continue
+
                 if origin[r][c] != r and origin[r][c] in current_rows:
                     continue  # 같은 묶음의 위 행에서 세로로 이어진 값: 이미 넣음
+
                 price_refs = [ref]
+
                 if origin[r][c] != r:
                     # 다른 행에서 세로로 병합된 칸의 값(2026-10-24 세 번째 채점: 표 전체에 병합된 계약금 「500 (정액)」이 전환안 줄·거주기간 줄
-                    # 같은 보조 줄마다 다시 붙어 묶음마다 계약금이 셋까지 생기고, 그 줄 인용에 「500」이 없어 묶음 전체가 보류됨).
+                    # 같은 보조 줄마다 다시 붙어 묶음마다 계약금이 셋까지 생기고, 그 줄 인용에 「500」이 없어 묶음 전체가 보류됨)
                     # 한 묶음에는 병합 칸 하나의 값을 한 번만 붙이고, 값이 적힌 원래 행도 근거로 함께 인용합니다
                     used = current.setdefault("_merged_cells", set())
+
                     if (c, origin[r][c]) in used:
                         continue
+
                     used.add((c, origin[r][c]))
+
                     if origin[r][c] >= 0:
                         price_refs.append(quote(_row_line(table.rows[origin[r][c]])))
+
                 base_plan = f"{row_plan} {column['plan']}" if row_plan and column.get("plan") else row_plan or column.get("plan") or "기본"
                 answered = column.get("priceStage")
+
                 if answered == "OTHER" and limit_column is not None and column["column"] - 1 > limit_column:
                     # 전환 한도 칸 오른쪽 가격 열을 「그 밖」으로 답하면 비워 답한 것처럼 봅니다: 한도 칸의 증감 표시로 나누는 전환 금액
                     # (2026-11-10 23건 유료 확인 bmc-75: 「상호전환 시 임대조건」 금액 열을 OTHER로 한 번만 답해, 줄마다 붙은 감액·증액·최대 증액
                     # 금액을 나누지 못하고 보류 → 가격 68개 빠짐. 같은 표의 앞선 답은 방향마다 따로 답해 나뉘었음)
                     answered = None
+
                 base_stage = answered or _guess_stage(column, base_plan, limit_column, first_price, sign)
+
                 if base_stage in ("STANDARD", "CONVERSION_DEPOSIT_UP", "CONVERSION_DEPOSIT_DOWN"):
                     # 열 제목·요금안 이름이 보증금을 올리는지 내리는지 말하면 그 방향을 씁니다(아래 부호 칸이 있으면 부호가 우선)
                     base_stage = _stage_words(f"{table.columns[c]} {base_plan}") or base_stage
+
                 if limit_column is not None and c < limit_column and (column.get("priceKind"), True) in after_limit_kinds:
                     # 전환 금액 칸이 한도 칸 뒤에 따로 있으면 한도 칸 앞의 금액은 전환 전 기본 조건입니다(2026-10-24 다섯 번째 채점:
                     # 「임대보증금 감액시 임대조건 › 임대보증금·월임대료 | 한도 | 전환보증금 | 전환임대료」의 앞 두 칸이 감액안으로 게시됨)
                     base_stage, base_plan = "STANDARD", row_plan or "기본"
+
                 amounts = AMOUNT_IN_CELL.findall(value) if SPACED_AMOUNTS.search(value) else [value]  # 범위(「1,000~2,000」)는 한 값
                 lines: list[tuple[int | None, str, str]] = [(None, value, sign)]  # (칸 안 줄 번호, 금액, 그 줄의 증감 표시)
+
                 if len(amounts) > 1:
                     # 칸 하나에 여러 줄의 금액(점선으로 나뉜 줄이 한 칸으로 읽힘): 전환 칸이고 한도 칸의 증감 표시가 줄 수만큼 있으면 적힌 순서대로
                     # 한 줄씩 짝짓습니다(실측: LH 포항 행복주택 「(+) - (-) 10,000」 | 「12,614 2,614」, 2026-11-07 bmc-75 「(-) 4,880,000 (+) 4,870,000
-                    # (+) 11,360,000」 | 「11,360,000 21,110,000 27,600,000」. 화살표 「↑ … ↓ …」·「증액 … 감액 …」도 같은 표시).
+                    # (+) 11,360,000」 | 「11,360,000 21,110,000 27,600,000」. 화살표 「↑ … ↓ …」·「증액 … 감액 …」도 같은 표시)
                     # 그 밖에는 어느 안의 값인지 몰라 넣지 않고, 조용히 버리지 않도록 검수 이슈로 남깁니다(그 묶음 보류)
                     marks = _sign_lines(sign)
                     picked = _pick_lines(column, stacked.get((column["column"], column.get("priceKind")), []), [mark for mark, _ in marks])
+
                     if not base_stage.startswith("CONVERSION") or len(marks) != len(amounts) or picked is None:
                         current.setdefault("_unsplit", []).append(f"{table.columns[c] or column.get('plan') or '가격'} 칸 「{value}」")
                         continue
+
                     lines = [(i, amounts[i], marks[i][0]) for i in picked if marks[i][1] is not False]  # 한도 칸이 「-」로 적은 줄은 전환 없음
+
                 restriction = table_restriction or _restricted(table.columns[c])
+
                 for line, cell_value, cell_sign in lines:
                     plan, stage = base_plan, base_stage
+
                     if stage.startswith("CONVERSION") and cell_sign:
                         down = cell_sign.startswith(("(-)", "-", "−", "(−)"))
                         stage = "CONVERSION_DEPOSIT_DOWN" if down else "CONVERSION_DEPOSIT_UP"
+
                         if _stage_words(plan) != stage:  # 요금안 이름이 이미 그 방향이면(「보증금 감액」) 되풀이하지 않습니다
                             plan = f"{plan} (보증금 {'감액' if down else '증액'})"
+
                     direction = "(-)" if stage == "CONVERSION_DEPOSIT_DOWN" else "(+)"
+
                     if line is None and stage.startswith("CONVERSION") and limit_column is not None and _direction_amounts(sign).get(direction) is False:
                         # 한도 칸이 그 방향을 「-」로 적었으면(「(+) -」「(+) - (-) 10,000」) 그 방향 전환이 없는 행입니다. 옆 칸에는 기본 조건이
-                        # 그대로 적혀 있어 전환안으로 넣으면 기본과 같은 가짜 전환안이 됩니다(2026-10-24 네·다섯 번째 채점).
+                        # 그대로 적혀 있어 전환안으로 넣으면 기본과 같은 가짜 전환안이 됩니다(2026-10-24 네·다섯 번째 채점)
                         # 부호만 적는 「증감 구분」 칸(「(+)」)은 금액이 옆 칸에 있으므로 빼지 않습니다(일곱 번째 채점: 전환안 전부가 빠짐)
                         continue
+
                     if restriction and stage == "STANDARD" and not column.get("targetGroup") and not current["scope"]["targetGroups"]:
-                        # 특정 대상의 요금표인데 대상 없이 기본 요금으로 답함: 다른 표의 모집 묶음에 붙이지 않고 보류합니다.
+                        # 특정 대상의 요금표인데 대상 없이 기본 요금으로 답함: 다른 표의 모집 묶음에 붙이지 않고 보류합니다
                         # 행의 대상 칸에서 대상이 이미 정해진 묶음은 대상 미정이 아닙니다(2026-10-24 네 번째 채점)
                         current.setdefault("_scope_uncertain", {})[f"{table.columns[c] or plan} 칸"] = restriction
+
                     if line is not None:
                         # 여러 줄 칸은 줄이 요금안입니다: 같은 줄의 보증금·월세를 한 요금안으로 묶고(열마다 답한 요금안 이름이 달라도 줄로),
                         # 이름은 그 줄을 처음 읽은 열의 것, 다른 줄과 이름이 같으면(같은 방향 둘) 번호를 붙입니다
                         if line not in line_plans:
                             name, n = plan, 1
+
                             while name in line_plans.values():
                                 n += 1
                                 name = f"{plan} {n}"
+
                             line_plans[line] = name
+
                         plan = line_plans[line]
+
                     _add_price(current, column, table.columns[c], price_refs, cell_value, plan, stage, None if line is None else (r, line))
+
     for group in groups:  # 전용면적 열이 없거나 비면 LH 주택형 코드(「059.9800A」 → 59.98)로 채웁니다(실측: LH 충북혁신)
         code = TYPE_CODE_AREA.match(group.get("housingTypeCode") or "")
+
         if code and group["exclusiveAreaSqm"] is None and group["exclusiveAreaRange"] is None:
             group["exclusiveAreaSqm"] = float(code[1])
+
     # 층 열이 없고 호 칸만 있으면 호수 앞자리가 층(「214」 → 2층, 「1005」 → 10층)
     # 실측 2026-10-26 LH 청년 매입임대 주택목록은 층 열이 없어 31호 모두 층이 비었어요
     for group in groups:
         unit = UNIT_FLOOR.fullmatch((group.get("_unit") or "").strip().removesuffix("호"))
+
         if group["itemKind"] == "HOUSING_UNIT" and not group.get("floor") and unit and int(unit[1]) > 0:
             group["floor"] = f"{int(unit[1])}층"
+
     groups = _attach_price_tables(groups)
     groups = _pair_by_row_codes(groups)
+
     # 수량도 읽은 가격도 없이 금액 여럿이 붙은 칸만 남은 행은 빈 공급 묶음으로 두지 않고 읽지 못한 가격표로 알립니다(2026-11-07 지시 v8 유료 확인
     # bmc-75: 「상호전환 시 임대조건」 표의 (-)·(+)·(+) 세 줄이 칸마다 「11,360,000 21,110,000 27,600,000」로 읽혀, 주택형 없는 빈 묶음 12개마다
     # 가격 빈칸 이슈가 붙음. 지금은 한도 칸의 증감 표시로 줄을 나누고, 나누지 못한 칸만 여기로)
     blank = [g for g in groups if not g["counts"] and not g["prices"] and g.get("_unsplit")]
     crammed = list(dict.fromkeys(_table_label(g) for g in blank))
+
     # 모집 묶음이 따로 있는데 행에 대상(구간·계층) 말고는 이름이 없어 어디에도 붙지 못한 가격 묶음(제목에도 옆 표에도 주택형이 없는 구간별
     # 가격표 등)은 어느 묶음의 가격인지 몰라 게시하지 않고 읽지 못한 가격표로 알립니다. 단지 이름 칸으로 나눈 행은 그 단지의 가격이라 두고,
     # 대상·주택형 미정으로 보류할 묶음도 그대로 둡니다
@@ -1078,10 +1290,13 @@ def build_part(
     ]
     unread += [label for label in dict.fromkeys(_table_label(g) for g in nameless) if label not in unread]
     groups = [g for g in groups if g not in blank and g not in nameless]
+
     if not groups:
         return None
+
     merged_counts: dict[str, list[str]] = {}  # 공급 묶음 → 여러 행이 나눠 가진 병합 칸 수량
     complex_totals: list[dict[str, Any]] = []
+
     for count, cell in pending_pools:  # 병합된 한 칸의 수량을 여러 묶음이 쓰면 함께 쓰는 모집 물량입니다(합산하지 않음)
         if len(shared.get(cell, ())) > 1:
             if cell[2] == "TOTAL_HOUSING":
@@ -1089,19 +1304,26 @@ def build_part(
                 # 뺍니다(2026-10-24 여덟 번째 채점: 단지 총 세대수 때문에 행마다 따로 적힌 모집 호수까지 숨음)
                 complex_totals.append(count)
                 continue
+
             count["allocationPoolId"] = f"pool-t{_slug(cell[0])}-c{cell[1]}-{cell[2].lower()}"
             where = pool_column[cell]
+
             if count["value"] > 0 and subtotals.get(where) != sum(column_values.get(where, {}).values()):
                 for group_id in sorted(shared[cell]):
                     shown_values = merged_counts.setdefault(group_id, [])
+
                     if str(count["value"]) not in shown_values:
                         shown_values.append(str(count["value"]))
+
     if complex_totals:
         dropped = {id(count) for count in complex_totals}
+
         for group in groups:
             group["counts"] = [count for count in group["counts"] if id(count) not in dropped]
+
     groups = _join_type_tables(groups)
     issues = []
+
     if unread:
         # 묶음을 가리키지 않아 공급 섹션 이슈가 됩니다. 판정 섹션이 아니라 메모로 내려가고 공고는 공개한 채 검수 대기열에 오릅니다
         # (verifier.NOTE_CODES·DROPPED_VALUE_CODES): 읽은 가격은 그대로 두고 빠진 가격만 사람이 채웁니다
@@ -1113,6 +1335,7 @@ def build_part(
                 "가격을 넣지 못했습니다. 원문의 가격을 확인해야 합니다",
             }
         )
+
     if crammed:
         issues.append(
             {
@@ -1122,11 +1345,15 @@ def build_part(
                 "정하지 못해 넣지 못했습니다. 원문의 가격을 확인해야 합니다",
             }
         )
+
     _split_combined_targets(groups, specials or [], quote)
+
     for group in groups:
         _merge_payment_parts(group)
+
         for price in group["prices"]:
             price.pop("_attached", None)
+
         group.pop("_plans")
         group.pop("_merged_cells", None)
         group.pop("_unit", None)
@@ -1135,6 +1362,7 @@ def build_part(
         group.pop("_row_cells", None)
         name = group.get("unitLabel") or group.get("housingTypeCode") or group["id"]
         uncertain = group.pop("_scope_uncertain", None)
+
         if uncertain:
             shown = ", ".join(f"{where}(「{word}」)" for where, word in list(uncertain.items())[:3])
             issues.append(
@@ -1146,7 +1374,9 @@ def build_part(
                     "원문에서 적용 대상을 확인해야 합니다",
                 }
             )
+
         types = group.pop("_type_ambiguous", None)
+
         if types:
             issues.append(
                 {
@@ -1155,6 +1385,7 @@ def build_part(
                     "description": f"「{name}」 표 제목에 주택형이 여럿({', '.join(types)})이라 이 행의 주택형을 정하지 못했습니다. 원문 확인이 필요합니다",
                 }
             )
+
         if group["id"] in merged_counts:
             issues.append(
                 {
@@ -1165,11 +1396,13 @@ def build_part(
                     "이 행만의 수인지 정하지 못했습니다(표 합계로도 확인되지 않음). 원문 확인이 필요합니다",
                 }
             )
+
         siblings = [
             g for g in groups if g is not group and _norm(g.get("housingTypeCode")) == _norm(group.get("housingTypeCode")) and group.get("housingTypeCode")
         ]
         issues += _direction_issues(group, name, [p for g in siblings for p in g["prices"]])
         cells = group.pop("_unsplit", None)
+
         if cells:
             issues.append(
                 {
@@ -1180,17 +1413,22 @@ def build_part(
                     "원문 확인이 필요합니다",
                 }
             )
+
     part: dict[str, Any] = {
         "quotes": quotes,
         "supplyGroups": groups,
         "missingFields": [],
         "coverage": {"supplyGroups": {"status": "EXTRACTED", "reason": None}},
     }
+
     if issues:
         part[ISSUES_KEY] = issues
+
     locations = _address_locations(groups)
+
     if locations:
         part["locations"] = locations
+
     return part
 
 
@@ -1198,12 +1436,15 @@ def _direction_issues(group: dict[str, Any], name: str, fallback: list[dict[str,
     """전환안 방향을 기본 요금과 숫자로 검산합니다(assemble.conversion). 부호와 숫자가 어긋나고 숫자로 방향이 분명하면 숫자를 따르고
     표시 메모(CONVERSION_DIRECTION_CORRECTED)를, 숫자로도 정할 수 없으면 그 묶음의 가격만 보류하는 검수 이슈를 남깁니다."""
     issues = []
+
     for plan_id, (stage, numeric) in plan_directions(group["prices"], fallback).items():
         if numeric == UNCHECKED or numeric == stage:
             continue
+
         if numeric == SAME_AS_BASE:  # 기본 조건을 그대로 옮긴 가짜 전환안: 보류하지 않고 뺍니다(같은 묶음의 맞는 가격까지 숨기지 않게)
             group["prices"] = [p for p in group["prices"] if p.get("pricePlanId") != plan_id]
             continue
+
         if numeric is None:
             issues.append(
                 {
@@ -1215,12 +1456,15 @@ def _direction_issues(group: dict[str, Any], name: str, fallback: list[dict[str,
                 }
             )
             continue
+
         down = numeric == "CONVERSION_DEPOSIT_DOWN"
+
         for price in group["prices"]:
             if price.get("pricePlanId") == plan_id:
                 price["priceStage"] = numeric
                 scope = price["scope"]
                 scope["description"] = re.sub(r"\(보증금 (?:증액|감액)\)", f"(보증금 {'감액' if down else '증액'})", scope["description"])
+
         issues.append(
             {
                 "supplyGroupId": group["id"],
@@ -1230,6 +1474,7 @@ def _direction_issues(group: dict[str, Any], name: str, fallback: list[dict[str,
                 f"{'줄고 월세가 늘어' if down else '늘고 월세가 줄어'} 보증금 {'감액' if down else '증액'}안으로 고쳤습니다",
             }
         )
+
     return issues
 
 
@@ -1239,11 +1484,15 @@ def _address_locations(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     locations: list[dict[str, Any]] = []
     by_address: dict[str, dict[str, Any]] = {}
     names: dict[str, set[str]] = {}  # 주소 → 그 주소 행들의 단지 이름(주택군 칸)
+
     for group in groups:
         address = group.pop("_address", None)
+
         if not address:
             continue
+
         key = _norm(address)
+
         if key not in by_address:
             by_address[key] = {
                 "id": f"loc-addr{len(by_address) + 1}",
@@ -1256,14 +1505,18 @@ def _address_locations(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "quoteRefs": group["quoteRefs"][:1],
             }
             locations.append(by_address[key])
+
         if group.get("_complex"):
             names.setdefault(key, set()).add(group["_complex"])
+
         group["locationId"] = by_address[key]["id"]
+
     # 한 주소의 행이 모두 같은 단지 이름이면 위치에도 그 이름을 둡니다. 구조 호출이 같은 단지를 이름만으로 따로 만들었을 때
     # merge_into_structure가 이름으로 합쳐요(실측 2026-10-26 LH 청년 매입임대: 단지 3곳이 이름 위치·주소 위치로 두 번씩 나옴)
     for key, location in by_address.items():
         if len(names.get(key, ())) == 1:
             location["complexName"] = next(iter(names[key]))
+
     return locations
 
 
@@ -1271,7 +1524,8 @@ AMOUNT_IN_CELL = re.compile(r"\d[\d,]*(?:\.\d+)?")
 LIMIT_WORDS = re.compile(r"한도|가능\s*금|전환\s*금")
 TYPE_CODE_AREA = re.compile(r"\s*0*(\d{1,3}\.\d{2})\d{2}[A-Z]")  # LH 주택형 코드: 전용면적(소수 넷째 자리까지) + 형 문자
 SPACED_AMOUNTS = re.compile(r"\d[\d,.]*\s+\d")  # 공백으로 떨어진 두 금액(위아래 두 줄이 한 칸)
-# 전환 한도 칸의 증액·감액 표시(2026-10-23). 「(+)」「(-)」만 보던 것을 화살표·낱말까지 넓혔습니다(「↑ 2,000 ↓ 1,000」「증액 2,000 감액 1,000」.
+
+# 전환 한도 칸의 증액·감액 표시(2026-10-23). 「(+)」「(-)」만 보던 것을 화살표·낱말까지 넓혔습니다(「↑ 2,000 ↓ 1,000」「증액 2,000 감액 1,000」
 # 예전엔 이런 한도 칸 옆의 두 금액 칸을 조용히 버렸음). 맨 「-」은 금액 앞에 붙을 때만 감액 표시입니다(「(+) - (-) 10,000」의 가운데 「-」는 빈 값)
 SIGN_MARK = re.compile(r"(?P<up>\(\s*\+\s*\)|\+|[↑▲△]|증액|상향)|(?P<down>\(\s*[-−–]\s*\)|[-−–](?=\s*\d)|[↓▼▽]|감액|하향)")
 UNSPLIT_ISSUE = "SUPPLY_PRICE_MISSING"  # 못 나눈 두 금액 칸: 금액 빈칸과 같은 검수 이슈(그 묶음 보류, AI 재확인 안 함)
@@ -1283,10 +1537,12 @@ def _sign_lines(sign: str) -> list[tuple[str, bool | None]]:
     「(-) 4,880,000 (+) 4,870,000 (+) 11,360,000」 → [((-), True), ((+), True), ((+), True)], 「(+) - (-) 10,000」 → [((+), False), ((-), True)]."""
     marks = list(SIGN_MARK.finditer(sign or ""))
     out: list[tuple[str, bool | None]] = []
+
     for n, mark in enumerate(marks):
         end = marks[n + 1].start() if n + 1 < len(marks) else len(sign)
         rest = sign[mark.end() : end].strip()
         out.append(("(+)" if mark["up"] else "(-)", True if AMOUNT_IN_CELL.search(rest) else False if re.fullmatch(r"[-−–]+", rest) else None))
+
     return out
 
 
@@ -1294,11 +1550,13 @@ def _direction_amounts(sign: str) -> dict[str, bool]:
     """한도 칸의 부호마다 그 방향 전환이 있는지: 바로 뒤에 금액이 있으면 True, 「-」(없음)이면 False, 아무것도 없으면(부호만 적는
     「증감 구분」 칸) 정하지 않습니다(사전에 넣지 않음). 「(+) - (-) 10,000」 → {「(+)」: False, 「(-)」: True}, 「(+)」 → {}."""
     out: dict[str, bool] = {}
+
     for key, has_amount in _sign_lines(sign):
         if has_amount:
             out[key] = True
         elif has_amount is False and key not in out:
             out[key] = False
+
     return out
 
 
@@ -1306,8 +1564,10 @@ def _entry_direction(column: dict[str, Any], title: str) -> str | None:
     """가격 열 답이 말하는 전환 방향(「(+)」 증액, 「(-)」 감액). build_part의 요금 단계처럼 열 제목·요금안 이름의 방향 낱말이 답의 priceStage보다
     먼저입니다. 전환안이 아니면 None."""
     stage = column.get("priceStage")
+
     if stage in (None, "STANDARD", "CONVERSION_DEPOSIT_UP", "CONVERSION_DEPOSIT_DOWN"):
         stage = _stage_words(f"{title} {column.get('plan') or ''}") or stage
+
     return {"CONVERSION_DEPOSIT_UP": "(+)", "CONVERSION_DEPOSIT_DOWN": "(-)"}.get(stage or "")
 
 
@@ -1316,12 +1576,16 @@ def _pick_lines(column: dict[str, Any], peers: list[tuple[dict[str, Any], str]],
     순서대로 그 방향 줄을 하나씩, 그 방향 답이 하나면 그 방향 줄을 모두 가져갑니다. 같은 방향 답과 줄의 수가 맞지 않으면 None(나누지 않음).
     한 번만 답한 열은 모든 줄을 가져가고 줄마다 증감 표시로 방향을 정합니다."""
     way = next((w for p, w in peers if p is column), None)
+
     if len(peers) < 2 or way is None:
         return list(range(len(marks)))
+
     mine = [i for i, mark in enumerate(marks) if mark == way]
     same_way = [p for p, w in peers if w == way]
+
     if len(same_way) == len(mine):
         return [mine[next(n for n, p in enumerate(same_way) if p is column)]]
+
     return mine if len(same_way) == 1 else None
 
 
@@ -1339,14 +1603,19 @@ def _borrow_keys(entries: list[dict[str, Any]], by_label: dict[str, Table]) -> N
         )
 
     keyed = [e for e in entries if e.get("role") == "SUPPLY" and any(c.get("meaning") in KEY_MEANINGS for c in e.get("columns") or [])]
+
     for entry in entries:
         table = table_of(entry)
+
         if table is None or entry.get("role") != "SUPPLY" or any(c.get("meaning") in KEY_MEANINGS for c in entry.get("columns") or []):
             continue
+
         donors = [d for d in keyed if (t := table_of(d)) is not None and t.columns == table.columns and others(d) == others(entry)]
         keys = {json.dumps([c for c in d["columns"] if c.get("meaning") in KEY_MEANINGS], sort_keys=True) for d in donors}
+
         if len(keys) == 1:  # 빌려 줄 답들이 서로 같을 때만
             entry["columns"] = [*json.loads(keys.pop()), *entry["columns"]]
+
             if donors[0].get("rowUnit") and entry.get("rowUnit") != donors[0]["rowUnit"]:
                 entry["rowUnit"] = donors[0]["rowUnit"]
 
@@ -1355,10 +1624,12 @@ def _split_shifted_pairs(values: dict[int, str], columns: list[dict[str, Any]]) 
     """한 칸에 금액 둘이 붙고 바로 오른쪽 가격 칸이 비면 칸이 밀린 것입니다: 둘째 금액을 오른쪽 칸으로 옮깁니다
     (실측: LH 양산 「4,551 154,980」 | 「」 — 감액 보증금과 월임대료)."""
     prices = {c["column"] - 1 for c in columns if c["meaning"] in ("PRICE", "CONVERSION_LIMIT")}
+
     for c in sorted(prices):
         value = values.get(c) or ""
         amounts = AMOUNT_IN_CELL.findall(value)
         right = (values.get(c + 1) or "").strip()
+
         # 옆 칸이 같은 값의 복제(가로 병합 칸이 풀려 두 칸에 같은 글이 들어감, 2026-10-24 다섯 번째 채점)여도 빈칸으로 봅니다
         if len(amounts) == 2 and SPACED_AMOUNTS.search(value) and c + 1 in prices and (not right or right == value.strip()):
             values[c], values[c + 1] = amounts[0], amounts[1]
@@ -1401,16 +1672,20 @@ COUNT_TITLE_KINDS = (  # 앞에서부터 먼저 맞는 것. 「모집」이 없�
 
 def _count_kind_from_title(title: str) -> str | None:
     """열 의미 답이 countKind를 비웠을 때 열 제목으로 고르는 수량 종류. 정할 수 없으면 None(그 열은 쓰지 않음)."""
+
     for pattern, kind in COUNT_TITLE_KINDS:
         if pattern.search(title or ""):
             return kind
+
     return None
 
 
 def _sign(row: list[str], limit_column: int | None) -> str:
     """전환 증감 부호: 한도 칸이 있으면 그 칸, 없으면 「(+)」「(-)」만 적힌 칸(전환 구분)."""
+
     if limit_column is not None and limit_column < len(row):
         return row[limit_column].strip()
+
     return next((v.strip() for v in row if v and SIGN_CELL.fullmatch(v.strip())), "")
 
 
@@ -1429,16 +1704,20 @@ DEPOSIT_UP_WORDS = re.compile(
 def _stage_words(text: str) -> str | None:
     """열 제목·요금안 이름이 말하는 전환 방향. 두 방향 낱말이 함께 있으면(「보증금 증액·감액」) 정하지 않습니다(None)."""
     down, up = bool(DEPOSIT_DOWN_WORDS.search(text)), bool(DEPOSIT_UP_WORDS.search(text))
+
     if down == up:
         return None
+
     return "CONVERSION_DEPOSIT_DOWN" if down else "CONVERSION_DEPOSIT_UP"
 
 
 def _guess_stage(column: dict[str, Any], plan: str, limit_column: int | None, first_price: int, sign: str) -> str:
     """priceStage를 비워 답한 열(실측: 인천 행복주택 「최대전환」 열): 한도 칸 오른쪽·이름에 「전환」·첫 가격 열이 아니면서 부호 행이면 전환안."""
     after_limit = limit_column is not None and column["column"] - 1 > limit_column
+
     if after_limit or "전환" in plan or (sign and column["column"] != first_price and "기본" not in plan and "기준" not in plan):
         return "CONVERSION_DEPOSIT_UP"  # 부호가 있으면 아래에서 증액·감액으로 나눕니다
+
     return "STANDARD"
 
 
@@ -1449,12 +1728,14 @@ def _with_suffix(value: str, suffix: str) -> str:
 def _unit_label(named: dict[str, str], row_unit: Any) -> str | None:
     """호실 이름. 호실 행에 동 칸도 있으면 「301동 402호」(2026-10-24 여섯 번째 채점: 동마다 같은 호 번호 「402」가 4개 나와 어느 집인지 구분 못 함)."""
     unit, building = named.get("UNIT"), named.get("BUILDING")
+
     if unit and building and building not in unit:
         return f"{_with_suffix(building, '동')} {_with_suffix(unit, '호')}"
+
     return unit or (named.get("COMPLEX") if row_unit == "BUILDING" else None)
 
 
-# 금액 구성(2026-10-24 여섯 번째 채점: 분양가는 「기본 요금안」, 계약금·잔금은 「분양대금 납부 요금안」으로 나뉘어 한 집의 금액이 두 안처럼 보임).
+# 금액 구성(2026-10-24 여섯 번째 채점: 분양가는 「기본 요금안」, 계약금·잔금은 「분양대금 납부 요금안」으로 나뉘어 한 집의 금액이 두 안처럼 보임)
 # 같은 묶음·같은 대상에서 계약금·중도금·잔금의 합이 분양가(또는 보증금)와 같으면 그 금액들을 분양가 요금안으로 옮깁니다
 PART_KINDS = ("CONTRACT_PAYMENT", "BALANCE")
 WHOLE_KINDS = ("SALE_PRICE", "DEPOSIT")
@@ -1462,6 +1743,7 @@ WHOLE_KINDS = ("SALE_PRICE", "DEPOSIT")
 
 def _merge_payment_parts(group: dict[str, Any]) -> bool:
     plans: dict[str, list[dict[str, Any]]] = {}
+
     for price in group["prices"]:
         plans.setdefault(price.get("pricePlanId") or "", []).append(price)
 
@@ -1470,12 +1752,16 @@ def _merge_payment_parts(group: dict[str, Any]) -> bool:
         return (float(found[0].replace(",", "")), str(price.get("sourceUnit") or "")) if len(found) == 1 else None
 
     moved = False
+
     for part_id, parts in plans.items():
         if not parts or any(p.get("kind") not in PART_KINDS for p in parts):
             continue
+
         values = [amount(p) for p in parts]
+
         if any(v is None for v in values) or len({v[1] for v in values}) != 1:
             continue
+
         total, unit = sum(v[0] for v in values), values[0][1]
         stage, targets = parts[0].get("priceStage"), parts[0]["scope"]["targetGroups"]
         wholes = [
@@ -1488,15 +1774,18 @@ def _merge_payment_parts(group: dict[str, Any]) -> bool:
                 for p in items
             )
         ]
+
         if len(wholes) == 1:
             for price in parts:
                 price["pricePlanId"] = wholes[0]
+
             moved = True
+
     return moved
 
 
-# 본 공급표가 대상 둘 이상을 한 칸으로 합친 모집 수(「기관추천‧국가유공자」 16)는 대상마다 특별공급 세대수 표가 있으면 대상마다 나눕니다.
-# 합친 이름의 대상마다 표가 하나로 정해지고, 주택형마다 그 표들의 합계 행 수를 더한 값이 합친 수와 같을 때만입니다(맞지 않으면 그대로).
+# 본 공급표가 대상 둘 이상을 한 칸으로 합친 모집 수(「기관추천‧국가유공자」 16)는 대상마다 특별공급 세대수 표가 있으면 대상마다 나눕니다
+# 합친 이름의 대상마다 표가 하나로 정해지고, 주택형마다 그 표들의 합계 행 수를 더한 값이 합친 수와 같을 때만입니다(맞지 않으면 그대로)
 # 2026-11-09 23건 jbdc-16011: 본 표의 59A 16·59B 14·59C 30만 넣어, 기관추천·국가유공자로 나눈 정답표 값(8·7·15씩) 가운데 4개를 놓침
 TARGET_JOINER = re.compile(r"[‧·ㆍ・․,/]|및")
 
@@ -1504,18 +1793,26 @@ TARGET_JOINER = re.compile(r"[‧·ㆍ・․,/]|및")
 def _special_totals(table: Table) -> tuple[dict[tuple[int, str], int], tuple[str, ...]] | None:
     """주택형 열마다 합계 행의 수와 그 합계 행. 합계 행이 없거나 주택형 칸이 숫자(빈 칸 제외, 「-」는 0)가 아니면 None."""
     keyed = {i: key for i, key in ((i, _type_key(title)) for i, title in enumerate(table.columns)) if key}
+
     for row in table.rows:
         first = next((cell for cell in row if cell.strip()), "")
+
         if not SUBTOTAL.match("".join(first.split())):
             continue
+
         totals: dict[tuple[int, str], int] = {}
+
         for i, key in keyed.items():
             cell = row[i].strip() if i < len(row) else ""
             number = 0 if cell in {"-", "−", "–"} else _number(cell) if cell else None
+
             if number is None:
                 return None
+
             totals[key] = int(number)
+
         return totals, row
+
     return None
 
 
@@ -1524,50 +1821,68 @@ def _assign_tables(names: list[str], heads: dict[str, str]) -> dict[str, str] | 
     (「■ 기관추천 국가유공자 특별공급 세대수」처럼 둘 다 든 제목). 정해지지 않는 이름이 있으면 None."""
     found = {label: [name for name in names if name in head] for label, head in heads.items()}
     chosen: dict[str, str] = {}
+
     for label, matched in found.items():
         if len(matched) == 1:
             if matched[0] in chosen:
                 return None  # 한 대상에 표가 둘
+
             chosen[matched[0]] = label
+
     for name in names:
         if name not in chosen:
             rest = [label for label, matched in found.items() if name in matched and label not in chosen.values()]
+
             if len(rest) != 1:
                 return None
+
             chosen[name] = rest[0]
+
     return chosen
 
 
 def _split_combined_targets(groups: list[dict[str, Any]], specials: list[Table], quote: Any) -> None:
     heads: dict[str, tuple[str, str, dict[tuple[int, str], int], tuple[str, ...]]] = {}
+
     for table in specials:
         head = next((line for line in table.above if SPECIAL_SUPPLY in line), None)
         found = _special_totals(table)
+
         if head and found:
             heads[table.label] = ("".join(head.split()), head, *found)
+
     if not heads:
         return
+
     for group in groups:
         key = _type_key(group.get("housingTypeCode"))
+
         if key is None:
             continue
+
         for count in list(group["counts"]):
             targets = (count.get("scope") or {}).get("targetGroups") or []
+
             # 여러 묶음이 함께 쓰는 물량(병합 칸)은 한 수라 나누지 않습니다
             if count.get("kind") != "OFFERED" or len(targets) != 1 or not isinstance(count.get("value"), int) or count.get("allocationPoolId"):
                 continue
+
             names = [name for name in TARGET_JOINER.split("".join(targets[0].split())) if name]
             chosen = _assign_tables(names, {label: entry[0] for label, entry in heads.items()}) if len(names) >= 2 else None
             values = [heads[chosen[name]][2].get(key) for name in names] if chosen else [None]
+
             if None in values or sum(values) != count["value"]:
                 continue
+
             split = []
+
             for name, value in zip(names, values, strict=True):
                 _, head, _, row = heads[chosen[name]]
                 piece = {**count, "id": f"{count['id']}.{len(split) + 1}", "value": value}
                 piece["scope"] = _scope(group["id"], [name], count["scope"]["description"])
                 piece["quoteRefs"] = [quote(head), quote(_row_line(row))]
                 split.append(piece)
+
             at = group["counts"].index(count)
             group["counts"][at : at + 1] = split
 
@@ -1588,6 +1903,7 @@ def _type_names(group: dict[str, Any]) -> set[str]:
     lettered = {w.upper() for w in words if re.search(r"[A-Za-z]", w)}
     rest = _norm(" ".join(words[1:])).upper() if len(words) > 1 and re.fullmatch(r"\d+", words[0]) else ""
     shared = {f"{match[1]}{suffix}".upper() for match in SHARED_TYPES.finditer(raw) for suffix in [match[2], *TYPE_SEPARATOR.split(match[3].strip(" /·ㆍ,"))]}
+
     return {_norm(raw).upper(), *lettered, rest, *shared} - {""}
 
 
@@ -1601,8 +1917,10 @@ def _housing_number(group: dict[str, Any]) -> float | None:
         # 소수점 뒤에 공백이 낀 번호(PDF 글자 사이 공백)는 한 숫자입니다(2026-11-07 23건 대조 jbdc-16011: 모집 표 「059. 9288 A」가 59로 읽혀
         # 가격표 「059.9288A」(59.9288) 행이 모집 묶음에 붙지 않음)
         found = HOUSING_NUMBER.findall(SPLIT_DECIMAL.sub(r"\1.\2", text or ""))
+
         if found:
             return float(found[0])  # 「0039 (복층형)」「39㎡」「39 (일반형)」 → 39
+
     return group.get("exclusiveAreaSqm")
 
 
@@ -1611,27 +1929,35 @@ def _within_area_range(group: dict[str, Any], number: float) -> bool:
     (실측 LH 부산당감 50년 공공임대: 가격 12개가 모집 수 없는 묶음으로 따로 남음). 범위 안이고 정수 부분이 주택형 번호와 같아야 합니다."""
     span = group.get("exclusiveAreaRange")
     own = _housing_number(group)
+
     return bool(span) and own is not None and int(own) == int(number) and span["min"] <= number <= span["max"]
 
 
 def _move_prices(group: dict[str, Any], target: dict[str, Any], number: float | None) -> None:
     """가격만 있는 묶음(group)의 가격을 모집 묶음(target)에 옮겨 붙입니다. 가격의 id·scope·요금안 id는 target 것으로, 근거(quoteRefs)는 그대로."""
+
     # 면적 범위 안의 행: 면적마다 다른 임대 조건이므로 요금안을 면적으로 나눕니다. 단지 이름으로만 붙인 행(번호 없음)은 나누지 않습니다
     by_range = number is not None and _housing_number(target) != number
+
     # 그 묶음의 원래 가격과 같은 값만 거릅니다. 다른 행(층)에서 붙인 가격과 비교하면 층마다 같은 융자금이 둘째 층부터 빠졌음
     # (2026-10-24 다섯 번째 채점: 층별 5행 가격표의 융자금 16개 누락)
     seen = {(p["kind"], p["sourceAmount"], p["priceStage"], tuple(p["scope"]["targetGroups"])) for p in target["prices"] if not p.get("_attached")}
     floor = group.get("floor") or group.get("unitLabel")
     plans: dict[str, str] = {}
+
     for price in group["prices"]:
         groups_for_price = price["scope"]["targetGroups"] or target["scope"]["targetGroups"]
+
         if (price["kind"], price["sourceAmount"], price["priceStage"], tuple(groups_for_price)) in seen:
             continue  # 기본 임대 조건이 두 표에 되풀이된 경우
+
         suffix = f"-{_slug(str(number))}" if by_range else ""
         plan_id = plans.setdefault(price["pricePlanId"], f"{target['id']}.plan-{_slug(price['pricePlanId'])}{suffix}")
         description = f"전용 {number:g}㎡ {price['scope']['description']}" if by_range else price["scope"]["description"]
+
         if floor and floor not in description:
             description = f"{floor} {description}"  # 층·호 구간이 다른 요금안을 구분합니다
+
         target["prices"].append(
             {
                 **price,
@@ -1641,7 +1967,9 @@ def _move_prices(group: dict[str, Any], target: dict[str, Any], number: float | 
                 "pricePlanId": plan_id,
             }
         )
+
     target["quoteRefs"] = list(dict.fromkeys([*target["quoteRefs"], *group["quoteRefs"]]))
+
     if group.get("_unsplit"):
         target.setdefault("_unsplit", []).extend(group["_unsplit"])
 
@@ -1659,6 +1987,7 @@ def _attach_price_tables(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     with_counts = [g for g in groups if offered(g)]
     complexes = {_norm(g.get("_complex")) for g in groups} - {""}
     per_table: dict[str, set[str]] = {}
+
     for g in groups:
         per_table.setdefault(table_of(g), set()).add(_norm(g.get("_complex")))
 
@@ -1666,7 +1995,7 @@ def _attach_price_tables(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return len(complexes) <= 1 or not a or not b or a in b or b in a  # 이름 칸이 빈 행(병합 정보 없음)은 어느 단지와도 맞춤
 
     def single_complex(a: dict[str, Any], b: dict[str, Any]) -> bool:
-        # 표가 둘이고 각각 단지 하나뿐이면 이름이 조금 달라도 같은 단지(실측: 「충북혁신 A-4블록 (천년나무4)」 ↔ 「충북혁신4 (천년나무4)」).
+        # 표가 둘이고 각각 단지 하나뿐이면 이름이 조금 달라도 같은 단지(실측: 「충북혁신 A-4블록 (천년나무4)」 ↔ 「충북혁신4 (천년나무4)」)
         # 단, 이름의 핵심이 같아야 합니다. 표마다 단지가 하나뿐이라는 이유만으로 「하늘마을 B단지」 가격이 「가람마을 A단지」에 붙었음(재현 2026-10-20)
         return (
             len(per_table) == 2
@@ -1676,11 +2005,13 @@ def _attach_price_tables(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
         )
 
     kept: list[dict[str, Any]] = []
+
     for group in groups:
         # 대상이 정해지지 않은 대상 한정 요금표·주택형을 정하지 못한 행은 다른 표의 모집 묶음에 붙이지 않습니다(따로 남아 보류)
         if offered(group) or not group["prices"] or group.get("_scope_uncertain") or group.get("_type_ambiguous"):
             kept.append(group)
             continue
+
         number, name = _housing_number(group), _norm(group.get("_complex"))
         groups_of = set(group["scope"]["targetGroups"])
         targets = [
@@ -1693,6 +2024,7 @@ def _attach_price_tables(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
             # 대상 계층이 둘 다 적혀 있으면 맞아야 합니다(실측: 포항 전세보증금 표의 계층별 5행이 21A 묶음마다 모두 붙음)
             and _classes_match(groups_of, set(g["scope"]["targetGroups"]), group.get("_row_words"))
         ]
+
         if number is None and name:
             # 주택형·면적 없이 단지 이름으로만 행을 나눈 가격표: 다른 표에 같은 이름의 모집 묶음이 딱 하나면 그 묶음의 가격입니다
             # (2026-11-06 V2 5건 재측정 bmc-106: 단지별 모집표와 단지별 임대조건표가 나뉘어, 모집 묶음 4개는 가격 없이·가격 묶음 4개는 모집 수 없이
@@ -1705,22 +2037,29 @@ def _attach_price_tables(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 and _classes_match(groups_of, set(g["scope"]["targetGroups"]), group.get("_row_words"))
             ]
             targets = same_name if len(same_name) == 1 else []
+
         code = _norm(group.get("housingTypeCode")).upper()
         exact = [g for g in targets if code and _same_type(group, g)]
+
         if not exact and re.search(r"[A-Z]", code):
             # 가격 행이 글자까지 있는 주택형(「26C」)인데 똑같은 코드의 모집 묶음이 없으면, 숫자만 같은 다른 주택형(「26AB」)에는 붙이지 않습니다
             # (2026-10-24 일곱 번째 채점: 26C 고령자 가격이 26AB 묶음들에 붙어 위치 의심 156건). 코드가 숫자뿐인 묶음에는 붙입니다
             targets = [g for g in targets if not re.search(r"[A-Z]", _norm(g.get("housingTypeCode")).upper())]
+
         targets = exact or targets  # 주택형 코드가 똑같은 행이 있으면 그 행에만(59A·59A-1·59C가 모두 59.98)
         same = [g for g in targets if {_norm(x) for x in groups_of} == {_norm(x) for x in g["scope"]["targetGroups"]}]
         targets = same or targets  # 계층 이름이 똑같은 행이 있으면 그 행에만
+
         if len({_norm(g.get("_complex")) for g in targets} - {""}) > 1:
             targets = []  # 맞는 단지가 둘 이상이면 어느 단지 가격인지 정할 수 없어 붙이지 않습니다(가격 행은 따로 남아 사람이 확인)
+
         if not targets:
             kept.append(group)
             continue
+
         for target in targets:
             _move_prices(group, target, number)
+
     return kept
 
 
@@ -1767,29 +2106,41 @@ def _pair_by_row_codes(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     def pairs(p: dict[str, Any], c: dict[str, Any]) -> bool:
         if table_of(p) == table_of(c):
             return False
+
         if len(complexes) > 1 and _norm(p.get("_complex")) != _norm(c.get("_complex")):
             return False
+
         if not _classes_match(set(p["scope"]["targetGroups"]), set(c["scope"]["targetGroups"]), p.get("_row_words")):
             return False
+
         a, b = _housing_number(p), _housing_number(c)
+
         if a is not None and b is not None and int(a) != int(b):
             return False
+
         return bool((code(p) and code(p) in cells(c)) or (code(c) and code(c) in cells(p)))
 
     chosen: dict[int, dict[str, Any]] = {}
+
     for p in sources:
         found = [c for c in receivers if pairs(p, c)]
+
         if len(found) == 1:
             chosen[id(p)] = found[0]
+
     # 한 모집 묶음에 같은 표의 가격 행이 둘 이상 오면(층·구간별 행 등) 어느 행이 그 묶음의 기본 가격인지 몰라 모두 잇지 않습니다
     per_table = Counter((id(chosen[id(p)]), table_of(p)) for p in sources if id(p) in chosen)
     moved = set()
+
     for p in sources:
         target = chosen.get(id(p))
+
         if target is None or per_table[(id(target), table_of(p))] > 1:
             continue
+
         _move_prices(p, target, None)
         moved.add(id(p))
+
     return [g for g in groups if id(g) not in moved]
 
 
@@ -1815,24 +2166,33 @@ def _join_type_tables(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for group in groups:
         if has_area(group):
             continue
+
         donors = [d for d in groups if related(group, d) and has_area(d)]
+
         if len({(d.get("exclusiveAreaSqm"), json.dumps(d.get("exclusiveAreaRange"), sort_keys=True)) for d in donors}) == 1:
             group["exclusiveAreaSqm"], group["exclusiveAreaRange"] = donors[0].get("exclusiveAreaSqm"), donors[0].get("exclusiveAreaRange")
             group["quoteRefs"] = list(dict.fromkeys([*group["quoteRefs"], donors[0]["quoteRefs"][0]]))
+
     kept = []
+
     for group in groups:
         totals = group["counts"]
         flagged = group.get("_unsplit") or group.get("_type_ambiguous") or group.get("_scope_uncertain")
+
         if totals and all(c["kind"] == "TOTAL_HOUSING" for c in totals) and not group["scope"]["targetGroups"] and not group["prices"] and not flagged:
             parts = [p for p in groups if related(group, p) and p["scope"]["targetGroups"]]
             shares = [[c["value"] for c in p["counts"] if c["kind"] == "TOTAL_HOUSING" and not c.get("allocationPoolId")] for p in parts]
+
             if parts and all(len(s) == 1 for s in shares) and sum(s[0] for s in shares) == sum(c["value"] for c in totals):
                 continue
+
         kept.append(group)
+
     return kept
 
 
 CLASS_NOTE = re.compile(r"\([^)]*\)")
+
 # 같은 계층 안의 소득 유무 구분. 괄호 없이 칸을 나눠 적으면(「청 년」|「소득 有」) 대상이 「청 년 소득 有」로 이어져 계층 이름에 붙음
 # (2026-11-07 23건 대조 umca-4439: 모집 표 「청년」과 맞지 않아 「19A/B/C」 가격 16개가 모집 묶음에 붙지 않음)
 INCOME_PRESENCE = re.compile(r"소득\s*[有無]")
@@ -1849,12 +2209,16 @@ def _classes_match(a: set[str], b: set[str], words: set[str] | None = None) -> b
     a에 계층 낱말이 없으면(대상이 「소득 有」뿐) words(그 가격표 행의 이름 칸 낱말, 병합으로 이어받은 칸·열 의미를 답하지 않은 칸 포함)에
     b의 계층 낱말이 있을 때만 맞습니다. 2026-11-10 23건 유료 umca-4439: 열 의미 답이 병합된 「청 년」 열을 빼고 「소득 有·無」 열만 대상으로 답해
     가격 48개가 「청년」 모집 묶음에 붙지 않음(같은 표를 세 번 물어 두 번이 그렇게 답함). 행에 다른 계층 이름이 있으면 붙지 않습니다."""
+
     if not a or not b:
         return True
+
     words_a = set().union(*(_class_words(x) for x in a))
     words_b = set().union(*(_class_words(x) for x in b))
+
     if not words_a:
         return bool(words and words_b & words)
+
     return bool(words_a & words_b)
 
 
@@ -1875,6 +2239,7 @@ def has_counts(part: dict[str, Any]) -> bool:
 def structure_note(part: dict[str, Any]) -> str:
     names = complex_names(part)
     shown = ", ".join(names[:30]) or "(표에 단지 이름 칸 없음)"
+
     if has_counts(part):
         note = "공급 묶음(supplyGroups)은 프로그램이 공급표에서 직접 옮겼으므로 이 호출에서는 만들지 않습니다. "
     else:
@@ -1883,9 +2248,12 @@ def structure_note(part: dict[str, Any]) -> str:
             "공급·가격 표의 금액은 프로그램이 직접 옮겼습니다. 이 호출의 공급 묶음(supplyGroups)에는 원문의 주택형별 공급 호수·전용면적만 넣고 "
             "prices는 빈 배열로 둡니다. "
         )
+
     addresses = len(part.get("locations") or [])
+
     if addresses:
         note += f"첨부 목록의 주소 {addresses}곳은 프로그램이 위치로 만들었으므로 그 주소들의 위치는 만들지 않고, 목록 밖 위치(대상 지역 AREA 등)만 만듭니다. "
+
     return note + f"위치(locations)는 원문의 단지·주택마다 만들고, 단지 이름은 공급표의 이름을 그대로 씁니다: {shown}"
 
 
@@ -1899,6 +2267,7 @@ def merge_into_structure(table_part: dict[str, Any], part: dict[str, Any]) -> se
     코드 조각의 공급 묶음 앞으로 옮깁니다(코드가 이미 옮긴 금액은 그 묶음에서 뺌). 인용도 함께 옮깁니다.
     돌려주는 값: 코드가 만든 위치 ID(뒤 호출에 넘기는 구조 요약에서는 뺍니다)."""
     code_locations = table_part.pop("locations", None) or []
+
     if code_locations and isinstance(part.get("locations"), list):
         known = {_norm(loc["address"]): loc["id"] for loc in code_locations}
         rename = {
@@ -1906,45 +2275,59 @@ def merge_into_structure(table_part: dict[str, Any], part: dict[str, Any]) -> se
             for loc in part["locations"]
             if isinstance(loc, dict) and isinstance(loc.get("address"), str) and _norm(loc["address"]) in known
         }
+
         # 주소 없이 이름만 있는 AI 위치: 그 이름의 코드 위치(주택군 칸 이름)가 하나뿐이면 같은 단지로 합칩니다
         by_name: dict[str, list[dict[str, Any]]] = {}
         named: set[str] = set()  # 이름으로 합친 코드 위치: 뒤 호출의 구조 요약에 남겨 그 id를 쓰게 해요(AI 위치 id는 사라짐)
+
         for loc in code_locations:
             if _norm(loc.get("complexName")):
                 by_name.setdefault(_norm(loc["complexName"]), []).append(loc)
+
         for loc in part["locations"]:
             if not isinstance(loc, dict) or loc.get("id") in rename or isinstance(loc.get("address"), str) and loc["address"].strip():
                 continue
+
             hits = {id(c): c for n in {_norm(loc.get("complexName")), _norm(loc.get("buildingName"))} - {""} for c in by_name.get(n, [])}
+
             if len(by_name.get(_norm(loc.get("complexName")), [])) > 1 or len(hits) != 1:
                 continue
+
             [code] = hits.values()
             rename[loc["id"]] = code["id"]
             named.add(code["id"])
             code["kind"] = loc.get("kind") or code["kind"]
             code["buildingName"] = code.get("buildingName") or loc.get("buildingName")
             code["quoteRefs"] = list(dict.fromkeys([*code.get("quoteRefs", []), *(loc.get("quoteRefs") or [])]))
+
         part["locations"] = [loc for loc in part["locations"] if not (isinstance(loc, dict) and loc.get("id") in rename)]
         _rename_locations(part, rename)
         _move_quotes(table_part, part, code_locations, QUOTE_PREFIX)
         part["locations"].extend(code_locations)
         coverage = part.get("coverage")
+
         if isinstance(coverage, dict) and (coverage.get("locations") or {}).get("status") not in ("EXTRACTED", "PARTIAL"):
             coverage["locations"] = {"status": "EXTRACTED", "reason": None}
     else:
         code_locations, named = [], set()
+
     counted = has_counts(table_part)
     groups = part.pop("supplyGroups", None)  # 수량을 코드가 옮겼으면 이 호출에 묶음을 맡기지 않았으므로 버립니다(겹침 방지)
+
     if isinstance(groups, list) and groups and not counted:
         amounts = {DIGITS.sub("", p["sourceAmount"]) for g in table_part["supplyGroups"] for p in g["prices"]}
+
         for group in groups:
             if isinstance(group, dict) and isinstance(group.get("prices"), list):
                 group["prices"] = [p for p in group["prices"] if not (isinstance(p, dict) and DIGITS.sub("", str(p.get("sourceAmount"))) in amounts)]
+
         _move_quotes(part, table_part, groups, AI_QUOTE_PREFIX)
         table_part["supplyGroups"] = [*groups, *table_part["supplyGroups"]]
         coverage = part.get("coverage")
+
         if isinstance(coverage, dict):
             coverage.pop("supplyGroups", None)
+
     return {loc["id"] for loc in code_locations} - named
 
 
@@ -1972,14 +2355,19 @@ def _move_quotes(source: dict[str, Any], target: dict[str, Any], items: list[Any
         if isinstance(node, dict):
             if isinstance(node.get("quoteRefs"), list):
                 refs = []
+
                 for ref in node["quoteRefs"]:
                     if ref in quotes:
                         if prefix + ref not in have:
                             target_quotes.append({**quotes[ref], "ref": prefix + ref})
                             have.add(prefix + ref)
+
                         ref = prefix + ref
+
                     refs.append(ref)
+
                 node["quoteRefs"] = refs
+
             for value in node.values():
                 walk(value)
         elif isinstance(node, list):
@@ -1994,6 +2382,7 @@ def _norm(text: str | None) -> str:
 
 
 ALIAS = re.compile(r"\(([^)]*)\)")
+
 # 단지 이름에 흔히 붙는 일반 낱말. 이것만 같으면 같은 단지로 보지 않습니다
 GENERIC_COMPLEX_WORDS = re.compile(r"단지|마을|아파트|주택|블록|지구|행복|공공|임대|국민|영구|매입|전세")
 
@@ -2011,25 +2400,32 @@ def _same_core(a: str | None, b: str | None) -> bool:
     names_a = {_norm(x) for x in ALIAS.findall(a)} | {_norm(ALIAS.sub("", a))}
     names_b = {_norm(x) for x in ALIAS.findall(b)} | {_norm(ALIAS.sub("", b))}
     aliases = {_norm(x) for x in ALIAS.findall(a)} | {_norm(x) for x in ALIAS.findall(b)}
+
     if any(len(x) >= 2 and x in names_a and x in names_b for x in aliases):
         return True
+
     core_a, core_b = _core(a), _core(b)
     short, long = sorted((core_a, core_b), key=len)
+
     return len(short) >= 2 and short in long
 
 
 def link_locations(part: dict[str, Any], locations: list[dict[str, Any]]) -> None:
     """표의 단지 이름 ↔ 구조 호출의 위치. 이름이 맞는 곳이 하나면 그 위치, 단지가 하나뿐이면 모두 그 단지."""
     complexes = [loc for loc in locations if isinstance(loc, dict) and loc.get("kind") != "BUILDING"] or [loc for loc in locations if isinstance(loc, dict)]
+
     for group in part["supplyGroups"]:
         name = _norm(group.pop("_complex", None))
+
         if group.get("locationId"):
             continue  # 주소 칸으로 정한 위치, 구조 호출이 정한 위치
+
         found = [
             loc["id"]
             for loc in locations
             if isinstance(loc, dict) and name and any(n and (n in name or name in n) for n in (_norm(loc.get("complexName")), _norm(loc.get("buildingName"))))
         ]
+
         if len(set(found)) == 1:
             group["locationId"] = found[0]
         elif len(complexes) == 1:
@@ -2041,4 +2437,5 @@ def parse_mapping(raw: str) -> dict[str, Any] | None:
         value = json.loads(raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```"))
     except ValueError:
         return None
+
     return value if isinstance(value, dict) and isinstance(value.get("tables"), list) else None

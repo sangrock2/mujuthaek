@@ -22,6 +22,7 @@ ORPHAN_FOLLOW_UP = "원래 모집공고를 찾지 못한 후속 안내"  # 등�
 SCOPE_UNVERIFIED = "현재 또는 예정된 모집 일정을 확인하지 못함"
 
 SKIPPED, PENDING, DONE, FAILED = "SKIPPED", "PENDING", "DONE", "FAILED"
+
 # 처음 수집 개수 제한 (core/intake.py): 고르기 전까지 기다리는 글, 고를 때 빠져 쓰지 않는 글 (다시 큐에 넣지 않아요)
 HELD, IGNORED = "HELD", "IGNORED"
 
@@ -100,9 +101,11 @@ class Store(Protocol):
     # 수집 회차
     def start_run(self, source_code: str) -> UUID: ...
     def finish_run(self, run_id: UUID, status: str, new_count: int, warnings: list[str]) -> None: ...
+
     # 게시판 상태
     def board_state(self, source_code: str, board_key: str) -> BoardState: ...
     def save_board_state(self, source_code: str, board_key: str, state: BoardState) -> None: ...
+
     # 글
     def find_post(self, source_code: str, post_key: str) -> PostRow | None: ...
     def post_by_id(self, post_id: UUID) -> PostRow | None: ...
@@ -122,8 +125,10 @@ class Store(Protocol):
     def reopen_scope(self, post_id: UUID, status: str, reason: str | None) -> None: ...
     def mark_failed(self, post_id: UUID, error: str) -> None: ...
     def save_version(self, new: NewVersion) -> None: ...
+
     # 처음 수집 개수 제한: 고르기 전이면 None
     def intake(self, group: str) -> Intake | None: ...
+
     # 보관 기한 정리
     def expired_files(self, today: date, limit: int = 500) -> list[tuple[UUID, str]]: ...
     def mark_file_deleted(self, file_id: UUID) -> None: ...
@@ -137,8 +142,10 @@ POST_COLUMNS = (
 
 def _row_to_post(row) -> PostRow:
     values = list(row)
+
     if isinstance(values[8], str):
         values[8] = json.loads(values[8])
+
     return PostRow(*values)
 
 
@@ -178,6 +185,7 @@ class PostgresStore:
         row = self.conn.execute(
             "select last_list_hash, empty_runs from source_boards where source_code = %s and board_key = %s", (source_code, board_key)
         ).fetchone()
+
         return BoardState(*row) if row else BoardState()
 
     def save_board_state(self, source_code: str, board_key: str, state: BoardState) -> None:
@@ -242,12 +250,14 @@ class PostgresStore:
             "order by (status = 'PENDING') desc, posted_on desc nulls last, created_at limit %s",
             (source_code, board_key, MAX_ATTEMPTS, limit),
         ).fetchall()
+
         return [_row_to_post(r) for r in rows]
 
     def notices_posted_on(self, source_code: str, posted_on: date) -> list[PostRow]:
         rows = self.conn.execute(
             f"select {POST_COLUMNS} from raw_posts where source_code = %s and kind = 'NOTICE' and posted_on = %s", (source_code, posted_on)
         ).fetchall()
+
         return [_row_to_post(r) for r in rows]
 
     def recent_notices(self, source_code: str, limit: int = 300) -> list[PostRow]:
@@ -255,6 +265,7 @@ class PostgresStore:
             f"select {POST_COLUMNS} from raw_posts where source_code = %s and kind = 'NOTICE' order by posted_on desc nulls last limit %s",
             (source_code, limit),
         ).fetchall()
+
         return [_row_to_post(r) for r in rows]
 
     def requeue_open_posts(self, source_code: str, today: date, since_days: int) -> int:
@@ -268,6 +279,7 @@ class PostgresStore:
             "and (posted_on is null or posted_on >= %s)",
             (source_code, MAX_ATTEMPTS, today, date.min if since_days < 0 else today - timedelta(days=min(since_days, 90))),
         )
+
         return cursor.rowcount
 
     def orphan_follow_ups(self, source_code: str, since: date) -> list[PostRow]:
@@ -277,6 +289,7 @@ class PostgresStore:
             "and parent_post_id is null and last_error = %s and (posted_on is null or posted_on >= %s)",
             (source_code, ORPHAN_FOLLOW_UP, since),
         ).fetchall()
+
         return [_row_to_post(r) for r in rows]
 
     def link_follow_up(self, post_id: UUID, parent_post_id: UUID, status: str, reason: str | None) -> None:
@@ -290,6 +303,7 @@ class PostgresStore:
         row = self.conn.execute(
             "select version, content_hash from raw_post_versions where raw_post_id = %s order by version desc limit 1", (post_id,)
         ).fetchone()
+
         return (row[0], row[1]) if row else None
 
     def latest_files(self, post_id: UUID) -> list[SavedFile]:
@@ -301,6 +315,7 @@ class PostgresStore:
             "and f.s3_key is not null and f.deleted_at is null order by f.idx",
             (post_id, post_id),
         ).fetchall()
+
         return [SavedFile(*row) for row in rows]
 
     def mark_done(self, post_id: UUID) -> None:
@@ -327,12 +342,14 @@ class PostgresStore:
 
     def save_version(self, new: NewVersion) -> None:
         version_id = uuid7()
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             cur.execute(
                 "insert into raw_post_versions (id, raw_post_id, version, content_hash, body_text, meta, full_text, crawl_run_id) "
                 "values (%s, %s, %s, %s, %s, %s, %s, %s)",
                 (version_id, new.post.id, new.version, new.content_hash, new.body_text, self._json(new.meta), new.full_text, new.run_id),
             )
+
             for f in new.files:
                 file_id = uuid7()
                 cur.execute(
@@ -340,12 +357,15 @@ class PostgresStore:
                     "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (file_id, version_id, f.idx, f.name, f.role, f.download_url, f.file_hash, f.size_bytes, f.s3_key, f.stored_until, f.text_status),
                 )
+
                 if f.text:
                     cur.execute("insert into raw_texts (id, file_id, text) values (%s, %s, %s)", (uuid7(), file_id, f.text))
+
             cur.execute(
                 "update raw_posts set status = 'DONE', latest_version = %s, attempts = 0, last_error = null, updated_at = now() where id = %s",
                 (new.version, new.post.id),
             )
+
             if new.event is not None:
                 outbox.add(cur, new.event)
 
@@ -354,6 +374,7 @@ class PostgresStore:
         rows = self.conn.execute(
             "select id, s3_key from raw_files where stored_until < %s and s3_key is not null and deleted_at is null limit %s", (today, limit)
         ).fetchall()
+
         return [(r[0], r[1]) for r in rows]
 
     def mark_file_deleted(self, file_id: UUID) -> None:

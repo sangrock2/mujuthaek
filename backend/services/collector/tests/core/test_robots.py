@@ -37,8 +37,10 @@ def test_query_is_part_of_path():
 def _old_regex_match(pattern: str, path: str) -> bool:
     """예전 정규식 방식 (뜻 비교용). 겹치는 '*'가 많으면 역추적이 폭증해서 운영에서는 쓰지 않아요."""
     regex = re.escape(pattern).replace(r"\*", ".*")
+
     if regex.endswith(r"\$"):
         regex = regex[:-2] + "$"
+
     return re.match(regex, path) is not None
 
 
@@ -49,6 +51,7 @@ def test_glob_matcher_agrees_with_the_old_regex_semantics():
     ]
     paths = ["/", "/a", "/aa", "/ab", "/aab", "/aba", "/a$b", "/files/list.xls", "/files/list.xlsx",
              "/view.do?print=1", "/x/y/z", "/xyz", "/xzy", "/b", "/a/b/"]
+
     for pattern, path in itertools.product(patterns, paths):
         assert RobotRules._matches(pattern, path) == _old_regex_match(pattern, path), (pattern, path)
 

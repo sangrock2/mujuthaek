@@ -3,6 +3,7 @@ package kr.mujuthaek.api.user.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import kr.mujuthaek.api.user.security.config.LoginProperties;
 import org.junit.jupiter.api.Test;
 
 class LoginPropertiesTest {
@@ -15,16 +16,11 @@ class LoginPropertiesTest {
 
   @Test
   void extraOriginsAddedWithoutBlanksOrDuplicates() {
-    var props =
-        new LoginProperties(
-            "http://localhost:3000",
-            List.of(
-                "http://localhost:3200",
-                "",
-                " https://preview.mujuthaek.kr ",
-                "http://localhost:3000"));
-    assertThat(props.allowedOrigins())
-        .containsExactly(
-            "http://localhost:3000", "http://localhost:3200", "https://preview.mujuthaek.kr");
+    var props = new LoginProperties(
+        "http://localhost:3000",
+        List.of("http://localhost:3200", "", " https://preview.mujuthaek.kr ", "http://localhost:3000")
+    );
+
+    assertThat(props.allowedOrigins()).containsExactly("http://localhost:3000", "http://localhost:3200", "https://preview.mujuthaek.kr");
   }
 }

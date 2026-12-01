@@ -30,6 +30,7 @@ def test_send_posts_json_text_with_short_timeout(monkeypatch):
         sent.append(
             (request.full_url, request.get_method(), json.loads(request.data), request.headers["Content-type"], timeout)
         )
+
         return FakeResponse(200)
 
     monkeypatch.setattr(slack.urllib.request, "urlopen", fake_urlopen)
@@ -50,14 +51,17 @@ def test_failures_raise_slack_error_without_the_webhook_address(monkeypatch, err
         raise error
 
     monkeypatch.setattr(slack.urllib.request, "urlopen", broken)
+
     with pytest.raises(SlackError) as raised:
         SlackNotifier(URL).send("x")
+
     assert "secretToken" not in str(raised.value) and raised.value.__cause__ is None
     assert raised.value.__suppress_context__  # 원래 예외(주소가 들어 있을 수 있음)를 이어 붙이지 않아요
 
 
 def test_non_2xx_status_raises(monkeypatch):
     monkeypatch.setattr(slack.urllib.request, "urlopen", lambda request, timeout: FakeResponse(500))
+
     with pytest.raises(SlackError, match="500"):
         SlackNotifier(URL).send("x")
 
@@ -68,8 +72,10 @@ def test_without_url_send_is_a_no_op_with_one_warning(monkeypatch, caplog):
 
     monkeypatch.setattr(slack.urllib.request, "urlopen", must_not_call)
     notifier = SlackNotifier(None, env_name="SLACK_WEBHOOK_URL")
+
     with caplog.at_level(logging.WARNING, logger="mujuthaek_platform.slack"):
         assert notifier.send("a") is False and notifier.send("b") is False
+
     assert not notifier.enabled
     assert len(caplog.records) == 1 and "SLACK_WEBHOOK_URL" in caplog.records[0].getMessage()
 
@@ -168,7 +174,8 @@ def test_quiet_alerts_escape_title_and_detail_and_keep_the_code_block_closed(mon
     secret = "example-private-key+/=123"
     monkeypatch.setenv("DATA_GO_KR_SERVICE_KEY", secret)
     alerts = QuietAlerts(Fake("https://example.invalid/hook"), "collector", environment="prod")
-    # 크롤링한 제목이 코드 블록을 닫고 채널 전체 호출·링크를 넣으려 함.
+
+    # 크롤링한 제목이 코드 블록을 닫고 채널 전체 호출·링크를 넣으려 함
     # 비밀 값은 내용 상한(2,000자) 경계에 걸쳐 있어요(1991~2016번째 글자): 잘린 앞부분도 남지 않아야 해요
     head = "[P1] ```\n<!channel> <https://evil.example|여기> & 제목\n"
     detail = head + "가" * (1991 - len(head)) + secret

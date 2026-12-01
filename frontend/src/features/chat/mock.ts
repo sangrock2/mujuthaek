@@ -13,7 +13,7 @@ export const mockChatRoom = (noticeId: string): ChatRoom => ({
 
 const base = { likedByMe: false, mine: false, parent: null, status: "VISIBLE" } as const;
 
-/** 최신순 (백엔드와 같은 순서) */
+// 최신순 (백엔드와 같은 순서)
 export const mockChatPage = (noticeId: string): ChatPage => ({
   items: [
     {

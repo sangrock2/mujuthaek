@@ -1,4 +1,4 @@
-// 화면용 예시 데이터 (디자인 WebDetail · WebDetailUnits · MDetail · MDetailUnits). 실제 값은 API에서 받아요.
+// 화면용 예시 데이터 (디자인 WebDetail · WebDetailUnits · MDetail · MDetailUnits). 실제 값은 API에서 받아요
 import type { Verdict } from "@/shared/ui/Badge";
 import {
   happyHousingDoc,
@@ -11,18 +11,18 @@ import {
 export type NoticeFact = { label: string; value: string };
 
 export type NoticeEligibility = {
-  /** PC 문구 */
+  // PC 문구
   label: string;
-  /** 모바일 문구(짧은 버전) */
+  // 모바일 문구(짧은 버전)
   shortLabel: string;
-  /** met: 충족 · input: 정보를 넣어야 확인돼요 */
+  // met: 충족 · input: 정보를 넣어야 확인돼요
   status: "met" | "input";
 };
 
 export type NoticeRankTier = {
   rank: number;
   desc: string;
-  /** mine: 내 순위 · no: 해당 안 됨 · check: 확인 필요 · none: 표시 없음 */
+  // mine: 내 순위 · no: 해당 안 됨 · check: 확인 필요 · none: 표시 없음
   state: "mine" | "no" | "check" | "none";
 };
 
@@ -30,23 +30,23 @@ export type NoticeRanking = {
   myRank: number;
   reason: string;
   tiers: NoticeRankTier[];
-  /** 같은 순위 안에서 뽑는 방법 */
+  // 같은 순위 안에서 뽑는 방법
   tieBreak: "추첨" | "배점";
   sourcePage: number;
 };
 
-/** 지도 위 위치(%) */
+// 지도 위 위치(%)
 export type MapPoint = { x: number; y: number };
 
 export type NoticeUnit = MapPoint & {
   id: string;
   name: string;
-  /** 호 표기 (예: A동 214호). 단지별로 묶어 보여줄 때 */
+  // 호 표기 (예: A동 214호). 단지별로 묶어 보여줄 때
   label?: string;
   siteName?: string;
-  /** 가격 대상이 여럿이면 대상별 보증금·월세. depositWon은 준비할 돈 계산용 (실제 API에서만) */
+  // 가격 대상이 여럿이면 대상별 보증금·월세. depositWon은 준비할 돈 계산용 (실제 API에서만)
   prices?: { target: string; deposit: string; rent: string; depositWon?: number | null }[];
-  /** 모바일 지도 말풍선용 짧은 이름 */
+  // 모바일 지도 말풍선용 짧은 이름
   short?: string;
   addr?: string;
   type: string;
@@ -54,19 +54,19 @@ export type NoticeUnit = MapPoint & {
   floor: string;
   elevator?: string;
   deposit: string;
-  /** 보증금 (원). 준비할 돈을 이 집 보증금으로 계산할 때 써요 (실제 API에서만, 모르면 null) */
+  // 보증금 (원). 준비할 돈을 이 집 보증금으로 계산할 때 써요 (실제 API에서만, 모르면 null)
   depositWon?: number | null;
   rent: string;
   station: string;
-  /** 모바일 목록용 짧은 표기 */
+  // 모바일 목록용 짧은 표기
   stationShort?: string;
-  /** 모바일 지도에서 위치가 다르면 */
+  // 모바일 지도에서 위치가 다르면
   mobilePos?: MapPoint;
-  /** true: 내 조건으로 신청 가능 · false: 다른 대상 */
+  // true: 내 조건으로 신청 가능 · false: 다른 대상
   ok: boolean;
-  /** 단지·건물 (sites[].id). 실제 API에서만 */
+  // 단지·건물 (sites[].id). 실제 API에서만
   siteId?: string;
-  /** 단지 생활권 총점. 실제 API에서만 */
+  // 단지 생활권 총점. 실제 API에서만
   lifeScore?: number;
   otherTarget: string;
   prep: string;
@@ -74,34 +74,34 @@ export type NoticeUnit = MapPoint & {
 
 type NoticeBase = {
   id: string;
-  /** 목업 판정 (실제 판정은 POST /eligibility/notices/{id}/evaluate) */
+  // 목업 판정 (실제 판정은 POST /eligibility/notices/{id}/evaluate)
   verdict: Verdict;
   dday: number;
-  /** 마감 표시를 바꿀 때 (상시 · 접수 예정 · 마감). 없으면 "마감 D-n" */
+  // 마감 표시를 바꿀 때 (상시 · 접수 예정 · 마감). 없으면 "마감 D-n"
   dueLabel?: string;
   tags: string[];
   title: string;
   meta: string;
-  /** 공고 원문을 낸 기관(버튼 문구에 써요) */
+  // 공고 원문을 낸 기관(버튼 문구에 써요)
   agency: string;
   facts: NoticeFact[];
-  /** 목업 판정 */
+  // 목업 판정
   eligibility: NoticeEligibility[];
-  /** 순위로 뽑는 공고만 (선착순 · 추첨만 하는 공고는 없어요) */
+  // 순위로 뽑는 공고만 (선착순 · 추첨만 하는 공고는 없어요)
   ranking?: NoticeRanking;
-  /** 공고 원문을 목차별로 정리한 내용 */
+  // 공고 원문을 목차별로 정리한 내용
   doc: NoticeDoc;
 };
 
-/** 단지 하나의 생활권 총점. 항목 점수·가까운 시설은 areaId로 따로 불러와요 (GET /areas/sites/{areaId}) */
+// 단지 하나의 생활권 총점. 항목 점수·가까운 시설은 areaId로 따로 불러와요 (GET /areas/sites/{areaId})
 export type NoticeLifeSite = {
-  /** sites[].id */
+  // sites[].id
   id: string;
-  /** area 위치 ID. 아직 위치를 못 찾았으면 null */
+  // area 위치 ID. 아직 위치를 못 찾았으면 null
   areaId: string | null;
   name: string;
   score: number;
-  /** 세권 태그 이름 (역세권 · 숲세권 …) */
+  // 세권 태그 이름 (역세권 · 숲세권 …)
   tags: string[];
 };
 
@@ -115,7 +115,7 @@ export type NoticeBenefit = {
 export type NoticeMoney = {
   type: string;
   deposit: string;
-  /** 받을 수 있는 대출이 없으면 대출 줄을 숨겨요 */
+  // 받을 수 있는 대출이 없으면 대출 줄을 숨겨요
   loanName?: string;
   loanShortName?: string;
   loan?: string;
@@ -123,21 +123,21 @@ export type NoticeMoney = {
   note: string;
 };
 
-/** 일반 공고: 주택형별 임대 조건(doc.housing) + (있으면) 블록별 공급 주택 */
+// 일반 공고: 주택형별 임대 조건(doc.housing) + (있으면) 블록별 공급 주택
 export type StandardNotice = NoticeBase & {
   kind: "standard";
-  /** 단지 안 블록별 공급 주택. 없으면 목록·지도 칸을 숨겨요 */
+  // 단지 안 블록별 공급 주택. 없으면 목록·지도 칸을 숨겨요
   units?: NoticeUnit[];
-  /** 목업 준비할 돈 (실제는 판정 응답의 주택형별 준비할 돈) */
+  // 목업 준비할 돈 (실제는 판정 응답의 주택형별 준비할 돈)
   money?: NoticeMoney;
-  /** 생활권 점수가 아직 없으면 칸을 숨겨요. 단지가 여럿이면 score는 가장 높은 단지, min은 가장 낮은 단지 (높은 순 sites) */
+  // 생활권 점수가 아직 없으면 칸을 숨겨요. 단지가 여럿이면 score는 가장 높은 단지, min은 가장 낮은 단지 (높은 순 sites)
   life?: { score: number; min: number; sites: NoticeLifeSite[] };
   benefitArea?: string;
-  /** 혜택 판정이 아직 없으면 칸을 숨겨요 */
+  // 혜택 판정이 아직 없으면 칸을 숨겨요
   benefits?: NoticeBenefit[];
-  /** 단지·건물 위치 (실제 API). 좌표를 모르면 lat·lng가 null */
+  // 단지·건물 위치 (실제 API). 좌표를 모르면 lat·lng가 null
   sites?: NoticeSite[];
-  /** 호별 주택목록이 있는지 (실제 API: GET /notices/{id}/units로 받아요) */
+  // 호별 주택목록이 있는지 (실제 API: GET /notices/{id}/units로 받아요)
   hasUnits?: boolean;
 };
 
@@ -146,11 +146,11 @@ export type NoticeSite = {
   name: string;
   lat: number | null;
   lng: number | null;
-  /** 생활권 총점 (아직 없으면 없음) */
+  // 생활권 총점 (아직 없으면 없음)
   lifeScore?: number;
 };
 
-/** 주택목록(엑셀)이 붙은 공고 */
+// 주택목록(엑셀)이 붙은 공고
 export type UnitListNotice = NoticeBase & {
   kind: "units";
   units: NoticeUnit[];
@@ -231,6 +231,7 @@ const blockUnit = (
     "36B": { area: "36.8㎡", deposit: "3,300만 원", rent: "25만 원", prep: "1,320만 원" },
     "44C": { area: "44.1㎡", deposit: "4,000만 원", rent: "30만 원", prep: "1,600만 원" },
   };
+
   return {
     id,
     name,
@@ -448,7 +449,7 @@ const youthPurchase: Omit<UnitListNotice, "id"> = {
   ],
 };
 
-/** 실제 추출 데이터로 만든 예시: 선착순 · 순위 없음 · 원문 PDF 있음 */
+// 실제 추출 데이터로 만든 예시: 선착순 · 순위 없음 · 원문 PDF 있음
 const parkville: Omit<StandardNotice, "id"> = {
   kind: "standard",
   verdict: "ok",

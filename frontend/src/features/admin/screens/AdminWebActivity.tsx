@@ -78,13 +78,19 @@ export function AdminWebActivity() {
   const [who, setWho] = useState("");
   const { data, isPending, isError } = useAdminActivity(days);
   const items = data?.items ?? [];
+
   // 처리한 관리자는 회원 ID로 남아 있어서 이름을 찾아요
   const ids = [...new Set(items.map((i) => i.by).filter((b): b is string => !!b && UUID.test(b)))];
+
   // 이름 조회 권한이 없으면(403) users가 비어 있고, 아래에서 회원 ID 앞부분으로 보여요
   const { data: users } = useAdminUserNames(ids);
   const nameOf = (by: string | null) => {
-    if (!by) return "알 수 없음";
+    if (!by) {
+      return "알 수 없음";
+    }
+
     const u = users?.find((x) => x.id === by);
+
     return u ? (u.nickname ?? "이름 없는 관리자") : UUID.test(by) ? `${by.slice(0, 8)}…` : by;
   };
   const people = [...new Set(items.map((i) => nameOf(i.by)))].sort();
@@ -125,6 +131,7 @@ export function AdminWebActivity() {
                 g.key === "all"
                   ? items.length
                   : items.filter((i) => GROUP_OF[i.kind] === g.key).length;
+
               return (
                 <button
                   key={g.key}
@@ -177,6 +184,7 @@ export function AdminWebActivity() {
         <ol className="m-0 flex list-none flex-col p-0">
           {list.map((i: ActivityItem, n) => {
             const a = ACTION[i.action] ?? { label: i.action, cls: "bg-fill text-text" };
+
             return (
               <li
                 key={`${i.kind}-${i.at}-${n}`}

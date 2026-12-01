@@ -23,6 +23,7 @@ def material():
     data = merged_table_pdf()
     event = copy.deepcopy(raw_event())
     event["payload"]["files"] = [attachment("notice.pdf", data)]
+
     return build_intake(event, InMemorySourceReader(files={"raw/x/notice.pdf": data}), table_labels=True).material
 
 
@@ -121,8 +122,10 @@ def test_shared_count_cell_becomes_one_pool_and_conversion_rows_split_by_sign():
 
 def structure_answer(source, sections=("notice", "locations")):
     part = ai_part(example("housing"), sections)
+
     for quote in part["quotes"]:
         quote["documentId"] = source.text_document_id  # 인용 문서 ID는 이 자료의 ID만 허용됩니다
+
     return json.dumps(part, ensure_ascii=False)
 
 
@@ -192,6 +195,7 @@ def test_conversion_cell_holding_up_and_down_amounts_is_split_by_both_signs():
         ]
     }
     [group] = st.build_part([table], mapping, "pdf-text")["supplyGroups"]
+
     # 「(+) -」 쪽 금액(12,614 / 57,810)은 기본과 같아 증액 전환이 없는 것이므로 증액안을 만들지 않습니다(2026-10-24 네 번째 채점)
     assert [(p["kind"], p["sourceAmount"], p["priceStage"]) for p in group["prices"]] == [
         ("DEPOSIT", "12,614", "STANDARD"),
@@ -327,6 +331,7 @@ def test_price_rows_named_only_by_complex_attach_to_the_one_count_group_of_that_
         counts = st.Table("1-1", 1, "모집 현황", count_rows[0], count_rows, tuple(tuple(range(3 * r, 3 * r + 3)) for r in range(len(count_rows))))
         lease_rows = (("단지명", "임대보증금(원)", "월임대료(원)"), ("동삼2", "2,160,000", "42,800 ~49,600"), ("다대4", "2,150,000", "47,900"))
         lease = st.Table("2-1", 2, "임대조건", lease_rows[0], lease_rows, tuple(tuple(range(3 * r, 3 * r + 3)) for r in range(len(lease_rows))))
+
         return [counts, lease]
 
     mapping = {
@@ -376,6 +381,7 @@ def test_price_row_listing_several_types_or_with_split_decimal_attaches_to_its_c
                 {"table": "2-1", "role": "SUPPLY", "rowUnit": "HOUSING_TYPE", "complex": None, "columns": [column(1, "HOUSING_TYPE"), *prices]},
             ]
         }
+
         return [(g["housingTypeCode"], len(g["prices"])) for g in st.build_part(tables, mapping, "pdf-text")["supplyGroups"]]
 
     assert build(("19A", "19B", "19C", "26A"), "19A/B/C") == [("19A", 2), ("19B", 2), ("19C", 2), ("26A", 0)]
@@ -447,6 +453,7 @@ def test_a_price_row_whose_target_is_only_income_presence_finds_its_class_in_the
         ]
     }
     groups = st.build_part([counts, lease], mapping, "pdf-text")["supplyGroups"]
+
     # 고령자 행은 「청년」 묶음에 붙지 않고 고령자 묶음에만(행 이름 칸의 계층이 다름)
     assert [(g["housingTypeCode"], g["scope"]["targetGroups"], sorted(p["sourceAmount"] for p in g["prices"])) for g in groups] == [
         ("19A", ["청년"], ["23,720,000", "25,120,000"]),
@@ -495,8 +502,10 @@ def test_price_table_without_row_names_is_reported_instead_of_skipped_silently()
     [group] = part["supplyGroups"]
     assert (group["housingTypeCode"], [c["value"] for c in group["counts"]]) == ("39A", [19]) and st.ISSUES_KEY not in part
     plans = {}
+
     for p in group["prices"]:
         plans.setdefault(p["pricePlanId"], []).append((p["scope"]["targetGroups"], p["kind"], p["sourceAmount"]))
+
     assert sorted(plans.values()) == [
         [(["1구간 (~30%)"], "DEPOSIT", "16,240,000"), (["1구간 (~30%)"], "MONTHLY_RENT", "130,700")],
         [(["2구간 (~50%)"], "DEPOSIT", "18,560,000"), (["2구간 (~50%)"], "MONTHLY_RENT", "149,300")],
@@ -515,7 +524,7 @@ def test_price_table_without_row_names_is_reported_instead_of_skipped_silently()
 
 
 def test_stacked_conversion_lines_beside_a_titled_tier_table_join_its_rows():
-    # 2026-11-07 bmc-75: 「[39A] 구간별 임대조건」 표 오른쪽에 「임차인 선택사항」 화살표만 사이에 두고 「상호전환 시 임대조건」 표가 따로 읽힘.
+    # 2026-11-07 bmc-75: 「[39A] 구간별 임대조건」 표 오른쪽에 「임차인 선택사항」 화살표만 사이에 두고 「상호전환 시 임대조건」 표가 따로 읽힘
     # 구간마다 (-)·(+)·(+) 세 줄이 점선이라 칸마다 금액 셋으로 붙었고 표 제목에 주택형이 없어 빈 묶음 12개(메모)·전환 가격 72개가 빠짐
     count_rows = (("주택형", "모집"), ("39A", "19"), ("59B", "80"))
     tier_rows = (("구간", "임대보증금(원)", "월임대료(원)"), ("1구간 (~30%)", "16,240,000", "130,700"), ("2구간 (~50%)", "18,560,000", "149,300"))
@@ -531,9 +540,11 @@ def test_stacked_conversion_lines_beside_a_titled_tier_table_join_its_rows():
         st.Table("9-3", 9, "임차인 선택사항", head, switch_rows, None, above=("선택사항", "임차인"), beside="9-2"),
     ]
     switch = [column(1, "CONVERSION_LIMIT", unit="원")]
+
     for n, kind in ((2, "DEPOSIT"), (3, "MONTHLY_RENT")):  # 지시 v8 답 그대로: 가격 열마다 감액·증액·최대 증액 세 번
         stages = (("보증금 감액", "CONVERSION_DEPOSIT_DOWN"), ("보증금 증액", "CONVERSION_DEPOSIT_UP"), ("보증금 최대 증액", "CONVERSION_DEPOSIT_UP"))
         switch += [column(n, "PRICE", pk=kind, unit="원", plan=plan, stage=stage) for plan, stage in stages]
+
     tier_prices = [column(2, "PRICE", pk="DEPOSIT", unit="원", stage="STANDARD"), column(3, "PRICE", pk="MONTHLY_RENT", unit="원", stage="STANDARD")]
     answers = {
         "3-1": [column(1, "HOUSING_TYPE"), column(2, "COUNT", ck="OFFERED")],
@@ -545,8 +556,10 @@ def test_stacked_conversion_lines_beside_a_titled_tier_table_join_its_rows():
     type_39a, type_59b = part["supplyGroups"]
     assert (type_39a["housingTypeCode"], type_59b["prices"]) == ("39A", []) and st.ISSUES_KEY not in part
     plans: dict[str, list[tuple]] = {}
+
     for p in type_39a["prices"]:
         plans.setdefault(p["pricePlanId"], []).append((p["scope"]["targetGroups"], p["priceStage"], p["scope"]["description"], p["sourceAmount"]))
+
     down, up, tier = "CONVERSION_DEPOSIT_DOWN", "CONVERSION_DEPOSIT_UP", ["1구간 (~30%)"]  # 구간 이름은 왼쪽 표의 것(같은 대상의 기본안과 비교)
     assert len(plans) == 8 and [v for v in plans.values() if v[0][0] == tier] == [
         [(tier, "STANDARD", "기본 요금안입니다.", "16,240,000"), (tier, "STANDARD", "기본 요금안입니다.", "130,700")],
@@ -580,6 +593,7 @@ def test_table_beside_the_previous_one_only_across_a_short_connector():
             {"type": "table", "id": "9-3", "columns": ["임대보증금(원)", "구간"], "rows": [["11,360,000", "1 구 간"]], "cells": None},
         ]
         source = replace(material(), pdf_pages=[{"pages": [{"page": 9, "blocks": blocks}]}], sheets=())
+
         return [t.beside for t in st.candidates(source)]
 
     assert besides("\n임차인\n선택사항") == [None, "9-2"] and besides("") == [None, "9-2"]
@@ -733,6 +747,7 @@ def test_price_table_rows_attach_to_count_groups_and_loose_answers_still_map():
     part = st.build_part([counts, rents, conversion], mapping, "pdf-text")
     flat, duplex = part["supplyGroups"]  # 가격표 행은 따로 남지 않고 두 모집 묶음에 붙음
     assert [(c["value"], c["scope"]["targetGroups"]) for c in flat["counts"]] == [(6, ["일반공급"]), (2, ["우선공급"])]  # 총 세대수 92는 붙이지 않음
+
     for group in (flat, duplex):
         assert [(p["kind"], p["sourceAmount"], p["priceStage"]) for p in group["prices"]] == [
             ("DEPOSIT", "44,000", "STANDARD"),
@@ -744,6 +759,7 @@ def test_price_table_rows_attach_to_count_groups_and_loose_answers_still_map():
         ]
         plans = [p["pricePlanId"] for p in group["prices"]]
         assert len(set(plans)) == 3 and all(p.startswith(group["id"]) for p in plans)  # 묶음마다 자기 요금안 ID
+
     assert {q["ref"] for q in part["quotes"]} >= set(flat["quoteRefs"])
 
 
@@ -901,10 +917,12 @@ def test_unit_rows_count_only_the_units_named_in_the_supply_scale_line():
         st.offered_units("□ 공급호수 : 10호(101호 등)") == set() and st.offered_units("□ 공급호수 : 3호(101호, 102호)") == set()
     )  # 줄였거나 수가 다르면 안 셈
     assert st.offered_units("□ 공급세대 : 25세대(지하철 6호선 인근)") == set()
+
     # 2026-11-10 코드 검토: 끝에만 「호」를 붙인 목록과 수 없이 호실만 적은 줄도 읽음(예전엔 못 읽어 표의 모든 호실을 모집 1로 셈)
     assert st.offered_units("□ 공급호수 : 2호 (101, 202호)") == {"101", "202"}
     assert st.offered_units("□ 공급호실 - 101호, 202호\n□ 위치") == {"101", "202"}
     assert st.offered_units("□ 공급호실 : 101호, 202호 외") == set() and st.offered_units("□ 공급호실 : 101호, 202호 등") == set()
+
     # 재검토: 이미 공급한·뜻이 갈리는 호실 목록은 이번 모집 호실이 아님. 다른 낱말이 붙은 「추가모집 호실」은 그대로
     assert st.offered_units("□ 기공급호실 : 301호, 302호") == set() and st.offered_units("□ 미공급호실 : 101호") == set()
     assert st.offered_units("□ 기공급세대 : 2호(301호, 302호)") == set()
@@ -1040,6 +1058,7 @@ def conversion_prices(limit, deposit_cell, rent_cell, columns=UP_COLUMNS):
     table = st.Table("9-1", 9, "임대조건", CONVERSION_HEAD, rows, (tuple(range(6)), tuple(range(6, 12))))
     part = st.build_part([table], conversion_mapping("9-1", columns), "pdf-text")
     [group] = part["supplyGroups"]
+
     return [(p["kind"], p["sourceAmount"], p["priceStage"]) for p in group["prices"][2:]], part
 
 
@@ -1054,11 +1073,13 @@ def test_two_amount_cell_is_split_by_arrow_and_word_signs_in_written_order():
     assert conversion_prices("↑ 10,000 ↓ 5,000", "30,000 15,000", "250,000 350,000")[0] == expected
     assert conversion_prices("▲10,000 ▼5,000", "30,000 15,000", "250,000 350,000")[0] == expected
     assert conversion_prices("+10,000 -5,000", "30,000 15,000", "250,000 350,000")[0] == expected
+
     # 감액이 먼저 적혀 있으면 첫 금액이 감액안입니다
     reversed_order = conversion_prices("감액 5,000 증액 10,000", "15,000 30,000", "350,000 250,000")[0]
     assert sorted(reversed_order) == sorted(expected)
     assert st._sign_lines("(+) - (-) 10,000") == [("(+)", False), ("(-)", True)]  # 가운데 맨 「-」는 빈 값이라 표시가 아님
     assert st._sign_lines("10,000") == [] and st._sign_lines("↑ 10,000") == [("(+)", True)]
+
     # 한도 칸의 표시 수와 칸의 금액 수가 다르면 나누지 않습니다(표시 하나에 금액 둘)
     assert conversion_prices("↑ 10,000", "30,000 15,000", "250,000 350,000")[0] == []
 
@@ -1092,6 +1113,7 @@ def test_two_amount_cell_without_both_signs_is_reported_not_dropped_silently():
     [issue] = part[st.ISSUES_KEY]
     assert issue["code"] == "SUPPLY_PRICE_MISSING" and issue["supplyGroupId"] == part["supplyGroups"][0]["id"]
     assert "30,000 15,000" in issue["description"]
+
     # 나눌 수 있으면 이슈가 없습니다
     assert st.ISSUES_KEY not in conversion_prices("↑ 10,000 ↓ 5,000", "30,000 15,000", "250,000 350,000")[1]
 
@@ -1183,6 +1205,7 @@ def test_count_of_joined_targets_is_split_by_the_special_supply_table_of_each_ta
     merit = part["supplyGroups"][0]["counts"][1]
     assert [texts[ref] for ref in merit["quoteRefs"]] == ["■ 기관추천 국가유공자 특별공급 세대수(30)", "| 합 계 |  |  | 30 | 8 | 7 | 15 |"]
     assert len({c["id"] for g in part["supplyGroups"] for c in g["counts"]}) == 5  # 나눈 수도 ID가 겹치지 않음
+
     # 대상마다 표가 하나로 정해지지 않으면(두 표 제목이 모두 두 이름을 담음) 나누지 않음
     assert st._assign_tables(["기관추천", "국가유공자"], {"a": "기관추천국가유공자특별공급", "b": "기관추천·국가유공자특별공급"}) is None
     assert st._assign_tables(["기관추천", "국가유공자"], {"a": "■기관추천특별공급", "b": "■기관추천국가유공자특별공급"}) == {"기관추천": "a", "국가유공자": "b"}

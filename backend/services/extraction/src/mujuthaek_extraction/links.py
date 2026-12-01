@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 MAX_LINK_CHARS = 2000
+
 # scheme 없이 도메인으로 시작하는 주소: 마지막 이름이 글자(최상위 도메인)여야 해요(「3.14」「1.5배」는 주소가 아니에요)
 BARE_HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})(?::\d{1,5})?(?:[/?#].*)?", re.IGNORECASE)
 HOST_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*")  # 한글 도메인(IDN)도 받아요. %·@ 같은 글자는 안 돼요
@@ -31,37 +32,50 @@ def _unsafe(char: str) -> bool:
 
 def _public_host(host: str) -> bool:
     host = host.rstrip(".")
+
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
         address = None
+
     if address is not None:
         return address.is_global and not address.is_multicast
+
     if host == "localhost" or host.endswith(".localhost"):
         return False
+
     # 마지막 이름이 숫자·16진수면 브라우저는 IPv4로 읽어요(http://2130706433/ = 127.0.0.1). 점 네 개 꼴이 아닌 숫자 호스트는 받지 않아요
     if NUMERIC_LABEL.fullmatch(host.rsplit(".", 1)[-1]):
         return False
+
     return bool(HOST_NAME.fullmatch(host))
 
 
 def public_link(value: Any) -> str | None:
     """사람에게 보여 줄 수 있는 http(s) 주소면 그 주소(scheme은 소문자, 앞뒤 공백 없음), 아니면 None."""
+
     if not isinstance(value, str):
         return None
+
     url = value.strip()
+
     if not url or len(url) > MAX_LINK_CHARS or any(_unsafe(c) for c in url):
         return None
+
     if "://" not in url and BARE_HOST.fullmatch(url):
         url = "https://" + url
+
         if len(url) > MAX_LINK_CHARS:
             return None
+
     try:
         parts = urlsplit(url)
         host = parts.hostname
         parts.port  # noqa: B018 — 포트가 숫자가 아니거나 범위를 넘으면 ValueError
     except ValueError:
         return None
+
     if parts.scheme not in ("http", "https") or not host or "@" in parts.netloc or not _public_host(host):
         return None
+
     return parts.scheme + url[len(parts.scheme) :]

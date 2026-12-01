@@ -39,26 +39,32 @@ METRICS = {
 def a1(conn, sites):
     with conn.cursor() as cur:
         t = time.perf_counter()
+
         for _, geom in sites:
             for q in METRICS.values():
                 cur.execute(q.format(p=PT), {"geom": geom})
                 cur.fetchone()
+
         return time.perf_counter() - t, len(sites) * len(METRICS)
 
 
 def a2(conn, sites):
     sql = "select " + ", ".join(f"({q.format(p=PT)}) as {k}" for k, q in METRICS.items())
+
     with conn.cursor() as cur:
         t = time.perf_counter()
+
         for _, geom in sites:
             cur.execute(sql, {"geom": geom})
             cur.fetchone()
+
         return time.perf_counter() - t, len(sites)
 
 
 def a3(conn):
     cols = ", ".join(f"({q.format(p='t.geom')}) as {k}" for k, q in METRICS.items())
     sql = f"create temp table m as select t.id, {cols} from bench.sites t"
+
     with conn.cursor() as cur:
         cur.execute("drop table if exists m")
         t = time.perf_counter()
@@ -66,6 +72,7 @@ def a3(conn):
         el = time.perf_counter() - t
         cur.execute("select count(*) from m")
         n = cur.fetchone()[0]
+
         return el, 1, n
 
 
@@ -74,6 +81,7 @@ def main(label):
         with conn.cursor() as cur:
             cur.execute("select id, st_astext(geom::geometry) from bench.sites order by id")
             sites_all = cur.fetchall()
+
         random.seed(7)
         sample = [(i, f"SRID=4326;{g}") for i, g in random.sample(sites_all, SAMPLE)]
         a1(conn, sample[:20])  # 데우기
@@ -87,10 +95,12 @@ def main(label):
             ("A3 전체 한 쿼리", el3, q3),
         ]
         print(f"[{label}] 단지 {len(sites_all)}곳, 지표 {len(METRICS)}개 (A1·A2는 {SAMPLE}곳으로 재서 환산)")
+
         for name, sec, queries in rows:
             print(
                 f"  {name:<14} DB {sec:7.1f}초  쿼리 {int(queries):>6}번  왕복 1ms 가정 {sec + queries * RTT_MS / 1000:7.1f}초"
             )
+
         return rows
 
 

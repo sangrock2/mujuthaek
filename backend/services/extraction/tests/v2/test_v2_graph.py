@@ -35,10 +35,12 @@ def test_section_agents_run_structure_first_then_in_parallel_and_the_notice_is_p
     def fake(spec, state, rt):
         with lock:
             seen.append((spec.name, state.get("structure") is not None, state["document"].lines[0].id))
+
         return [json.loads(recorded[spec.name][0])], [{"agent": spec.name, "costUsd": 0.0}]
 
     for name in ("structure", "schedules", "eligibility", "selection", "documents"):
         v2[name] = fake
+
     outcome = run(raw_event(), models())
     assert outcome.status == "COMPLETED" and outcome.error is None
     assert tools().validate(outcome.event, "events/extraction.completed.v1.json") == []
@@ -59,8 +61,10 @@ def test_when_the_structure_step_fails_the_section_agents_are_not_sent(v2):
         return [], []
 
     v2["structure"] = failed_structure
+
     for name in ("schedules", "eligibility", "selection", "documents"):
         v2[name] = worker
+
     outcome = run(raw_event(), models())
     assert outcome.status == "FAILED" and seen == []
 
@@ -68,8 +72,10 @@ def test_when_the_structure_step_fails_the_section_agents_are_not_sent(v2):
 def test_the_job_record_names_the_paid_model_when_agents_ran_even_with_a_local_primary(v2):
     # 2026-11-10 코드 검토: 로컬 AI + 유료 대체 설정에서 담당이 모두 유료로 돌았는데 작업 기록 모델이 늘 「local」이었음
     recorded = answers()
+
     for name in ("structure", "schedules", "eligibility", "selection", "documents"):
         v2[name] = lambda spec, state, rt: ([json.loads(recorded[spec.name][0])], [{"agent": spec.name, "costUsd": 0.0}])
+
     names = {"primary": "local", "fallback": "gpt-6-luna"}
     outcome = run(raw_event(), NoticeModels(RecordedModel({}, "local"), None, names=names))
     assert outcome.status == "COMPLETED" and outcome.model_used == "gpt-6-luna"
@@ -88,8 +94,10 @@ def test_section_agents_start_one_parallel_stagger_apart_like_v1_section_calls(v
     # 한꺼번에 첫 호출을 보내면 하나는 데워 둔 캐시를 못 읽음(V1 섹션 호출과 같은 현상) → V1과 같은 간격으로 차례로 출발
     recorded, waits = answers(), []
     monkeypatch.setattr(graph, "SLEEP", waits.append)
+
     for name in ("structure", "schedules", "eligibility", "selection", "documents"):
         v2[name] = lambda spec, state, rt: ([json.loads(recorded[spec.name][0])], [])
+
     clock = lambda: datetime(2026, 10, 15, tzinfo=UTC)  # noqa: E731
     outcome = process(
         raw_event(), models=models(), reader=InMemorySourceReader(), regions=REGIONS, clock=clock, new_event=new_event, require_pdf=False, parallel_stagger=1.5
@@ -106,8 +114,10 @@ def test_conclude_rechecks_the_structure_sections_the_v1_way_and_leaves_agent_se
     eligibility["quotes"].append({"ref": "fake", "documentId": "text", "text": "원문에 없는 무주택 문장입니다"})
     eligibility["eligibility"][1]["quoteRefs"].append("fake")
     broken = {"structure": structure, "eligibility": eligibility}
+
     for name in ("structure", "schedules", "eligibility", "selection", "documents"):
         v2[name] = lambda spec, state, rt: ([broken.get(spec.name) or json.loads(recorded[spec.name][0])], [])
+
     fixed = {"quotes": clean["quotes"], "supplyGroups": [clean["supplyGroups"][0]], "coverage": {"supplyGroups": {"status": "EXTRACTED", "reason": None}}}
     model = RecordedModel({"recheck": [json.dumps(fixed, ensure_ascii=False)]}, "local")
     outcome = run(raw_event(), NoticeModels(model, None, names={"primary": "local"}))
@@ -122,7 +132,7 @@ def test_conclude_rechecks_the_structure_sections_the_v1_way_and_leaves_agent_se
 
 
 def test_model_calls_follow_the_parallel_calls_setting(v2, monkeypatch):
-    # 2026-11-10 코드 검토: V2는 EXTRACTION_PARALLEL_CALLS를 읽지 않아 1로 두어도 담당이 모두 동시에 돌았음(429·예산 예약 충돌).
+    # 2026-11-10 코드 검토: V2는 EXTRACTION_PARALLEL_CALLS를 읽지 않아 1로 두어도 담당이 모두 동시에 돌았음(429·예산 예약 충돌)
     # 재검토: 담당 노드에만 걸면 구조 단계·데우기·담당 안의 기준표·해결 담당 호출이 빠져, 상한은 모델 호출마다 지킴
     import time
 
@@ -141,19 +151,25 @@ def test_model_calls_follow_the_parallel_calls_setting(v2, monkeypatch):
                 with lock:
                     active[0] += 1
                     peak[0] = max(peak[0], active[0])
+
                 time.sleep(0.05)
+
                 with lock:
                     active[0] -= 1
+
                 raise ModelError("시험", transient=False)
 
         def fake(spec, state, rt):
             for _ in range(2):  # 담당 하나가 호출 두 번(담당 안 도움 호출처럼 동시에)
                 threading.Thread(target=lambda: _try(rt.models.primary.complete, request)).start()
+
             _try(rt.models.primary.complete, request)
+
             return [json.loads(recorded[spec.name][0])], []
 
         for name in ("structure", "schedules", "eligibility", "selection", "documents"):
             v2[name] = fake
+
         outcome = process(
             raw_event(),
             models=NoticeModels(Slow(), None, names={"primary": "local"}),
@@ -166,6 +182,7 @@ def test_model_calls_follow_the_parallel_calls_setting(v2, monkeypatch):
         )
         time.sleep(0.3)  # 따로 띄운 호출이 끝나기를 기다림
         assert outcome.status == "COMPLETED"
+
         return peak[0]
 
     assert busiest(1) == 1
@@ -192,15 +209,21 @@ def test_agent_model_calls_wait_for_the_shared_gate():
         with lock:
             active[0] += 1
             peak[0] = max(peak[0], active[0])
+
         time.sleep(0.05)
+
         with lock:
             active[0] -= 1
+
         return SimpleNamespace(result=[])
 
     request = SimpleNamespace(runtime=SimpleNamespace(context=SimpleNamespace(calls=gate, budget=None)))
     threads = [threading.Thread(target=BudgetMiddleware("시험").wrap_model_call, args=(request, handler)) for _ in range(3)]
+
     for thread in threads:
         thread.start()
+
     for thread in threads:
         thread.join()
+
     assert peak[0] == 1

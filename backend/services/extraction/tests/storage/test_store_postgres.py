@@ -40,8 +40,10 @@ def store():
     conn = psycopg.connect(DB_URL, autocommit=True)
     conn.execute(f"create schema {schema}")
     conn.execute(f"set search_path to {schema}")
+
     for path in sorted(MIGRATIONS.glob("V*.sql")):
         conn.execute(path.read_text(encoding="utf-8"))
+
     try:
         yield JobStore(conn)
     finally:
@@ -99,6 +101,7 @@ def test_retry_holds_billing_and_unknown_failures_and_applies_reason_specific_de
         "other": ("FAILED", "응답 형식 불일치"),
     }
     events = {}
+
     for name, (status, error) in errors.items():
         event = raw_event() | {"eventId": str(uuid.uuid4())}
         events[name] = event["eventId"]
@@ -110,6 +113,7 @@ def test_retry_holds_billing_and_unknown_failures_and_applies_reason_specific_de
         events["timeout"],
     }
     assert {e["eventId"] for e in store.retryable_events()} == {events["source"], events["timeout"], events["rate"]}
+
     for reason, name in (("provider_credit", "credit"), ("app_budget", "budget"), ("other", "other")):
         assert [e["eventId"] for e in store.retryable_events(reason=reason)] == [events[name]]
 
@@ -121,6 +125,7 @@ def test_notice_review_groups_keep_all_documents_and_count_before_pagination(sto
         event = raw_event()
         event["eventId"] = str(uuid.uuid4())
         event["payload"].update(rawPostId=raw_id or str(uuid.uuid4()), title=title, kind=kind, supersedesPostId=parent)
+
         return store.save(event, Outcome(status, review_reasons=["CHECK"]))
 
     correction = save("접수일 정정", "IN_REVIEW", "CORRECTION", parent=root_id)
@@ -174,8 +179,10 @@ def test_closed_housing_review_groups_are_hidden_without_changing_review_records
             else None
         )
         job = store.save(event, Outcome("IN_REVIEW", candidate=candidate, review_reasons=["CHECK"]))
+
         if public is not None:
             published[post_id] = public
+
         return job, post_id
 
     past, future = "2000-02-01", "2099-04-03"
@@ -200,12 +207,15 @@ def test_closed_housing_review_groups_are_hidden_without_changing_review_records
     assert [g["jobId"] for g in rest[:-1]] == active[2:-1]
     assert reopened in [m["jobId"] for m in rest[-1]["members"]]
     assert store.review_count("PENDING", None, published) == len(active) + 1
+
     for archived in (archived_doc, archived_followup, unpublished_closed):
         assert store.review(archived)["reviewStatus"] == "PENDING"
 
     service = ReviewService(lambda: nullcontext(store), new_event)
+
     with serve(service, "127.0.0.1", 0, "local-review-test") as server:
         Thread(target=server.serve_forever, daemon=True).start()
+
         try:
             request = Request(
                 f"http://127.0.0.1:{server.server_port}/reviews?limit=2&groupBy=notice",
@@ -213,8 +223,10 @@ def test_closed_housing_review_groups_are_hidden_without_changing_review_records
                 headers={"Authorization": "Bearer local-review-test", "Content-Type": "application/json"},
                 method="POST",
             )
+
             with urlopen(request, timeout=5) as response:
                 page = json.load(response)
+
             assert page["total"] == len(active) and page["hasMore"]
             assert [g["jobId"] for g in page["items"]] == active[:2]
         finally:
@@ -267,10 +279,12 @@ def test_partial_publication_keeps_held_fields_out_of_schedule_and_keeps_review(
     assert all(window["scheduleId"] != held_schedule for window in event["payload"].get("applicationWindows", []))
     store.publication_gate = PublicationGate(mode)
     job_id = store.save(item["rawEvent"], Outcome("PARTIAL", event=event, candidate=item["candidate"]))
+
     if mode == "manual":
         assert count(store, "select count(*) from outbox") == 0
         assert PublicationGate("verified").release(store.conn) == 1
         assert PublicationGate("verified").release(store.conn) == 0
+
     assert count(store, "select count(*) from outbox") == 1
     assert store.conn.execute("select status, completed_event_id is not null from extraction_jobs where id = %s", (job_id,)).fetchone() == ("PARTIAL", True)
     assert store.review(job_id)["reviewStatus"] == "PENDING"
@@ -298,8 +312,10 @@ def test_same_event_saved_twice_publishes_once(store):
     event = raw_event()
     outcome = run(event, NoticeModels(RecordedModel(answers()), None))
     store.save(event, outcome)
+
     with pytest.raises(DuplicateEvent):
         store.save(event, outcome)
+
     assert count(store, "select count(*) from outbox") == 1
     assert count(store, "select count(*) from extraction_jobs") == 1
 
@@ -310,6 +326,7 @@ def versioned(version):
     event = copy.deepcopy(raw_event())
     event["eventId"] = str(uuid.uuid4())
     event["payload"]["version"] = version
+
     return event
 
 
@@ -433,12 +450,15 @@ def test_same_notice_event_delivered_ten_times_is_processed_once_and_reprocess_r
         calls.append(event["eventId"])
         outcome = run(event, NoticeModels(RecordedModel(answers()), None))
         outcome.event = outcome.event | {"eventId": str(uuid.uuid4())}  # 시험용 new_event는 eventId가 고정이라 아웃박스에서 겹치지 않게
+
         return outcome
 
     processor = bare_processor(ai_run)
     event = raw_event()
+
     for _ in range(10):
         processor.handle(store, copy.deepcopy(event))
+
     assert calls == [event["eventId"]]
     assert count(store, "select count(*) from outbox") == 1 and count(store, "select count(*) from extraction_jobs") == 1
 
@@ -448,8 +468,10 @@ def test_same_notice_event_delivered_ten_times_is_processed_once_and_reprocess_r
 
     redo = versioned(1)
     redo["payload"]["reprocess"] = True
+
     for _ in range(10):
         processor.handle(store, copy.deepcopy(redo))
+
     assert calls == [event["eventId"], redo["eventId"]]
     assert count(store, "select count(*) from outbox") == 2
 
@@ -534,6 +556,7 @@ def test_ledger_writes_the_field_and_crossing_80_percent_sends_one_slack_message
     def ledger(alert):
         conn = psycopg.connect(DB_URL, autocommit=True)
         conn.execute(f"set search_path to {schema}")
+
         return SpendLedger(conn, daily_usd=10, monthly_usd=1.0, scope={"field": "SPACE_RECRUITMENT"}, alert=alert)
 
     first = ledger(CostAlert(1.0, sent.append))
@@ -558,6 +581,7 @@ def test_ledger_writes_the_field_and_crossing_80_percent_sends_one_slack_message
         again = ledger(alert)
         again.settle(again.reserve("gpt-6-luna", 0.01), 0.01)
         again.close()
+
     assert len(sent) == 1 and count(store, "select count(*) from extraction_alerts") == 1
 
 
@@ -565,6 +589,7 @@ def test_ledger_writes_the_field_and_crossing_80_percent_sends_one_slack_message
 def published(reason="x"):
     """발행하는 결과(IN_REVIEW도 발행함). 이벤트 ID는 매번 새로."""
     event = {**new_event("extraction.completed", "extraction", {}), "eventId": str(uuid.uuid4())}
+
     return Outcome("IN_REVIEW", event=event, candidate=pending_item()["candidate"], review_reasons=[f"{reason} /eligibility/0"])
 
 
@@ -586,9 +611,12 @@ def session_of(store):
 
 def notice_event(version, raw_post_id=None, **payload):
     event = versioned(version)
+
     if raw_post_id:
         event["payload"]["rawPostId"] = raw_post_id
+
     event["payload"].update(payload)
+
     return event
 
 
@@ -614,6 +642,7 @@ def test_publishing_newer_version_supersedes_older_pending_review(store):
     assert status == 409 and "v2" in body["error"] and "새 버전" in body["error"]
     assert review_status(store, v1) == "SUPERSEDED" and store.review(v1)["note"] == "v2 발행으로 대체됨"
     assert service.list("SUPERSEDED")[0] == 200 and service.list("NOPE")[0] == 400
+
     # 목록은 limit에서 잘려도 total은 그 상태의 전체 건수(2026-10-25 검토)
     status, body = service.list("SUPERSEDED", "1")
     assert status == 200 and len(body["items"]) <= 1 and body["total"] >= len(body["items"])
@@ -693,6 +722,7 @@ def test_supersede_and_approve_of_the_same_notice_are_serialized(store):
 
     def approve_old():
         event = {**new_event("extraction.completed", "extraction", {}), "eventId": str(uuid.uuid4())}
+
         try:
             other.approve(v1, pending_item()["candidate"], event, None)
             results.append("approved")
@@ -707,9 +737,11 @@ def test_supersede_and_approve_of_the_same_notice_are_serialized(store):
             time.sleep(0.5)
             assert worker.is_alive()  # 잠금을 기다리는 중
             assert _supersede_pending(cur, v2, post, 2, None) == 1
+
         worker.join(10)
     finally:
         other_conn.close()
+
     assert results and "v2" in results[0] and "대체" in results[0]
     assert review_status(store, v1) == "SUPERSEDED" and count(store, "select count(*) from outbox") == 0
 
@@ -724,20 +756,25 @@ def test_migration_supersedes_pending_reviews_already_behind_a_published_version
     conn.execute(f"set search_path to {schema}")
     paths = sorted(MIGRATIONS.glob("V*.sql"))
     target = next(p for p in paths if p.name.startswith("V202610231800__"))
+
     try:
         for path in paths[: paths.index(target)]:
             conn.execute(path.read_text(encoding="utf-8"))
+
         post, other = str(uuid.uuid4()), str(uuid.uuid4())
         jobs = {name: str(uuid.uuid4()) for name in ("v1", "v2", "v3", "lone")}
         rows = [(jobs["v1"], post, 1, None), (jobs["v2"], post, 2, str(uuid.uuid4())), (jobs["v3"], post, 3, None), (jobs["lone"], other, 1, None)]
+
         for job_id, raw_post_id, version, completed in rows:
             conn.execute(
                 "insert into extraction_jobs (id, event_id, raw_post_id, raw_version, status, raw_event, completed_event_id)"
                 " values (%s, %s, %s, %s, 'IN_REVIEW', '{}', %s)",
                 (job_id, str(uuid.uuid4()), raw_post_id, version, completed),
             )
+
         for name in ("v1", "v3", "lone"):
             conn.execute("insert into review_queue (job_id) values (%s)", (jobs[name],))
+
         conn.execute(target.read_text(encoding="utf-8"))
         result = dict(conn.execute("select job_id::text, status || ':' || coalesce(superseded_by_version::text, '') from review_queue").fetchall())
         assert result == {jobs["v1"]: "SUPERSEDED:2", jobs["v3"]: "PENDING:", jobs["lone"]: "PENDING:"}
@@ -755,8 +792,10 @@ def test_review_record_and_stats(store):
         event = raw_event() | {"eventId": str(uuid.uuid4())}
         event["payload"] = event["payload"] | {"rawPostId": f"01929a3e-0000-7000-8000-00000000{post_suffix}"}
         item["candidate"]["input"]["rawPostId"] = event["payload"]["rawPostId"]
+
         for ref in item["candidate"]["sourceReferences"]:
             ref["rawPostId"] = event["payload"]["rawPostId"]
+
         return store.save(event, Outcome("IN_REVIEW", candidate=item["candidate"], review_reasons=["EXCEPTION_SUSPECTED /eligibility/2"]))
 
     plain, edited, rejected = queued("0a01"), queued("0a02"), queued("0a03")
@@ -827,10 +866,12 @@ def test_published_result_can_be_reopened_for_review_and_fixed_again(store):
     status, opened = service.reopen({"rawPostId": post, "reviewer": "admin:2", "note": "공고 제보: 보증금"})
     assert status == 200 and opened == {"jobId": job_id, "reviewStatus": "PENDING", "reopened": True}
     assert service.reopen({"rawPostId": post})[1]["reopened"] is False  # 이미 대기 중
+
     # 다시 열어도 앞선 승인은 통계에 남아요(기록으로 옮겨져도 셈)
     assert store.review_stats(7)["recent"]["approved"] == approved_before
     detail = store.review(job_id)
     assert detail["reviewStatus"] == "PENDING" and "USER_REPORT" in detail["reasons"]
+
     # 처리 기록: 다시 열기 전 승인과 다시 열기가 최근 순으로, 처리한 관리자와 함께
     activity = [(x["kind"], x["action"], x["by"]) for x in store.review_activity(30, 10) if x["id"] == job_id]
     assert activity == [("NOTICE", "REOPENED", "admin:2"), ("NOTICE", "APPROVED", "admin:1")]
@@ -855,6 +896,7 @@ def benefit_event(policy, version, *, needs_review, title="가상 청년 월세"
     data = payload(rawPolicyId=policy, version=version, title=title, **changes)
     built = build_payload(data, BenefitReading(answer(conditions), False, "recorded"), rules_for("youth", data["record"], data["text"]), REGIONS)
     raw = {"eventId": str(uuid.uuid4()), "payload": data}
+
     return raw, {**new_event("policy.extracted", "extraction", built), "eventId": str(uuid.uuid4())}
 
 
@@ -887,6 +929,7 @@ def test_benefit_needing_review_is_saved_listed_and_approved_with_edits(store):
     assert published["quality"]["needsReview"] is False and published["quality"]["reviewReasons"] == ["NO_DOCUMENT"]
     assert published["quality"]["reviewed"] is True  # 같은 버전이라도 api가 검수 결과로 받아요
     assert store.benefit_review(item["reviewId"])["edits"] == [{"path": "/summary", "before": event["payload"]["summary"], "after": "고친 요약"}]
+
     # 관리자 개요 처리 통계에 혜택 검수도 들어가요(칸을 고쳤으니 고쳐서 승인)
     assert store.review_stats(7)["recent"]["editedApproved"] == 1
     assert service.benefit_decide(item["reviewId"], "APPROVED", {})[0] == 409
@@ -902,6 +945,7 @@ def test_same_benefit_posted_twice_by_the_source_goes_to_review_as_duplicate(sto
     store.save_benefit(*benefit_event(second, 1, needs_review=False, title="가상 청년  월세!", policyId="20261021000000000002"))
     [item] = store.benefit_reviews()
     assert item["rawPolicyId"] == second and item["reasons"][-1] == "DUPLICATE_SUSPECTED"
+
     # 다른 지자체가 같은 이름을 쓰면 중복이 아니에요(기관·지역이 달라야 다른 정책)
     third = str(uuid.uuid4())
     store.save_benefit(*benefit_event(third, 1, needs_review=False, policyId="20261021000000000003", agency="다른군 청년팀", regionCodes=["47250"]))
@@ -931,6 +975,7 @@ def test_reported_benefit_is_reopened_and_rejection_hides_it(store):
     assert status == 200
     assert store.benefit(policy)["relevant"] is False
     published = store.conn.execute("select payload->'payload' from outbox order by created_at desc limit 1").fetchone()[0]
+
     # 반려 메모는 발행 값에 나가지 않아요(내부 기록에만)
     assert published["relevanceReason"] == "관리자가 확인해 서비스 대상에서 뺐어요"
     assert published["quality"]["reviewed"] is True
@@ -987,8 +1032,10 @@ def test_review_list_pages_by_cursor_and_filters_by_reason(store):
 
 def test_benefit_review_list_pages_by_cursor_and_filters_reported(store):
     policies = [str(uuid.uuid4()) for _ in range(3)]
+
     for policy in policies:
         store.save_benefit(*benefit_event(policy, 1, needs_review=True, policyId=policy.replace("-", "")[:20]))
+
     service = benefit_service(store)
 
     status, first = service.benefit_list("PENDING", "2")
@@ -1021,10 +1068,13 @@ def test_review_api_pool_reuses_connections_and_caps_concurrency():
 
     try:
         threads = [threading.Thread(target=one) for _ in range(6)]
+
         for t in threads:
             t.start()
+
         for t in threads:
             t.join()
+
         assert errors == []
         assert 1 <= len(seen) <= 2  # 연결 두 개를 돌려 써요
     finally:
@@ -1038,6 +1088,7 @@ def test_extraction_stats_count_notices_by_last_job_and_sum_costs_in_the_period(
     def saved(post_suffix, status, cost, **extra):
         event = raw_event() | {"eventId": str(uuid.uuid4())}
         event["payload"] = event["payload"] | {"rawPostId": f"01929a3e-0000-7000-8000-00000000{post_suffix}"}
+
         return store.save(event, Outcome(status, cost_usd=cost, **extra))
 
     saved("0b01", "FAILED", 0.02)

@@ -14,7 +14,7 @@ export const pInput =
 export const pSelect =
   "rounded-control border border-solid border-line bg-surface text-text min-h-[56px] min-w-0 px-[14px] text-[17px]";
 
-/** 단위가 오른쪽 안에 있는 입력칸 */
+// 단위가 오른쪽 안에 있는 입력칸
 export function UnitInput({
   unit,
   placeholder,
@@ -57,9 +57,10 @@ export function UnitInput({
   );
 }
 
-/** 선택지에 지금 값이 없으면(모바일은 일부만 보여줘요) 맨 앞에 붙여요 */
+// 선택지에 지금 값이 없으면(모바일은 일부만 보여줘요) 맨 앞에 붙여요
 export function SelectOptions({ items, value }: { items: string[]; value: string }) {
   const list = value && !items.includes(value) ? [value, ...items] : items;
+
   return (
     <>
       <option value="">골라 주세요 · 선택</option>
@@ -70,7 +71,7 @@ export function SelectOptions({ items, value }: { items: string[]; value: string
   );
 }
 
-/** 이 기기에 조건 저장: 켜고 끄기 + 지우기 */
+// 이 기기에 조건 저장: 켜고 끄기 + 지우기
 export function DeviceSaveCard({ form, compact }: { form: ProfileForm; compact?: boolean }) {
   return (
     <section
@@ -115,7 +116,7 @@ export function DeviceSaveCard({ form, compact }: { form: ProfileForm; compact?:
   );
 }
 
-/** 자녀 수와 가구원 수는 대출 화면과 같은 선택 칸을 써요. */
+// 자녀 수와 가구원 수는 대출 화면과 같은 선택 칸을 써요
 export function KidsCountField({ form, className }: { form: ProfileForm; className?: string }) {
   return (
     <CountSelect
@@ -146,7 +147,7 @@ export function HouseholdCountField({
   );
 }
 
-/** 2px 테두리 선택 칩 묶음 */
+// 2px 테두리 선택 칩 묶음
 export function ChipGroup<K extends string>({
   label,
   options,
@@ -173,7 +174,7 @@ export function ChipGroup<K extends string>({
   );
 }
 
-/** 살 곳을 고를 때 중요한 것 (알약 칩, 여러 개) */
+// 살 곳을 고를 때 중요한 것 (알약 칩, 여러 개)
 export function PriorityChips({
   form,
   chipClassName,
@@ -197,7 +198,7 @@ export function PriorityChips({
   );
 }
 
-/** 지금 상황: 대학생 · 취업준비생 · 청년 · 신혼부부 (선택, 여러 개) */
+// 지금 상황: 대학생 · 취업준비생 · 청년 · 신혼부부 (선택, 여러 개)
 export function StatusChips({
   form,
   chipClassName,
@@ -228,7 +229,7 @@ export function StatusChips({
 
 const ruleText = { any: "하나라도 해당하면", all: "모두 해당하면" } as const;
 
-/** 순위 확인용 세부 요건 (선택). 체크한 항목으로 예상 순위를 보여줘요 */
+// 순위 확인용 세부 요건 (선택). 체크한 항목으로 예상 순위를 보여줘요
 export function RankCriteriaFields({ form, compact }: { form: ProfileForm; compact?: boolean }) {
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-[10px] border-0 p-0">

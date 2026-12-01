@@ -105,27 +105,33 @@ def has_class(value: Any, name: str) -> bool:
 def age_range(record: dict[str, Any]) -> tuple[int | None, int | None]:
     """나이 하한·상한. 0~0은 '제한 없음'이라 비워요 (sprtTrgtAgeLmtYn은 실제 값과 맞지 않아 쓰지 않아요)."""
     low, high = int_or_none(record.get("sprtTrgtMinAge")), int_or_none(record.get("sprtTrgtMaxAge"))
+
     return (low or None, high or None)
 
 
 def apply_ended(record: dict[str, Any], today: date) -> bool:
     """신청 기간(aplyYmd '20260123 ~ 20260202', 여러 구간이면 가장 늦은 마감)이 오늘 전에 끝났는지.
     상시(0057002)나 기간 칸이 없는 정책(0057003, '계속'·'별도 안내' 등)은 끝났다고 보지 않아요."""
+
     if record.get("aplyPrdSeCd") == ALWAYS_OPEN:
         return False
+
     ends = APPLY_END.findall(str(record.get("aplyYmd") or ""))
+
     return bool(ends) and max(ends) < today.strftime("%Y%m%d")
 
 
 def region_scope(codes: list[str]) -> str:
     if len(codes) >= NATIONWIDE_CODES:
         return NATIONWIDE
+
     return SIGUNGU if codes else UNKNOWN
 
 
 def region_codes(value: Any) -> list[str]:
     """zipCd '2818500000,28237…'(법정동 코드) → 시군구 코드 5자리 목록."""
     codes = {code[:5] for code in re.findall(r"\d{5,10}", str(value or ""))}
+
     return sorted(codes)
 
 
@@ -137,6 +143,7 @@ class YouthSource(PolicySource):
     labels = LABELS
     volatile_keys = frozenset({"inqCnt", "lastMdfcnDt"})
     listed_keys = ("frstRegDt",)  # 등록일 (처음 수집 개수 제한)
+
     # 결혼·취업·학력·특화·지역 코드(zipCd는 시군구 코드 수백 개)는 규칙으로 옮겨서 AI 입력에서 빼요. 나이·소득 숫자는 짧아서 둬요
     ai_keys = (
         "plcyNm", "lclsfNm", "mclsfNm", "plcyKywdNm", "plcyExplnCn", "plcySprtCn", "sprtTrgtMinAge", "sprtTrgtMaxAge",
@@ -158,25 +165,36 @@ class YouthSource(PolicySource):
 
     def parse_list(self, body: str) -> PolicyPage:
         data = load_json(body, "온통청년 목록")
+
         if not isinstance(data, dict):
             raise ParseError("온통청년 목록 응답 모양이 달라요")
+
         code = data.get("resultCode")
+
         if code not in (None, 200, "200", 0, "0", "00"):
             message = f"resultCode={code} {data.get('resultMessage', '')}"
             raise_if_blocking(message)
             raise ParseError(f"온통청년 API 오류: {message}")
+
         result = data.get("result") if isinstance(data.get("result"), dict) else data
         rows = result.get("youthPolicyList")
+
         if rows is None:
             raise ParseError("온통청년 목록 응답에 youthPolicyList가 없어요 (응답 모양이 바뀌었는지 확인)")
+
         items = []
+
         for row in rows:
             record = {k: clean(v) for k, v in row.items()}
+
             if not record.get("plcyNo"):
                 continue
+
             marker = str(record.get("lastMdfcnDt") or "") or self.record_marker(record)
             items.append(PolicyItem(str(record["plcyNo"]), record.get("plcyNm") or str(record["plcyNo"]), marker, record))
+
         paging = result.get("pagging") or result.get("paging") or {}
+
         return PolicyPage(items, int_or_none(paging.get("totCount")), len(rows))
 
     def wanted(self, item: PolicyItem) -> bool:
@@ -198,6 +216,7 @@ class YouthSource(PolicySource):
         origins = list(dict.fromkeys(u for u in refs if isinstance(u, str) and u.startswith("http")))
         codes = region_codes(record.get("zipCd"))
         ages = age_range(record)
+
         return PolicyDetail(
             record=record,
             origin_urls=origins,

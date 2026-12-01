@@ -84,6 +84,7 @@ def lease_table(limit_cell, deposit="10,800", rent="54,540"):
         (10, 11, 12, 13, 14, 15, 16, 17, 18, 19),
         (10, 11, 12, 13, 14, 15, 16, 20, 21, 22),
     )
+
     return st.Table("4-1", 4, "(단위: 천원, 원)", rows[0], rows, cells)
 
 
@@ -121,6 +122,7 @@ def assembled_extra(extra_lines, quotes, schedules=(), documents=()):
     part["quotes"] += [{"ref": ref, "documentId": "text1", "text": text} for ref, text in quotes.items()]
     part["schedules"] += list(schedules)
     part["requiredDocuments"] += list(documents)
+
     return assemble([part], dataclasses.replace(source, material=material))
 
 
@@ -184,8 +186,10 @@ def test_first_and_last_day_exception_means_a_continuous_period():
     from mujuthaek_extraction.assemble.details import continuous_hours
 
     window = [{"start": "10:00", "end": "16:00"}]
+
     for text in ("'26.11.17.(화)~'26.11.19.(목) 10:00~16:00 (단, 시작일과 마감일제외)", "10:00~16:00(첫날 및 마지막 날 제외)"):
         assert continuous_hours(text, window) is not None
+
     assert continuous_hours("'26.11.17.(화)~'26.11.19.(목) 10:00~16:00 (토·일 제외)", window) is None
 
 

@@ -47,31 +47,40 @@ class SpendLedger:
 
     def totals(self) -> tuple[float, float]:
         """(오늘 합계, 이번 달 합계) USD. 응답을 못 받은 호출은 최악 비용으로 셉니다."""
+
         with self._lock:
             row = self.conn.execute(_PERIOD_SQL).fetchone()
+
         return float(row[0]), float(row[1])
 
     def room(self, worst_usd: float) -> str | None:
         """worst_usd를 더 써도 상한 안이면 None, 넘으면 이유."""
         day, month = self.totals()
+
         return self._reason(day, month, worst_usd)
 
     def _reason(self, day: float, month: float, worst: float) -> str | None:
         if day + worst > self.daily_usd:
             return f"하루 비용 상한(${self.daily_usd:.2f})"
+
         if month + worst > self.monthly_usd:
             return f"월 비용 상한(${self.monthly_usd:.2f})"
+
         return None
 
     def reserve(self, model: str, worst_usd: float) -> str | None:
         """상한 안이면 최악 비용을 적고 장부 ID를, 넘으면 None을 돌려줍니다."""
+
         with self._lock, self.conn.transaction():
             self.conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (_LOCK_KEY,))
             day, month = self.conn.execute(_PERIOD_SQL).fetchone()
             reason = self._reason(float(day), float(month), worst_usd)
+
             if reason:
                 self.refused = reason
+
                 return None
+
             entry = str(uuid.uuid4())
             self.conn.execute(
                 "insert into extraction_spend (id, run_id, event_id, raw_post_id, raw_version, field, model, reserved_usd)"
@@ -79,6 +88,7 @@ class SpendLedger:
                 (entry, self.run_id, *self._scope, model, round(worst_usd, 6)),
             )
             self._charged = True
+
             return entry
 
     def settle(self, entry: str, cost_usd: float) -> None:

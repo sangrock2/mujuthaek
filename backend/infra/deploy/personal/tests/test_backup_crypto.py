@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backup_crypto import transform
 
 OPENSSL = shutil.which('openssl')
+
 if not OPENSSL and Path('C:/Program Files/Git/usr/bin/openssl.exe').is_file():
     OPENSSL = 'C:/Program Files/Git/usr/bin/openssl.exe'
 
@@ -32,6 +33,7 @@ class BackupCrypto(unittest.TestCase):
         transform(self.source, self.output, self.cert, openssl=OPENSSL)
         transform(self.output, self.restored, self.cert, private_key=self.key, openssl=OPENSSL)
         self.assertEqual(self.source.read_bytes(), self.restored.read_bytes())
+
         if os.name == 'nt':
             script = '$a=Get-Acl -LiteralPath $env:TEST_ACL_PATH; @{protected=$a.AreAccessRulesProtected; sids=@($a.Access | ForEach-Object {$_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value}); owner=$a.GetOwner([System.Security.Principal.SecurityIdentifier]).Value} | ConvertTo-Json -Compress'
             result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script],
@@ -50,14 +52,19 @@ class BackupCrypto(unittest.TestCase):
         data = bytearray(self.output.read_bytes())
         data[-6] ^= 1
         self.output.write_bytes(data)
+
         with self.assertRaises(RuntimeError):
             transform(self.output, self.restored, self.cert, private_key=self.key, openssl=OPENSSL)
+
         self.assertFalse(self.restored.exists())
 
     def test_existing_destination_and_empty_recovery_key_fail_closed(self):
         self.restored.write_bytes(b'keep existing output')
+
         with self.assertRaises(FileExistsError):
             transform(self.source, self.restored, self.cert, openssl=OPENSSL)
+
         self.assertEqual(self.restored.read_bytes(), b'keep existing output')
+
         with self.assertRaises(ValueError):
             transform(self.source, self.output, self.cert, private_key='', openssl=OPENSSL)

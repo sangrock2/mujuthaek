@@ -34,4 +34,5 @@ def myhome_sale_body():
 def lh(list_body, detail_body, supply_body, myhome_rent_body):
     fake = FakeLhClient(list_body, detail_body, supply_body, myhome_rent_body)
     fake.myhome["rent"] = [taebaek_myhome_row()]
+
     return fake

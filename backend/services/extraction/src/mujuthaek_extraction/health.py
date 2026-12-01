@@ -29,11 +29,14 @@ class Health:
     def report(self) -> tuple[bool, dict[str, str]]:
         now = self.clock()
         parts = {}
+
         with self._lock:
             for name, limit in self.limits.items():
                 last = self.beats.get(name)
+
                 if last is None:
                     parts[name] = "starting" if now - self.started <= limit else "no signal"
                 else:
                     parts[name] = "ok" if now - last <= limit else f"stale {int(now - last)}s"
+
         return all(state in ("ok", "starting") for state in parts.values()), parts

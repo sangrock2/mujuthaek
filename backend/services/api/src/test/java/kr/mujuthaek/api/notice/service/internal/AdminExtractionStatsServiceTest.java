@@ -1,7 +1,6 @@
 package kr.mujuthaek.api.notice.service.internal;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -12,7 +11,7 @@ import kr.mujuthaek.api.notice.client.ExtractionReviewClient;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 추출 비용·품질: 기간을 1~90으로 맞춰 추출 서비스 집계를 그대로 넘겨요 (DB 없이). */
+// 추출 비용·품질: 기간을 1~90으로 맞춰 추출 서비스 집계를 그대로 넘겨요 (DB 없이)
 class AdminExtractionStatsServiceTest {
 
   final ExtractionReviewClient client = mock(ExtractionReviewClient.class);

@@ -258,6 +258,7 @@ KSTARTUP_POLICY = {
 
 def kstartup_list(items: list[dict], total: int | None = None) -> str:
     n = len(items)
+
     return json.dumps(
         {"page": 1, "perPage": 1000, "totalCount": n if total is None else total, "currentCount": n, "matchCount": n, "data": items}, ensure_ascii=False
     )

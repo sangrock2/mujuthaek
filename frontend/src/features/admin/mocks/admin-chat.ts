@@ -1,10 +1,12 @@
+import { CHAT_REVIEW_STATUS, type ChatReviewStatus } from "@/features/admin/constants/chat-reviews";
+
 // 관리자 「채팅 신고」 화면 타입과 예시 데이터. 실제 값은 GET /api/admin/chat/reports (백엔드 chat 모듈)
 export type ChatReportReason = "AD" | "ABUSE" | "PRIVACY" | "FALSE_INFO" | "ETC";
-export type ChatReviewStatus = "PENDING" | "KEPT_HIDDEN" | "RESTORED";
+
 export type ChatMessageStatus = "VISIBLE" | "DELETED" | "HIDDEN_REPORTED" | "HIDDEN_ADMIN";
 export type ChatReviewAction = "KEEP_HIDDEN" | "RESTORE";
 
-/** 백엔드 신고 한 건 (신고한 회원은 오지 않아요) */
+// 백엔드 신고 한 건 (신고한 회원은 오지 않아요)
 export type ChatReport = {
   reportId: string;
   messageId: string;
@@ -17,16 +19,16 @@ export type ChatReport = {
     authorNickname: string | null;
     content: string | null;
     status: ChatMessageStatus;
-    /** 검토 전 신고 수 */
+    // 검토 전 신고 수
     reportCount: number;
   };
-  /** 처리한 관리자 회원 ID (검토 전이면 없음) */
+  // 처리한 관리자 회원 ID (검토 전이면 없음)
   reviewedBy?: string | null;
-  /** 처리한 시각 */
+  // 처리한 시각
   reviewedAt?: string | null;
 };
 
-/** 화면용: 신고된 메시지 하나와 그 메시지에 들어온 신고들 */
+// 화면용: 신고된 메시지 하나와 그 메시지에 들어온 신고들
 export type ChatReportGroup = {
   messageId: string;
   noticeId: string;
@@ -50,7 +52,7 @@ export const chatReportsMock: ChatReport[] = [
     noticeId: NOTICE,
     reason: "AD",
     detail: null,
-    reviewStatus: "PENDING",
+    reviewStatus: CHAT_REVIEW_STATUS.PENDING,
     reportedAt: "2026-10-27T01:20:00Z",
     message: {
       authorNickname: "청약도우미",
@@ -65,7 +67,7 @@ export const chatReportsMock: ChatReport[] = [
     noticeId: NOTICE,
     reason: "AD",
     detail: null,
-    reviewStatus: "PENDING",
+    reviewStatus: CHAT_REVIEW_STATUS.PENDING,
     reportedAt: "2026-10-27T01:12:00Z",
     message: {
       authorNickname: "청약도우미",
@@ -80,7 +82,7 @@ export const chatReportsMock: ChatReport[] = [
     noticeId: NOTICE,
     reason: "ETC",
     detail: "같은 글을 여러 방에 올려요",
-    reviewStatus: "PENDING",
+    reviewStatus: CHAT_REVIEW_STATUS.PENDING,
     reportedAt: "2026-10-27T01:05:00Z",
     message: {
       authorNickname: "청약도우미",
@@ -95,7 +97,7 @@ export const chatReportsMock: ChatReport[] = [
     noticeId: NOTICE,
     reason: "FALSE_INFO",
     detail: "마감일이 공고문과 달라요",
-    reviewStatus: "PENDING",
+    reviewStatus: CHAT_REVIEW_STATUS.PENDING,
     reportedAt: "2026-10-26T23:40:00Z",
     message: {
       authorNickname: "마포주민",

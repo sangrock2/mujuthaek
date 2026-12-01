@@ -28,6 +28,7 @@ from tests.v2.test_v2_document import TEXT, ToolCallingFake
 
 NOTICE = {"title": "Rental notice for test housing", "field": "HOUSING", "evidence": [{"id": "p1.1", "part": "Rental notice for test housing"}]}
 LOCATION = {"id": "loc-1", "kind": "COMPLEX", "complexName": "test housing", "evidence": [{"id": "p1.1", "part": "test housing"}]}
+
 # 엄격 출력 형식이 아니라 null 칸을 생략하고 표 번호를 원문 메시지의 표 id로 적은 답
 LOOSE_MAPPING = {
     "tables": [
@@ -57,6 +58,7 @@ def table_notice(models):
     event["payload"]["files"] = [attachment("notice.pdf", data)]
     clock = lambda: datetime(2026, 10, 15, tzinfo=UTC)  # noqa: E731
     reader = InMemorySourceReader(files={"raw/x/notice.pdf": data})
+
     return process(event, models=models, reader=reader, regions=REGIONS, clock=clock, new_event=new_event, require_pdf=False)
 
 
@@ -68,17 +70,20 @@ def recording_chat(scripts):
         def bind_tools(self, tools, **kwargs):
             self.__dict__["tools"] = tuple(getattr(t, "name", None) or t["function"]["name"] for t in tools)
             self.__dict__["tool_choice"] = kwargs.get("tool_choice")
+
             return self
 
         def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             entry = (self.__dict__["agent"], messages[0].content, messages[1].content, self.__dict__.get("tools"), self.__dict__.get("tool_choice"))
             seen.append((*entry, len(messages)))
+
             return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
 
     def chat(name, **kwargs):
         answers = scripts.get(name) or [AIMessage(content="끝")]
         model = Recording(messages=iter([answers.pop(0) if len(answers) > 1 else answers[0]]))
         model.__dict__["agent"] = name
+
         return model
 
     return chat, seen

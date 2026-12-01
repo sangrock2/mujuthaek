@@ -62,6 +62,7 @@ class GbgnSource(Source):
     def list_request(self, board: Board, page: int) -> Request:
         attrs = {k: v for k, v in board.params.items() if k.startswith("ATTR")}
         query = {"BBS_ID": board.params["bbs_id"], "BBS_TYPE": "L", "CURRENT_PAGE": page, **attrs}
+
         return Request(f"{self.base}/getBbsArticleList.do?" + urllib.parse.urlencode(query), referer=self.board_url(board))
 
     def download_url(self, path: str, name: str) -> str:
@@ -72,9 +73,12 @@ class GbgnSource(Source):
             rows = json.loads(body).get("resultList")
         except (ValueError, AttributeError) as error:
             raise ParseError(f"{self.name} 목록 응답이 JSON이 아니에요 (구조 변경 확인 필요)") from error
+
         if rows is None:
             raise ParseError(f"{self.name} 목록 JSON에 resultList가 없어요")
+
         items = []
+
         for row in rows:
             seq = str(row["IPDS_IDX"])
             paths = [p for p in (row.get("sysFileNameStr") or "").split("|") if p]
@@ -101,6 +105,7 @@ class GbgnSource(Source):
                     files=files,
                 )
             )
+
         return items
 
     def pre_classify(self, item: ListItem) -> str | None:
@@ -109,19 +114,25 @@ class GbgnSource(Source):
     def parse_detail(self, item: ListItem, body: str) -> Detail:
         doc = soup(body)
         content = doc.select_one('div[class^="board-view-body"]') or doc.select_one("div.board-body")
+
         if content is None:
             raise ParseError(f"{self.name} 상세 본문(div.board-view-body)을 찾지 못했어요: {item.post_key}")
+
         title = text_of(doc.select_one("p.title")) or text_of(doc.select_one("div.board-head h3")) or item.title
         head = doc.select_one("div.board-view-head") or doc.select_one("div.board-head")
         meta = {text_of(dt): text_of(dt.find_next_sibling("dd")) for dt in head.find_all("dt")} if head else {}
         files, seen = [], set()
+
         for name, _ext, path, down in PDF_VIEWER.findall(body):
             if path not in seen:
                 seen.add(path)
                 files.append(FileRef(name, abs_url(self.base, down), len(files)))
+
         for anchor in doc.select('a[href^="/common/download.do"]'):
             query = query_of(anchor["href"])
+
             if query.get("fileVirtualPath") and query["fileVirtualPath"] not in seen:
                 seen.add(query["fileVirtualPath"])
                 files.append(FileRef(query.get("fileOrgName", text_of(anchor)), abs_url(self.base, anchor["href"]), len(files)))
+
         return Detail(title=title, body_text=body_text(content), files=files or item.files, meta=meta, posted_on=parse_date(meta.get("작성일")))

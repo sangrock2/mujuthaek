@@ -29,5 +29,7 @@ class LhClient(PublicDataClient):
         if any(url.startswith(prefix) for prefix in config.ROBOTS_OVERRIDES):
             self.robots_overridden += 1
             log.info("robots.txt 예외 경로로 요청", extra={"source": "lh", "path": urllib.parse.urlsplit(url).path})
+
             return True
+
         return super().allowed(url)

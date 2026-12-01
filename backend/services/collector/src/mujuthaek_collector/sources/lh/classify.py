@@ -38,12 +38,16 @@ class Classification:
 
 def _by_title(title: str, category: str | None) -> Classification:
     m = EXCLUDE_TITLE.search(title)
+
     if m:
         return Classification("제외", None, f"제목 '{m.group(0)}'")
+
     if CANCEL.search(title):
         return Classification("취소공고", category)
+
     if CORRECTION.search(title):
         return Classification("정정공고", category)
+
     return Classification("모집공고", category)
 
 
@@ -51,10 +55,13 @@ def classify(row: dict[str, str], include_business: bool = config.INCLUDE_BUSINE
     """LH 목록 한 줄 분류."""
     title = row.get("PAN_NM", "")
     upper = row.get("UPP_AIS_TP_NM", "")
+
     if upper == "토지":
         return Classification("제외", None, "택지·용지 공급")
+
     if upper == "상가" and not include_business:
         return Classification("제외", None, "사업공간(상가) - 수집 범위 밖 (INCLUDE_BUSINESS=False)")
+
     if upper == "상가":
         category = "사업공간"
     elif upper in HOUSING:
@@ -63,6 +70,7 @@ def classify(row: dict[str, str], include_business: bool = config.INCLUDE_BUSINE
         category = "분양" if sale or "매각" in title else "임대"
     else:
         return Classification("제외", None, f"공고 유형 '{upper}'")
+
     return _by_title(title, category)
 
 

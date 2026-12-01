@@ -3,9 +3,10 @@ import { cn } from "@/shared/lib/cn";
 import type { Mode } from "@/shared/lib/routes";
 import { mobileTabs } from "./nav";
 
-/** 모바일 하단 탭. 현재 탭은 초록 800 + 선 2.2 */
+// 모바일 하단 탭. 현재 탭은 초록 800 + 선 2.2
 export function MTabBar({ mode = "home", current }: { mode?: Mode; current?: string }) {
   const tabs = mobileTabs[mode];
+
   return (
     <nav
       aria-label="하단 메뉴"
@@ -14,6 +15,7 @@ export function MTabBar({ mode = "home", current }: { mode?: Mode; current?: str
     >
       {tabs.map(({ label, href, icon: Icon }) => {
         const active = href === current;
+
         return (
           <Link
             key={label}

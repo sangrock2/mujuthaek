@@ -38,8 +38,10 @@ def snapshot(release='release-old'):
 @contextmanager
 def workspace():
     previous = Path.cwd()
+
     with tempfile.TemporaryDirectory() as directory:
         os.chdir(directory)
+
         try:
             yield Path(directory)
         finally:
@@ -67,6 +69,7 @@ class Selection(unittest.TestCase):
             (['backend/services/api/Old.java', 'backend/services/notification/New.java'], ['api', 'notification']),
             (['new-shared-build-input.json'], list(planner.COMPONENTS)),
         ]
+
         for paths, expected in cases:
             with self.subTest(paths=paths):
                 self.assertEqual(planner.affected(paths), expected)
@@ -99,6 +102,7 @@ class HostSelection(unittest.TestCase):
         obj.select = Mock()
         obj.ensure_images = Mock()
         (obj.runtime / 'candidate.json').write_text(json.dumps(target))
+
         return obj
 
     def test_frontend_only_never_restarts_or_backs_up_backend(self):
@@ -129,7 +133,7 @@ class HostSelection(unittest.TestCase):
 
     def test_backend_deploy_reapplies_dead_letter_retention_without_risking_the_release(self):
         # Security audit L-14: a rebuilt broker volume regains the DLQ cap on the next backend deployment, and a
-        # broker hiccup after a healthy start must not turn into a failed (and then rolled back) release.
+        # broker hiccup after a healthy start must not turn into a failed (and then rolled back) release
         for failure in [None, subprocess.CalledProcessError(1, 'rabbitmqctl')]:
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory, patch.object(host.subprocess, 'run'):
                 target = snapshot('release-new')
@@ -139,11 +143,14 @@ class HostSelection(unittest.TestCase):
                 obj.select = Mock(side_effect=lambda *args: events.append('select'))
                 def compose(*args, **kwargs):
                     events.append('retention')
+
                     if failure:
                         raise failure
                 obj.compose = Mock(side_effect=compose)
+
                 with redirect_stdout(io.StringIO()) as output:
                     result = obj.apply({'release': 'release-new', 'mode': 'deploy'})
+
                 self.assertEqual(result['changed_services'], ['api'])
                 self.assertEqual(events, ['select', 'retention'])
                 obj.compose.assert_called_once_with(*host.dlq_retention_command(), timeout=60)
@@ -155,16 +162,20 @@ class HostSelection(unittest.TestCase):
             target['images']['notification'] = snapshot()['images']['notification']
             obj = self.fake(directory, target)
             obj.select.side_effect = [RuntimeError('unhealthy'), None]
+
             with self.assertRaisesRegex(RuntimeError, 'unhealthy'):
                 obj.apply({'release': 'release-new', 'mode': 'deploy'})
+
             self.assertEqual(obj.select.call_args_list[-1].args,
                              ('release-old', snapshot()['images'], ['api']))
 
     def test_stale_plan_never_changes_apps(self):
         with tempfile.TemporaryDirectory() as directory:
             obj = self.fake(directory, snapshot('release-new'))
+
             with self.assertRaisesRegex(RuntimeError, 'planned base'):
                 obj.apply({'release': 'release-new', 'mode': 'deploy', 'expected_base': 'release-other'})
+
             obj.download.assert_not_called()
             obj.select.assert_not_called()
 
@@ -192,8 +203,10 @@ class HostSelection(unittest.TestCase):
             (Path(directory) / 'origin-release-origin.json').write_text(json.dumps(origin))
             obj.load_archive = Mock()
             command = [SimpleNamespace(returncode=1, stdout=''), SimpleNamespace(stdout=target['images']['notification']['id'])]
+
             with patch.object(host.subprocess, 'run', side_effect=command):
                 host.Host.ensure_images(obj, target, ['notification'])
+
             obj.load_archive.assert_called_once_with(origin, 'images-release-origin.tar.gz')
 
 
@@ -207,6 +220,7 @@ class Coordinator(unittest.TestCase):
             environment = {'GITHUB_REPOSITORY': 'sangrock2/mujuthaek', 'GITHUB_REF': 'refs/heads/main',
                            'GITHUB_SHA': 'c' * 40, 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1',
                            'ROLLBACK_RELEASE': ''}
+
             with patch.dict(os.environ, environment), \
                     patch.object(planner, 'plan', return_value={'components': ['api']}), \
                     patch.object(frontend, 'remember_current', side_effect=remember), \
@@ -216,6 +230,7 @@ class Coordinator(unittest.TestCase):
                     patch.object(production, 'complete') as complete:
                 with self.assertRaises(TimeoutError):
                     production.main()
+
                 self.assertEqual(request.call_count, 1)
                 promote.assert_not_called()
                 complete.assert_not_called()
@@ -233,6 +248,7 @@ class Coordinator(unittest.TestCase):
             environment = {'GITHUB_REPOSITORY': 'sangrock2/mujuthaek', 'GITHUB_REF': 'refs/heads/main',
                            'GITHUB_SHA': 'c' * 40, 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1',
                            'ROLLBACK_RELEASE': 'release-target'}
+
             with patch.dict(os.environ, environment), patch.object(planner, 'plan', return_value={'components': []}), \
                     patch.object(frontend, 'remember_current', side_effect=remember), \
                     patch.object(frontend, 'restore_candidate') as candidate, \
@@ -250,6 +266,7 @@ class Coordinator(unittest.TestCase):
         with workspace():
             Path('.vercelignore').write_text('backend\n')
             Path('target-release.json').write_text(json.dumps(snapshot()))
+
             with patch.object(frontend.subprocess, 'run', return_value=SimpleNamespace(stdout=b'')) as command, \
                     patch.object(frontend, 'candidate') as candidate:
                 frontend.restore_candidate()
@@ -271,6 +288,7 @@ class Coordinator(unittest.TestCase):
                 environment = {'GITHUB_REPOSITORY': 'sangrock2/mujuthaek', 'GITHUB_REF': 'refs/heads/main',
                                'GITHUB_SHA': 'c' * 40, 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1',
                                'ROLLBACK_RELEASE': ''}
+
                 with patch.dict(os.environ, environment), \
                         patch.object(planner, 'plan', return_value={'components': selected}), \
                         patch.object(production.frontend, 'remember_current', side_effect=remember) as read, \
@@ -283,12 +301,15 @@ class Coordinator(unittest.TestCase):
                     production.main()
                     self.assertEqual(build.call_count, int('frontend' in selected))
                     self.assertEqual(promote.call_count, int('frontend' in selected))
+
                     if selected:
                         services = [s for s in host.SERVICES if s in selected]
                         archive.assert_called_once_with('c' * 40 + '-123-1', services)
                         self.assertEqual(publish.call_args.kwargs['services'], services)
+
                         if 'frontend' not in selected:
                             self.assertEqual(publish.call_args.kwargs['frontend']['commit'], 'b' * 40)
+
                         self.assertEqual(apply.call_args.kwargs['expected_base'], 'release-old')
                     else:
                         read.assert_not_called()

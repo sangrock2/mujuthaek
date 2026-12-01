@@ -16,6 +16,7 @@ export default function PreparationPage({ params }: { params: Promise<{ id: stri
 }
 async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+
   return (
     <Responsive web={<PreparationDetail id={id} />} mobile={<PreparationDetail id={id} mobile />} />
   );

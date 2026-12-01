@@ -1,7 +1,7 @@
-// 공고 원문을 정리한 목차별 내용 (화면용 예시 데이터). 실제 값은 API에서 받아요.
-// 추출 결과(extraction.completed)를 백엔드가 화면용으로 가공한 모양이에요.
+// 공고 원문을 정리한 목차별 내용 (화면용 예시 데이터). 실제 값은 API에서 받아요
+// 추출 결과(extraction.completed)를 백엔드가 화면용으로 가공한 모양이에요
 
-/** 목차 섹션 */
+// 목차 섹션
 export type NoticeSectionKey =
   | "eligibility"
   | "housing"
@@ -25,37 +25,37 @@ export type EligibilityCategory =
   | "OTHER";
 
 export type NoticeHousingType = {
-  /** 주택형 (예: 55, 26A) */
+  // 주택형 (예: 55, 26A)
   code: string;
-  /** 원문에 없으면 null (화면은 "원문 확인") */
+  // 원문에 없으면 null (화면은 "원문 확인")
   areaSqm: number | null;
-  /** 이번에 모집하는 호수 */
+  // 이번에 모집하는 호수
   offered: number | null;
   depositWon: number | null;
-  /** 호마다 다르면 가장 큰 값 (depositWon은 가장 작은 값) */
+  // 호마다 다르면 가장 큰 값 (depositWon은 가장 작은 값)
   depositMaxWon?: number;
-  /** 보증금 중 계약할 때 내는 돈 */
+  // 보증금 중 계약할 때 내는 돈
   contractWon?: number;
-  /** 보증금 중 입주 전에 내는 돈 */
+  // 보증금 중 입주 전에 내는 돈
   balanceWon?: number;
   monthlyRentWon: number | null;
   monthlyRentMaxWon?: number;
-  /** 이 가격을 내는 대상 (예: 「수급자 등」). 대상마다 가격이 다를 때만 */
+  // 이 가격을 내는 대상 (예: 「수급자 등」). 대상마다 가격이 다를 때만
   target?: string;
-  /** 내 조건으로 신청할 수 있는 주택형 */
+  // 내 조건으로 신청할 수 있는 주택형
   mine?: boolean;
 };
 
 export type NoticeScheduleItem = {
   id: string;
   label: string;
-  /** YYYY-MM-DD. 원문에 없으면 null */
+  // YYYY-MM-DD. 원문에 없으면 null
   start: string | null;
   end: string | null;
-  /** 접수 시간 · 제외 요일 */
+  // 접수 시간 · 제외 요일
   time?: string;
   note?: string;
-  /** 오늘 기준 진행 상태 (백엔드가 계산) */
+  // 오늘 기준 진행 상태 (백엔드가 계산)
   state: "done" | "now" | "todo";
 };
 
@@ -65,9 +65,9 @@ export type NoticeDocumentGroup =
 export type NoticeDocumentItem = {
   id: string;
   name: string;
-  /** 해당하는 경우 */
+  // 해당하는 경우
   when?: string;
-  /** API가 제공한 제출 대상·시점을 분리해 보여줘요. */
+  // API가 제공한 제출 대상·시점을 분리해 보여줘요
   appliesTo?: string;
   submissionTime?: string;
   desc: string;
@@ -78,31 +78,29 @@ export type NoticeSelectionKind =
 
 export type NoticeTextItem = { id: string; title: string; text: string };
 
-/** 원래 공고에 붙은 후속 안내 글 (당첨자 발표·서류 제출 안내, 일정만 바꾼 짧은 정정 등) */
+// 원래 공고에 붙은 후속 안내 글 (당첨자 발표·서류 제출 안내, 일정만 바꾼 짧은 정정 등)
 export type NoticeFollowUp = {
   id: string;
   title: string;
-  /** YYYY-MM-DD. 모르면 null */
+  // YYYY-MM-DD. 모르면 null
   postedOn: string | null;
-  /** 기관 게시글 주소. 모르면 null */
+  // 기관 게시글 주소. 모르면 null
   url: string | null;
   schedule: NoticeScheduleItem[];
 };
 
-/**
- * 원문과 다시 확인하는 내용(보류해 뺀 항목·확인 중인 조건)이 있는 곳. key는 그 내용이 들어갈 섹션(어느 섹션인지 모르면 null: 공고 정보·안내 등)
- */
+// 원문과 다시 확인하는 내용(보류해 뺀 항목·확인 중인 조건)이 있는 곳. key는 그 내용이 들어갈 섹션(어느 섹션인지 모르면 null: 공고 정보·안내 등)
 export type NoticeHeldPart = { key: NoticeSectionKey | null; label: string };
 
-/** 앱 안에서 열 수 있는 원문 PDF 하나 */
+// 앱 안에서 열 수 있는 원문 PDF 하나
 export type NoticePdfFile = { id: string; name: string; pdfUrl: string; pageCount: number | null };
 
-/** 근거가 있는 원문 위치: 어느 PDF(fileId, 모르면 null)의 어느 문장(quote) */
+// 근거가 있는 원문 위치: 어느 PDF(fileId, 모르면 null)의 어느 문장(quote)
 export type PdfAnchor = { fileId: string | null; quote: string | null };
 export type NoticeEvidence = { quote: string; page: number | null; fileId?: string | null };
 
 export type NoticeDoc = {
-  /** 오늘 기준 접수 상태 (백엔드가 계산) */
+  // 오늘 기준 접수 상태 (백엔드가 계산)
   status: "UPCOMING" | "OPEN" | "CLOSED";
   /** 신청 기간 */
   applyPeriod: { start: string; end: string; endTime?: string; note?: string } | null;
@@ -110,24 +108,22 @@ export type NoticeDoc = {
   summary: string;
   source: {
     fileName: string;
-    /** 우리 저장소에 옮겨 둔 PDF. 없으면 기관 사이트로 보내요 */
+    // 우리 저장소에 옮겨 둔 PDF. 없으면 기관 사이트로 보내요
     pdfUrl: string | null;
     pageCount: number | null;
-    /** 기관 공고 페이지 */
+    // 기관 공고 페이지
     detailUrl: string;
-    /**
-     * 앱 안에서 열 수 있는 원문 PDF들 (백엔드 files[].viewUrl이 있는 것). 이 칸이 있으면 근거마다 그 PDF(fileId)를 열고,
-     * 없으면(예전 응답) pdfUrl 하나로 열어요. 목업은 시연용 예시 PDF(public/mock) 하나예요
-     */
+    // 앱 안에서 열 수 있는 원문 PDF들 (백엔드 files[].viewUrl이 있는 것). 이 칸이 있으면 근거마다 그 PDF(fileId)를 열고,
+    // 없으면(예전 응답) pdfUrl 하나로 열어요. 목업은 시연용 예시 PDF(public/mock) 하나예요
     files?: NoticePdfFile[];
-    /** 글자를 읽은 PDF가 하나뿐이면 그 파일 ID (어느 PDF인지 모르는 쪽 번호를 열 때만 써요) */
+    // 글자를 읽은 PDF가 하나뿐이면 그 파일 ID (어느 PDF인지 모르는 쪽 번호를 열 때만 써요)
     soleFileId?: string | null;
   };
-  /** 섹션별 원문 쪽 번호 (1부터) */
+  // 섹션별 원문 쪽 번호 (1부터)
   pages: Partial<Record<NoticeSectionKey, number>>;
-  /** 섹션 쪽 번호의 근거가 어느 PDF의 어느 문장인지. 목업은 시연용 예시 PDF에 그대로 들어 있는 문장이에요 */
+  // 섹션 쪽 번호의 근거가 어느 PDF의 어느 문장인지. 목업은 시연용 예시 PDF에 그대로 들어 있는 문장이에요
   anchors?: Partial<Record<NoticeSectionKey, PdfAnchor>>;
-  /** detail: 예외 조건. checking: 원문과 다시 확인하는 중인 조건 */
+  // detail: 예외 조건. checking: 원문과 다시 확인하는 중인 조건
   eligibility: {
     id: string;
     category: EligibilityCategory;
@@ -140,20 +136,20 @@ export type NoticeDoc = {
     id: string;
     complexName: string;
     address: string;
-    /** 금액 기준 안내 */
+    // 금액 기준 안내
     basis?: string;
     types: NoticeHousingType[];
   }[];
   schedule: NoticeScheduleItem[];
-  /** 후속 안내 (없으면 비거나 생략) */
+  // 후속 안내 (없으면 비거나 생략)
   followUps?: NoticeFollowUp[];
-  /** 원문과 다시 확인하는 내용이 있는 곳 (없으면 비거나 생략) */
+  // 원문과 다시 확인하는 내용이 있는 곳 (없으면 비거나 생략)
   held?: NoticeHeldPart[];
   apply: {
     method: string;
-    /** 원문에 신청 방법이 없으면 null */
+    // 원문에 신청 방법이 없으면 null
     channel: "ONLINE" | "ONSITE" | "EMAIL" | "MAIL" | "FAX" | null;
-    /** 온라인 신청 주소 */
+    // 온라인 신청 주소
     url?: string;
     place?: { name: string; address: string };
     hours?: string;
@@ -161,17 +157,16 @@ export type NoticeDoc = {
   };
   selection: { id: string; kind: NoticeSelectionKind; text: string }[];
   cautions: NoticeTextItem[];
-  /** 입주 · 거주 안내 */
+  // 입주 · 거주 안내
   living: NoticeTextItem[];
   contacts: { id: string; name: string; phone: string; desc: string }[];
 };
 
-/**
- * 목업 원문: 시연용 예시 PDF (실제 기관 공고문이 아니에요). scripts/make-demo-pdfs.mjs로 만들고, 아래 anchors의 문장이 그 쪽에
- * 꼭 한 번씩 들어 있어 PDF 보기가 그 문장을 강조해요. 문장을 바꾸면 스크립트도 함께 바꿔 다시 만들어요
- */
+// 목업 원문: 시연용 예시 PDF (실제 기관 공고문이 아니에요). scripts/make-demo-pdfs.mjs로 만들고, 아래 anchors의 문장이 그 쪽에
+// 꼭 한 번씩 들어 있어 PDF 보기가 그 문장을 강조해요. 문장을 바꾸면 스크립트도 함께 바꿔 다시 만들어요
 function demoSource(id: string, name: string, pageCount: number): NoticeDoc["source"] {
   const pdfUrl = `/mock/${id}.pdf`;
+
   return {
     fileName: name,
     pdfUrl,
@@ -182,7 +177,7 @@ function demoSource(id: string, name: string, pageCount: number): NoticeDoc["sou
   };
 }
 
-/** 섹션별 근거 문장 (모두 같은 시연 PDF) */
+// 섹션별 근거 문장 (모두 같은 시연 PDF)
 function demoAnchors(
   fileId: string,
   quotes: Partial<Record<NoticeSectionKey, string>>,
@@ -192,7 +187,7 @@ function demoAnchors(
   ) as NoticeDoc["anchors"];
 }
 
-/** 양산 삼성파크빌 국민임대 (추출 예시 데이터를 가공, 원문은 시연용 예시 PDF) */
+// 양산 삼성파크빌 국민임대 (추출 예시 데이터를 가공, 원문은 시연용 예시 PDF)
 export const parkvilleDoc: NoticeDoc = {
   status: "OPEN",
   applyPeriod: { start: "2026-10-12", end: "2026-11-12", note: "현장 방문 · 10:00~16:00" },
@@ -562,7 +557,7 @@ export const parkvilleDoc: NoticeDoc = {
   ],
 };
 
-/** 행복주택 예시 */
+// 행복주택 예시
 export const happyHousingDoc: NoticeDoc = {
   status: "OPEN",
   applyPeriod: { start: "2026-10-14", end: "2026-10-31", note: "LH 청약플러스 온라인 신청" },
@@ -691,10 +686,8 @@ export const happyHousingDoc: NoticeDoc = {
   contacts: [{ id: "lh", name: "LH 콜센터", phone: "1600-1004", desc: "신청 관련 문의" }],
 };
 
-/**
- * 행복주택 예시 중 공고 n1: 검수 대기열(관리자 검수 r2)에서 자산·자동차 기준을 원문과 다시 확인하는 중이라, 그 조건을 「확인 중」으로 보여 주고
- * 맨 위에 알림 줄을 띄워요 (관리자 「추출 과정 보기」 목업과 같은 이야기)
- */
+// 행복주택 예시 중 공고 n1: 검수 대기열(관리자 검수 r2)에서 자산·자동차 기준을 원문과 다시 확인하는 중이라, 그 조건을 「확인 중」으로 보여 주고
+// 맨 위에 알림 줄을 띄워요 (관리자 「추출 과정 보기」 목업과 같은 이야기)
 export const happyHousingInReviewDoc: NoticeDoc = {
   ...happyHousingDoc,
   eligibility: happyHousingDoc.eligibility.map((e) =>
@@ -703,7 +696,7 @@ export const happyHousingInReviewDoc: NoticeDoc = {
   held: [{ key: "eligibility", label: "신청 자격" }],
 };
 
-/** 청년 매입임대 예시 (주택은 주택목록에서 보여줘요) */
+// 청년 매입임대 예시 (주택은 주택목록에서 보여줘요)
 export const youthPurchaseDoc: NoticeDoc = {
   status: "OPEN",
   applyPeriod: { start: "2026-10-20", end: "2026-10-24", note: "LH 청약플러스 온라인 신청" },

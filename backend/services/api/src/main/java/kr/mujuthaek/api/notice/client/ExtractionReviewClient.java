@@ -1,24 +1,16 @@
 package kr.mujuthaek.api.notice.client;
 
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.Supplier;
-import kr.mujuthaek.api.common.exception.CustomException;
-import kr.mujuthaek.api.common.exception.ErrorCode;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import kr.mujuthaek.api.common.exception.*;
+import kr.mujuthaek.api.notice.client.config.ExtractionReviewProperties;
+import org.slf4j.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.BufferingClientHttpRequestFactory;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.*;
+import org.springframework.http.client.*;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.*;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -92,6 +84,7 @@ public class ExtractionReviewClient {
   public JsonNode reviewPage(
       String reason, After after, int limit, Map<UUID, Boolean> publishedClosed) {
     Map<String, Object> query = new LinkedHashMap<>();
+
     query.put("groupBy", "notice");
     query.put("reason", reason);
     return pendingPage("/reviews", query, after, limit, publishedClosed);
@@ -100,6 +93,7 @@ public class ExtractionReviewClient {
   /** 대기 중인 혜택 검수 한 페이지 {items, total, hasMore}. reported가 null이면 전부(true면 정책 제보로 다시 연 건만). */
   public JsonNode benefitReviewPage(Boolean reported, After after, int limit) {
     Map<String, Object> query = new LinkedHashMap<>();
+
     query.put("reported", reported);
     return pendingPage("/benefit-reviews", query, after, limit, null);
   }
@@ -156,6 +150,7 @@ public class ExtractionReviewClient {
       return 0;
     }
     JsonNode total = body.get("total");
+
     if (total != null && total.isNumber()) {
       return total.asInt();
     }
@@ -228,6 +223,7 @@ public class ExtractionReviewClient {
    */
   public JsonNode reopen(String rawPostId, String reviewer, String note) {
     Map<String, Object> body = body(note, reviewer);
+
     body.put("rawPostId", rawPostId);
     return call(
         () ->
@@ -278,6 +274,7 @@ public class ExtractionReviewClient {
   /** 정책 제보로 그 정책의 가장 새 정제 결과를 검수 대기로 다시 열어요. 응답: {reviewId, reopened}. */
   public JsonNode benefitReopen(String rawPolicyId, String reviewer, String note) {
     Map<String, Object> body = body(note, reviewer);
+
     body.put("rawPolicyId", rawPolicyId);
     return call(
         () ->

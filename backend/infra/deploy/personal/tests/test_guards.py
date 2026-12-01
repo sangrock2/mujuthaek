@@ -9,6 +9,7 @@ def module(name):
     spec = importlib.util.spec_from_file_location(name, BASE / f"{name}.py")
     result = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(result)
+
     return result
 
 
@@ -26,8 +27,10 @@ class DeploymentGuards(unittest.TestCase):
             return {"Account": "999999999999"}
 
         aws.call = call
+
         with self.assertRaises(RuntimeError):
             aws.verify()
+
         self.assertEqual(calls, [("sts", "get-caller-identity")])
 
     def test_unselected_and_old_profiles_are_rejected(self):
@@ -41,7 +44,8 @@ class DeploymentGuards(unittest.TestCase):
                      "../frontend/package.json"]:
             with self.subTest(name=name):
                 self.assertFalse(packager.allowed(name))
-        # Vercel serves the site; the host has no frontend container to build (security audit L-20).
+
+        # Vercel serves the site; the host has no frontend container to build (security audit L-20)
         self.assertFalse(packager.allowed("frontend/Dockerfile"))
         self.assertTrue(packager.allowed("backend/services/api/Dockerfile"))
         self.assertTrue(packager.allowed("backend/services/api/src/main/resources/application.yml"))
@@ -51,5 +55,6 @@ class DeploymentGuards(unittest.TestCase):
         aws.call = lambda *a, **kw: {"bundles": [{"bundleId": aws_module.BUNDLE_ID, "isActive": True,
                                                   "ramSizeInGb": aws_module.BUNDLE_RAM, "price": aws_module.BUNDLE_MAX_PRICE + 1,
                                                   "supportedPlatforms": ["LINUX_UNIX"]}]}
+
         with self.assertRaises(RuntimeError):
             aws.bundle()

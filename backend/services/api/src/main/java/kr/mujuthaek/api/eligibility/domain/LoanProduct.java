@@ -1,17 +1,13 @@
 package kr.mujuthaek.api.eligibility.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.util.UUID;
-import kr.mujuthaek.api.eligibility.rule.loan.LoanTerms;
-import kr.mujuthaek.api.eligibility.rule.loan.LoanType;
+import kr.mujuthaek.api.eligibility.rule.loan.*;
+import kr.mujuthaek.api.eligibility.rule.loan.enums.LoanType;
+import kr.mujuthaek.api.eligibility.rule.loan.model.LoanTerms;
 
-/** 대출 상품 하나의 한 시점 자격 조건. 조건이 바뀌면 마이그레이션으로 시행일이 다른 행만 추가해요. 읽기만 하고 앱에서 바꾸지 않아요. */
+// 대출 상품 하나의 한 시점 자격 조건. 조건이 바뀌면 마이그레이션으로 시행일이 다른 행만 추가해요. 읽기만 하고 앱에서 바꾸지 않아요
 @Entity
 @Table(schema = "eligibility", name = "loan_rules")
 public class LoanProduct {
@@ -106,6 +102,7 @@ public class LoanProduct {
         unverifiableRequirement,
         limitSummary,
         rateSummary,
-        sourceUrl);
+        sourceUrl
+    );
   }
 }

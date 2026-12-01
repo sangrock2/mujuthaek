@@ -17,6 +17,7 @@ def two_tables(supply_rows, price_rows):
             {"table": "4-1", "role": "SUPPLY", "rowUnit": "HOUSING_TYPE", "complex": None, "columns": [*keys, column(3, "PRICE", pk="DEPOSIT", unit="원")]},
         ]
     }
+
     return st.build_part([supply, prices], mapping, "pdf-text")["supplyGroups"]
 
 
@@ -25,7 +26,7 @@ def summary(groups):
 
 
 def test_lh_type_code_gives_area_and_price_rows_join_the_same_code_across_differently_named_complexes():
-    # 실측(LH 충북혁신): 공급표 「충북혁신 A-4블록 (천년나무4)」와 가격표 「충북혁신4 (천년나무4)」는 같은 단지입니다.
+    # 실측(LH 충북혁신): 공급표 「충북혁신 A-4블록 (천년나무4)」와 가격표 「충북혁신4 (천년나무4)」는 같은 단지입니다
     # 59A·59A-1은 면적이 같아 면적 번호로만 맞추면 서로의 가격이 섞입니다
     supply_rows = (("단지", "주택형", "모집"), ("충북혁신 A-4블록 (천년나무4)", "059.9800A (59A)", "45"), ("", "059.9800X (59A-1)", "25"))
     supply = st.Table("3-4", 3, "", supply_rows[0], supply_rows, ((0, 1, 2), (3, 4, 5), (3, 6, 7)))
@@ -139,6 +140,7 @@ def jbdc_tables(supply_rows=JBDC_SUPPLY, price_rows=JBDC_PRICE, supply_type_colu
             },
         ]
     }
+
     return st.build_part([supply, prices], mapping, "pdf-text")
 
 
@@ -154,11 +156,13 @@ def test_price_rows_join_count_rows_through_the_other_type_cell_of_the_row():
     ]
     quotes = {q["ref"]: q["text"] for q in part["quotes"]}
     first = groups[0]
+
     for price in first["prices"]:
         assert price["id"].startswith(first["id"] + ".price")
         assert price["scope"]["supplyGroupIds"] == [first["id"]]
         assert price["pricePlanId"].startswith(first["id"] + ".plan-")
         assert any("059.9288A" in quotes[ref] and "72,000,000" in quotes[ref] for ref in price["quoteRefs"])
+
     assert all(not k.startswith("_row") for g in groups for k in g)
 
 

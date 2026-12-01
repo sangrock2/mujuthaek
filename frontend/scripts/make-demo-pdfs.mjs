@@ -1,12 +1,11 @@
-// 목업(시연) 모드에서 앱 안 PDF 보기로 여는 「시연용 예시 문서」를 만들어요. 실제 기관 공고문이 아니에요.
+// 목업(시연) 모드에서 앱 안 PDF 보기로 여는 「시연용 예시 문서」를 만들어요. 실제 기관 공고문이 아니에요
 // 목업 공고(src/features/notice/mocks/notice-doc.ts)의 근거 인용 문장(anchors)과 추출 과정 목업(src/features/admin/trace.ts)의 근거 글(refs)이
-// 해당 쪽에 실제 글자로 꼭 한 번씩 들어 있어야 PDF 보기가 그 문장을 강조해요. 문장을 바꾸면 이 파일과 목업을 함께 바꾸고 다시 만들어요.
-//
+// 해당 쪽에 실제 글자로 꼭 한 번씩 들어 있어야 PDF 보기가 그 문장을 강조해요. 문장을 바꾸면 이 파일과 목업을 함께 바꾸고 다시 만들어요
 // 도구는 프론트 의존성이 아니라서 임시 폴더에 받아 써요 (저장소에 의존성을 더하지 않아요):
 //   npm install --prefix <임시>/js pdf-lib@1.17.1 @pdf-lib/fontkit@1.1.1
 //   python -m pip install --target <임시>/py fonttools==4.55.0
 //   node scripts/make-demo-pdfs.mjs <임시>/js <임시>/py        (frontend 폴더에서)
-// 글꼴은 의존성에 있는 pretendard(OFL)에서 쓴 글자만 fontTools로 잘라 넣어요(pdf-lib 자체 subset은 한글 조합 글리프를 빠뜨려요).
+// 글꼴은 의존성에 있는 pretendard(OFL)에서 쓴 글자만 fontTools로 잘라 넣어요(pdf-lib 자체 subset은 한글 조합 글리프를 빠뜨려요)
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,10 +13,12 @@ import os from "node:os";
 import path from "node:path";
 
 const [libDir, pyDir] = process.argv.slice(2);
+
 if (!libDir || !pyDir) {
   console.error("사용법: node scripts/make-demo-pdfs.mjs <pdf-lib 폴더> <fonttools 폴더>");
   process.exit(1);
 }
+
 const require = createRequire(path.join(path.resolve(libDir), "noop.js"));
 const { PDFDocument, rgb } = require("pdf-lib");
 const fontkit = require("@pdf-lib/fontkit");
@@ -326,32 +327,45 @@ async function build(spec, fontBytes) {
   pdf.setSubject("무주택자들 시연용 예시 문서 · 실제 기관 공고문이 아님");
   pdf.setProducer("무주택자들 시연 문서 생성");
   pdf.setCreator("무주택자들");
+
   // 이미 쓴 글자만 남긴 글꼴이라 그대로 넣어요
   const font = await pdf.embedFont(fontBytes, { subset: false });
   const width = A4[0] - MARGIN * 2;
   const total = spec.pages.length;
 
-  /** 글자 폭에 맞춰 줄을 나눠요 (빈칸 기준, 긴 낱말은 글자 단위) */
+  // 글자 폭에 맞춰 줄을 나눠요 (빈칸 기준, 긴 낱말은 글자 단위)
   const wrap = (text, size, max) => {
     const lines = [];
     let line = "";
+
     for (const word of text.split(" ")) {
       const next = line ? `${line} ${word}` : word;
+
       if (font.widthOfTextAtSize(next, size) <= max) {
         line = next;
         continue;
       }
-      if (line) lines.push(line);
+
+      if (line) {
+        lines.push(line);
+      }
+
       line = "";
+
       for (const ch of word) {
         if (font.widthOfTextAtSize(line + ch, size) > max) {
           lines.push(line);
           line = "";
         }
+
         line += ch;
       }
     }
-    if (line) lines.push(line);
+
+    if (line) {
+      lines.push(line);
+    }
+
     return lines;
   };
 
@@ -371,6 +385,7 @@ async function build(spec, fontBytes) {
         text(l, MARGIN, 19);
         y -= 8;
       }
+
       y -= 2;
       text(spec.sub, MARGIN, 11, SUB);
       y -= 18;
@@ -396,17 +411,23 @@ async function build(spec, fontBytes) {
           borderWidth: 0.6,
         });
         y -= 8;
+
         for (const l of lines) {
           y -= 11 * LEAD;
           page.drawText(l, { x: MARGIN + 12, y: y + 3, size: 11, font, color: INK });
         }
+
         y -= 12;
       } else if (b.p || b.li) {
         const indent = b.li ? 12 : 0;
         const lines = wrap(b.p ?? b.li, BODY, width - indent);
         lines.forEach((l, k) => {
           y -= BODY * LEAD;
-          if (b.li && k === 0) text("-", MARGIN + 2, BODY, SUB);
+
+          if (b.li && k === 0) {
+            text("-", MARGIN + 2, BODY, SUB);
+          }
+
           text(l, MARGIN + indent, BODY);
         });
         y -= 3;
@@ -414,15 +435,18 @@ async function build(spec, fontBytes) {
         const rowH = BODY * 2.1;
         const xs = [];
         let x = MARGIN;
+
         for (const w of b.widths) {
           xs.push(x);
           x += w * width;
         }
+
         y -= 6;
         b.table.forEach((row, r) => {
           if (r === 0) {
             page.drawRectangle({ x: MARGIN, y: y - rowH, width, height: rowH, color: TINT });
           }
+
           page.drawLine({
             start: { x: MARGIN, y },
             end: { x: MARGIN + width, y },
@@ -451,7 +475,10 @@ async function build(spec, fontBytes) {
         });
         y -= 6;
       }
-      if (y < MARGIN + 30) throw new Error(`${spec.file} ${i + 1}쪽이 넘쳐요`);
+
+      if (y < MARGIN + 30) {
+        throw new Error(`${spec.file} ${i + 1}쪽이 넘쳐요`);
+      }
     }
 
     page.drawText(`- ${i + 1} / ${total} -`, {
@@ -462,21 +489,29 @@ async function build(spec, fontBytes) {
       color: SUB,
     });
   });
+
   return pdf.save();
 }
 
-/** 문서들에 쓴 글자만 남긴 글꼴 (머리·쪽 번호 글자 포함) */
+// 문서들에 쓴 글자만 남긴 글꼴 (머리·쪽 번호 글자 포함)
 function subsetFont(specs) {
   const chars = new Set(`${DEMO_HEAD}- /0123456789`);
   const add = (t) => [...t].forEach((c) => chars.add(c));
+
   for (const spec of specs) {
     add(spec.title + spec.sub + demoBox("무주택자들"));
+
     for (const b of spec.pages.flat()) {
       add([b.h, b.p, b.li, b.box].filter(Boolean).join(""));
-      for (const row of b.table ?? []) add(row.join(""));
+
+      for (const row of b.table ?? []) {
+        add(row.join(""));
+      }
     }
   }
+
   const dir = mkdtempSync(path.join(os.tmpdir(), "demo-pdf-"));
+
   try {
     const textFile = path.join(dir, "chars.txt");
     const out = path.join(dir, "font.ttf");
@@ -496,6 +531,7 @@ function subsetFont(specs) {
       ],
       { env: { ...process.env, PYTHONPATH: path.resolve(pyDir) }, stdio: "inherit" },
     );
+
     return readFileSync(out);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -505,6 +541,7 @@ function subsetFont(specs) {
 const specs = [parkville, happyHousing, youthPurchase];
 const fontBytes = subsetFont(specs);
 mkdirSync(OUT, { recursive: true });
+
 for (const spec of specs) {
   const bytes = await build(spec, fontBytes);
   writeFileSync(path.join(OUT, spec.file), bytes);

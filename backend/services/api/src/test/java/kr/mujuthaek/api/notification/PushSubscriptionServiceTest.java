@@ -1,38 +1,25 @@
 package kr.mujuthaek.api.notification;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.util.Base64;
-import java.util.List;
-import java.util.UUID;
-import kr.mujuthaek.api.common.exception.CustomException;
-import kr.mujuthaek.api.common.exception.ErrorCode;
+import java.time.*;
+import java.util.*;
+import kr.mujuthaek.api.common.exception.*;
 import kr.mujuthaek.api.notification.repository.PushSubscriptionRepository;
-import kr.mujuthaek.api.notification.service.internal.PushProperties;
-import kr.mujuthaek.api.notification.service.internal.PushSubscriptionService;
+import kr.mujuthaek.api.notification.service.internal.*;
+import kr.mujuthaek.api.notification.service.internal.config.PushProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** 구독 주소·키 검사와 설정이 없을 때 (DB 없이). */
+// 구독 주소·키 검사와 설정이 없을 때 (DB 없이)
 class PushSubscriptionServiceTest {
 
-  static final List<String> HOSTS =
-      List.of(
-          "fcm.googleapis.com",
-          "push.services.mozilla.com",
-          "push.apple.com",
-          "notify.windows.com");
+  static final List<String> HOSTS = List.of("fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com");
 
   final PushSubscriptionRepository repository = mock(PushSubscriptionRepository.class);
   final Clock clock = Clock.fixed(Instant.parse("2026-10-26T00:00:00Z"), ZoneId.of("Asia/Seoul"));
@@ -47,26 +34,23 @@ class PushSubscriptionServiceTest {
     PushSubscriptionService service = service("");
 
     assertThatThrownBy(service::publicKey)
-        .isInstanceOfSatisfying(
-            CustomException.class,
-            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PUSH_NOT_CONFIGURED));
-    assertThatThrownBy(
-            () ->
-                service.subscribe(
-                    userId, "https://fcm.googleapis.com/fcm/send/a", p256dh(), auth(), null))
-        .isInstanceOfSatisfying(
-            CustomException.class,
-            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PUSH_NOT_CONFIGURED));
+        .isInstanceOfSatisfying(CustomException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PUSH_NOT_CONFIGURED));
+
+    assertThatThrownBy(() -> service.subscribe(userId, "https://fcm.googleapis.com/fcm/send/a", p256dh(), auth(), null)).isInstanceOfSatisfying(
+        CustomException.class,
+        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PUSH_NOT_CONFIGURED)
+    );
+
     verifyNoInteractions(repository);
   }
 
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "https://fcm.googleapis.com/fcm/send/a",
-        "https://updates.push.services.mozilla.com/wpush/v2/a",
-        "https://web.push.apple.com/QGl4",
-        "https://wns2-par02p.notify.windows.com/w/?token=a"
+          "https://fcm.googleapis.com/fcm/send/a",
+          "https://updates.push.services.mozilla.com/wpush/v2/a",
+          "https://web.push.apple.com/QGl4",
+          "https://wns2-par02p.notify.windows.com/w/?token=a"
       })
   void pushServiceAddressesAreAccepted(String endpoint) {
     service("k").subscribe(userId, endpoint, p256dh(), auth(), null);
@@ -78,18 +62,18 @@ class PushSubscriptionServiceTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "https://evilpush.apple.com/a", // 하위 도메인이 아니라 이름만 비슷함
-        "https://push.apple.com.evil.com/a",
-        "https://fcm.googleapis.com:8443/a",
-        "https://fcm.googleapis.com:/a", // 포트 칸만 비었음 (2026-11-16 보안 감사 4장: VAPID aud가 어긋나요)
-        "https://fcm.googleapis.com",
-        "https://fcm.googleapis.com/a#b",
-        "https://user@fcm.googleapis.com/a",
-        "http://fcm.googleapis.com/a",
-        "https://localhost/a",
-        "not a url",
-        "https:opaque", // 도메인이 없음
-        " "
+          "https://evilpush.apple.com/a", // 하위 도메인이 아니라 이름만 비슷함
+          "https://push.apple.com.evil.com/a",
+          "https://fcm.googleapis.com:8443/a",
+          "https://fcm.googleapis.com:/a", // 포트 칸만 비었음 (2026-11-16 보안 감사 4장: VAPID aud가 어긋나요)
+          "https://fcm.googleapis.com",
+          "https://fcm.googleapis.com/a#b",
+          "https://user@fcm.googleapis.com/a",
+          "http://fcm.googleapis.com/a",
+          "https://localhost/a",
+          "not a url",
+          "https:opaque", // 도메인이 없음
+          " "
       })
   void otherAddressesAreRejectedWithoutTheValue(String endpoint) {
     assertThatThrownBy(() -> service("k").subscribe(userId, endpoint, p256dh(), auth(), null))
@@ -98,10 +82,12 @@ class PushSubscriptionServiceTest {
             e -> {
               assertThat(e.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
               assertThat(e.getMessage()).startsWith("endpoint: ");
+
               if (!endpoint.isBlank()) {
                 assertThat(e.getMessage()).doesNotContain(endpoint);
               }
             });
+
     verifyNoInteractions(repository);
   }
 
@@ -110,12 +96,9 @@ class PushSubscriptionServiceTest {
     PushSubscriptionService service = service("k");
     String endpoint = "https://fcm.googleapis.com/a";
 
-    assertThatThrownBy(() -> service.subscribe(userId, null, p256dh(), auth(), null))
-        .hasMessage("endpoint: 꼭 있어야 해요");
-    assertThatThrownBy(() -> service.subscribe(userId, endpoint, null, auth(), null))
-        .hasMessage("keys.p256dh: 꼭 있어야 해요");
-    assertThatThrownBy(() -> service.subscribe(userId, endpoint, p256dh(), " ", null))
-        .hasMessage("keys.auth: 꼭 있어야 해요");
+    assertThatThrownBy(() -> service.subscribe(userId, null, p256dh(), auth(), null)).hasMessage("endpoint: 꼭 있어야 해요");
+    assertThatThrownBy(() -> service.subscribe(userId, endpoint, null, auth(), null)).hasMessage("keys.p256dh: 꼭 있어야 해요");
+    assertThatThrownBy(() -> service.subscribe(userId, endpoint, p256dh(), " ", null)).hasMessage("keys.auth: 꼭 있어야 해요");
     verifyNoInteractions(repository);
   }
 
@@ -123,19 +106,16 @@ class PushSubscriptionServiceTest {
   void tooLongEndpointIsRejected() {
     String endpoint = "https://fcm.googleapis.com/" + "a".repeat(2048);
 
-    assertThatThrownBy(() -> service("k").subscribe(userId, endpoint, p256dh(), auth(), null))
-        .hasMessage("endpoint: 2048자를 넘어요");
+    assertThatThrownBy(() -> service("k").subscribe(userId, endpoint, p256dh(), auth(), null)).hasMessage("endpoint: 2048자를 넘어요");
   }
 
   @Test
   void paddedBase64urlKeysAreFineAndLongLabelsAreCut() {
     String padded = Base64.getUrlEncoder().encodeToString(new byte[16]); // == 로 끝남
 
-    service("k")
-        .subscribe(userId, "https://fcm.googleapis.com/a", p256dh(), padded, "가".repeat(300));
+    service("k").subscribe(userId, "https://fcm.googleapis.com/a", p256dh(), padded, "가".repeat(300));
 
-    verify(repository)
-        .upsert(any(), any(), any(), eq(padded), eq("가".repeat(200)), eq(clock.instant()));
+    verify(repository).upsert(any(), any(), any(), eq(padded), eq("가".repeat(200)), eq(clock.instant()));
   }
 
   @Test
@@ -149,6 +129,7 @@ class PushSubscriptionServiceTest {
   private static String p256dh() {
     byte[] point = new byte[65];
     point[0] = 0x04;
+
     return Base64.getUrlEncoder().withoutPadding().encodeToString(point);
   }
 

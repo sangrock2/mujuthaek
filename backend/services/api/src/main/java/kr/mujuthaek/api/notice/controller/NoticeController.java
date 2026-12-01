@@ -1,34 +1,23 @@
 package kr.mujuthaek.api.notice.controller;
 
 import java.time.LocalDate;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.common.dto.response.CursorPageResponse;
 import kr.mujuthaek.api.notice.controller.spec.NoticeApiSpec;
 import kr.mujuthaek.api.notice.dto.request.NoticeListFilter;
-import kr.mujuthaek.api.notice.dto.response.NoticeDetailResponse;
-import kr.mujuthaek.api.notice.dto.response.NoticeMapResponse;
-import kr.mujuthaek.api.notice.dto.response.NoticeSummaryResponse;
-import kr.mujuthaek.api.notice.dto.response.NoticeUnitResponse;
-import kr.mujuthaek.api.notice.dto.response.NoticeVersionResponse;
+import kr.mujuthaek.api.notice.dto.response.*;
 import kr.mujuthaek.api.notice.service.NoticeQueryService;
+import lombok.*;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
-/** 누구나 보는 공고 API (설명은 {@link NoticeApiSpec}). */
+// 누구나 보는 공고 API (설명은 {@link NoticeApiSpec})
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/v1/notices")
 class NoticeController implements NoticeApiSpec {
 
   private final NoticeQueryService notices;
-
-  NoticeController(NoticeQueryService notices) {
-    this.notices = notices;
-  }
 
   @Override
   @GetMapping
@@ -40,23 +29,23 @@ class NoticeController implements NoticeApiSpec {
       @RequestParam(required = false) List<String> providers,
       @RequestParam(required = false) List<String> statuses,
       @RequestParam(required = false) String sort,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-          LocalDate applyEndFrom,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-          LocalDate applyEndTo,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate applyEndFrom,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate applyEndTo,
       @RequestParam(required = false) String cursor,
-      @RequestParam(required = false) Integer size) {
-    var filter =
-        new NoticeListFilter(
-            field,
-            regionCodes,
-            tenure,
-            noticeTypes,
-            providers,
-            statuses,
-            sort,
-            applyEndFrom,
-            applyEndTo);
+      @RequestParam(required = false) Integer size
+  ) {
+    var filter = new NoticeListFilter(
+        field,
+        regionCodes,
+        tenure,
+        noticeTypes,
+        providers,
+        statuses,
+        sort,
+        applyEndFrom,
+        applyEndTo
+    );
+
     return notices.list(filter, cursor, size);
   }
 
@@ -71,7 +60,8 @@ class NoticeController implements NoticeApiSpec {
       @RequestParam(required = false) String tenure,
       @RequestParam(required = false) List<String> noticeTypes,
       @RequestParam(required = false) List<String> providers,
-      @RequestParam(required = false) List<String> statuses) {
+      @RequestParam(required = false) List<String> statuses
+  ) {
     return notices.map(swLat, swLng, neLat, neLng, zoom, tenure, noticeTypes, providers, statuses);
   }
 
@@ -83,11 +73,7 @@ class NoticeController implements NoticeApiSpec {
 
   @Override
   @GetMapping("/{id}/units")
-  public CursorPageResponse<NoticeUnitResponse> units(
-      @PathVariable UUID id,
-      @RequestParam(required = false) String siteId,
-      @RequestParam(required = false) String cursor,
-      @RequestParam(required = false) Integer size) {
+  public CursorPageResponse<NoticeUnitResponse> units(@PathVariable UUID id, @RequestParam(required = false) String siteId, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer size) {
     return notices.units(id, siteId, cursor, size);
   }
 

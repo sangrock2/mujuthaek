@@ -15,6 +15,7 @@ def atom(attribute, operator, value, unit):
 def candidate(quote, *expressions, exceptions=()):
     expression = expressions[0] if len(expressions) == 1 else {"kind": "ALL", "children": list(expressions)}
     item = {"rule": {"status": "STRUCTURED", "expression": expression, "reason": None}, "exceptions": list(exceptions), "evidenceIds": ["q1"]}
+
     return {"evidence": [{"id": "q1", "quote": quote}], "eligibility": [item]}
 
 
@@ -104,6 +105,7 @@ def test_flipped_age_condition_no_longer_passes_end_to_end():
     def verify(part):
         result = assemble([part], source)
         assert result.contract_errors == []
+
         return verify_extraction(result.candidate, sources, None, clock=lambda: datetime(2026, 10, 20, tzinfo=UTC))
 
     assert verify(ai_part(data)).passed  # 원래 예시(만 19세 이상 = GTE 19)는 그대로 통과

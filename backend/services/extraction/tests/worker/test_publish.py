@@ -16,6 +16,7 @@ def verified(name="housing"):
     data = example(name)
     source = source_for(name, data)
     candidate = assemble([ai_part(data)], source).candidate
+
     return verify_extraction(candidate, SourceBundle.from_material(source.material), None, clock=lambda: datetime(2026, 10, 15, tzinfo=UTC)).candidate
 
 
@@ -85,11 +86,13 @@ def test_rank_specific_application_windows_are_all_sent_for_notifications():
     candidate = verified()
     base = next(s for s in candidate["schedules"] if "APPLICATION" in s["kinds"])
     ranks = []
+
     for rank, (start, end) in enumerate([("2026-10-01", "2026-10-02"), ("2026-10-05", "2026-10-06"), ("2026-10-07", "2026-10-08")], start=1):
         item = copy.deepcopy(base)
         item.update(id=f"apply-rank{rank}", rawLabel=f"{rank}순위 접수", priorityRank=rank)
         item["startsAt"], item["endsAt"] = {"precision": "DAY", "value": start}, {"precision": "DAY", "value": end}
         ranks.append(item)
+
     candidate["schedules"] = [s for s in candidate["schedules"] if s is not base] + ranks
     payload = completed_payload(candidate)
     assert payload["schedule"] is None

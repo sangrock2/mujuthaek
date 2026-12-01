@@ -1,16 +1,14 @@
 package kr.mujuthaek.api.user.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
 import jakarta.persistence.EntityManager;
 import java.util.UUID;
 import kr.mujuthaek.api.TestcontainersConfiguration;
-import kr.mujuthaek.api.common.exception.CustomException;
-import kr.mujuthaek.api.common.exception.ErrorCode;
-import kr.mujuthaek.api.user.domain.SocialProvider;
-import kr.mujuthaek.api.user.repository.SocialAccountRepository;
-import kr.mujuthaek.api.user.repository.UserRepository;
+import kr.mujuthaek.api.common.exception.*;
+import kr.mujuthaek.api.user.domain.enums.SocialProvider;
+import kr.mujuthaek.api.user.repository.*;
+import kr.mujuthaek.api.user.service.model.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,16 +30,17 @@ class SocialLoginServiceTest {
 
   @Test
   void firstLoginJoinsAsUser() {
-    LoginUser user =
-        socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "111", "무주택러"));
+    LoginUser user = socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "111", "무주택러"));
 
     assertThat(user.role()).isEqualTo("USER");
     assertThat(user.isAdmin()).isFalse();
     assertThat(user.nickname()).isEqualTo("무주택러");
+
     assertThat(socialAccounts.findByProviderAndProviderUserId(SocialProvider.KAKAO, "111"))
         .get()
         .extracting(a -> a.getUserId())
         .isEqualTo(user.userId());
+
     assertThat(users.findById(user.userId()).orElseThrow().getLastLoginAt()).isNotNull();
   }
 
@@ -57,12 +56,9 @@ class SocialLoginServiceTest {
 
   @Test
   void secondLoginKeepsSameUserAndUpdatesNickname() {
-    LoginUser first =
-        socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "222", "처음"));
-    LoginUser again =
-        socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "222", "바뀐닉"));
-    LoginUser noNickname =
-        socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "222", null));
+    LoginUser first = socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "222", "처음"));
+    LoginUser again = socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "222", "바뀐닉"));
+    LoginUser noNickname = socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "222", null));
 
     assertThat(again.userId()).isEqualTo(first.userId());
     assertThat(again.nickname()).isEqualTo("바뀐닉");
@@ -89,14 +85,12 @@ class SocialLoginServiceTest {
 
   @Test
   void adminRoleIsKeptOnLogin() {
-    LoginUser first =
-        socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "333", "관리자"));
+    LoginUser first = socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "333", "관리자"));
     users.flush();
     jdbc.update("update account.users set role = 'ADMIN' where id = ?", first.userId());
     entityManager.clear(); // 같은 트랜잭션의 JPA 캐시를 비워 DB 값을 다시 읽어요
 
-    LoginUser again =
-        socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "333", "관리자"));
+    LoginUser again = socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "333", "관리자"));
 
     assertThat(again.role()).isEqualTo("ADMIN");
     assertThat(again.isAdmin()).isTrue();
@@ -105,8 +99,7 @@ class SocialLoginServiceTest {
 
   @Test
   void longNicknameIsCut() {
-    LoginUser user =
-        socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "444", "가".repeat(80)));
+    LoginUser user = socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "444", "가".repeat(80)));
     assertThat(user.nickname()).hasSize(50);
   }
 

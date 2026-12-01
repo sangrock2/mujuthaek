@@ -24,6 +24,7 @@ def chat_model(
     cache_key: OpenAI 프롬프트 캐시 열쇠(같은 공고·같은 에이전트의 차례들이 같은 앞부분을 다시 읽게).
     재시도는 모델 층이 아니라 LangGraph RetryPolicy·미들웨어가 맡습니다(max_retries=0, 예산 장부가 재시도마다 다시 예약)."""
     key = settings.openai_api_key()
+
     return ChatOpenAI(
         model=settings.openai_model,
         api_key=SecretStr(key) if key else None,

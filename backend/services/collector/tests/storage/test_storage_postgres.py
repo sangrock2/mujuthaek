@@ -22,8 +22,10 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="COLLECTOR_TEST_DB_URL이 없
 def pg():
     store = PostgresStore(DB_URL)
     assert store.conn.info.dbname == "collector_test", "Refusing to truncate a non-test database"
+
     # cascade: 정책 수집 표(raw_policy_versions 등)가 crawl_runs를 가리켜 나열한 표만 비우면 실패했어요
     store.conn.execute("truncate outbox, raw_units, raw_texts, raw_files, raw_post_versions, raw_posts, crawl_runs, source_boards cascade")
+
     # 처음 수집 개수 제한(2026-10-27)은 고른 것으로 둬요: 고르기 전이면 새 글이 HELD라 이 시험들의 흐름(PENDING → DONE)이 돌지 않았어요
     store.conn.execute(
         "insert into intake_decisions (group_code, limit_count, kept, ignored) values ('HOUSING_LH', 0, 0, 0), ('HOUSING_OTHER', 0, 0, 0)"
@@ -137,6 +139,7 @@ def test_policy_flaky_attachment_carries_the_earlier_file(pg, monkeypatch):
 
     monkeypatch.setattr(policy_pipeline, "extract_text", lambda data, ext: (f"{ext} 문서 글자 " * 30, f"{ext.upper()} 텍스트"))
     store = PostgresPolicyStore(DB_URL)
+
     try:
         store.conn.execute("truncate raw_policy_texts, raw_policy_files, raw_policy_versions, raw_policies cascade")
         store.conn.execute(
@@ -150,8 +153,10 @@ def test_policy_flaky_attachment_carries_the_earlier_file(pg, monkeypatch):
         assert policy_run(source, api, web, store, files, settings).new_count == 1
         web.files[url] = httpx.ConnectError("연결 끊김")
         store.conn.execute("update raw_policies set status = 'PENDING'")  # 목록이 바뀌어 다시 열 때처럼
+
         for _ in range(MAX_ATTEMPTS - 1):
             assert policy_run(source, api, web, store, files, settings).new_count == 0
+
         assert store.conn.execute("select status, attempts from raw_policies").fetchone() == ("FAILED", MAX_ATTEMPTS - 1)
         [earlier] = store.latest_files(store.conn.execute("select id from raw_policies").fetchone()[0])
         assert earlier.text and earlier.found_on == "API" and earlier.s3_key

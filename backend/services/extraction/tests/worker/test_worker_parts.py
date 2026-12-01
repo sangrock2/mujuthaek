@@ -43,6 +43,7 @@ def test_local_ai_parses_openai_compatible_answer():
         sent.update(url=request.full_url, body=json.loads(request.data))
         choice = {"finish_reason": "stop", "message": {"content": '{"a": "값"}'}}
         answer = {"model": "qwen", "choices": [choice], "usage": {"prompt_tokens": 10, "completion_tokens": 3}}
+
         return io.BytesIO(json.dumps(answer).encode())
 
     response = LocalChatModel("http://localhost:11434/v1/", "qwen", opener=opener).complete(REQUEST)
@@ -59,13 +60,17 @@ def test_local_ai_connection_failure_is_skipped_for_a_while():
         raise urllib.error.URLError("refused")
 
     model = LocalChatModel("http://localhost:1/v1", opener=opener, clock=lambda: now[0], down_seconds=60)
+
     for _ in range(3):
         with pytest.raises(ModelError):
             model.complete(REQUEST)
+
     assert len(calls) == 1  # 연결 실패 뒤 60초 동안은 다시 연결하지 않음
     now[0] += 61
+
     with pytest.raises(ModelError):
         model.complete(REQUEST)
+
     assert len(calls) == 2
 
 
@@ -88,8 +93,10 @@ def test_without_local_address_paid_model_is_used_directly(monkeypatch):
 def test_legacy_method_is_refused_at_start_when_paid_agents_would_run(monkeypatch):
     # 2026-11-10 코드 검토: 유료 키가 있으면 V2 담당이 도는데 V2 지시를 v10(legacy)으로 만들 수 없어, 모든 공고가 비용을 쓰고 실패했음
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
+
     with pytest.raises(ValueError, match="legacy"):
         ModelFactory(settings(extraction_method="legacy"))
+
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     assert ModelFactory(settings(extraction_method="legacy")).for_notice().chat is None  # 유료 키가 없으면(V1 길) 그대로
 
@@ -103,6 +110,7 @@ def test_without_paid_key_only_local_is_used(monkeypatch):
 def test_recorded_mode_replays_saved_answers(tmp_path):
     for name, items in answers().items():
         (tmp_path / f"{name}.json").write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+
     models = ModelFactory(settings(model_mode="recorded", recorded_dir=tmp_path)).for_notice()
     assert run(raw_event(), models).status == "COMPLETED"
     assert run(raw_event(), models).status == "COMPLETED"  # 공고마다 같은 응답을 다시 씁니다
@@ -111,8 +119,10 @@ def test_recorded_mode_replays_saved_answers(tmp_path):
 def test_paid_call_over_budget_is_refused():
     paid = RecordedModel({"structure": ['{"a": "x"}']})
     guarded = BudgetedModel(paid, Budget("gpt-6-luna", 0.000001))
+
     with pytest.raises(ModelError, match="비용 상한"):
         guarded.complete(REQUEST)
+
     assert paid.requests == []
 
 
@@ -140,6 +150,7 @@ class FakeStore:
     def reject(self, job_id, note, reviewer=None):
         if self.item["reviewStatus"] != "PENDING":
             raise LookupError("대기 중인 검수가 아닙니다.")
+
         self.rejected = note
         self.record = {"reviewer": reviewer}
 
@@ -169,6 +180,7 @@ def pending_item():
     candidate = outcome.candidate
     candidate["quality"]["reviewIssues"].append({"code": "EXCEPTION_SUSPECTED", "target": "/eligibility/2", "description": "가산 기준 확인"})
     candidate["quality"]["verification"]["status"] = "REVIEW_REQUIRED"  # 검수 대기열의 후보는 검증을 통과하지 못한 것
+
     return {"jobId": "01929a3e-0000-7000-8000-00000000j0b1", "reviewStatus": "PENDING", "candidate": candidate, "rawEvent": raw_event(), "reasons": []}
 
 
@@ -203,6 +215,7 @@ def partial_item():
         {"target": f"/schedules/{application}", "extent": "ITEM", "codes": ["EVIDENCE_SCATTERED"], "description": "원문 확인 필요"},
     ]
     candidate["quality"]["verification"]["status"] = "PARTIALLY_PASSED"
+
     return item, candidate["schedules"][application]["id"]
 
 
@@ -227,13 +240,17 @@ def test_old_stored_candidate_is_upgraded_before_approval():
     # 2026-10-23 이전 저장본(일정 새 칸 없음, 자유 글자 신청 방법)도 승인할 수 있어야 합니다
     item = pending_item()
     candidate = item["candidate"]
+
     for schedule in candidate["schedules"]:
         for key in ("places", "applicationEmail", "dailyHours", "breaks", "excludedDays", "timeNote"):
             schedule.pop(key, None)
+
         schedule["channels"] = ["온라인 신청"] if "APPLICATION" in schedule["kinds"] else []
+
     for document in candidate["requiredDocuments"]:
         for key in ("group", "copies", "issuer"):
             document.pop(key, None)
+
     candidate["notice"].pop("applicationChannels", None)
     service, store = service_with(item)
     status, body = service.approve("job", {})
@@ -270,8 +287,10 @@ def test_approve_refuses_candidate_of_another_notice():
     item = pending_item()
     other = copy.deepcopy(item["candidate"])
     other["input"]["rawPostId"] = "01929a3e-0000-7000-8000-0000000000ff"
+
     for reference in other["sourceReferences"]:
         reference["rawPostId"] = "01929a3e-0000-7000-8000-0000000000ff"
+
     service, store = service_with(item)
     status, body = service.approve("job", {"candidate": other})
     assert status == 422 and "원본" in body["error"] and store.approved is None
@@ -285,6 +304,7 @@ def http_server(token=None):
     service, store = service_with(pending_item())
     server = serve(service, "127.0.0.1", 0, token)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+
     return server, store
 
 
@@ -295,6 +315,7 @@ def call(server, method, path, body=None, headers=None):
 
     data = None if body is None else (body if isinstance(body, bytes) else _json.dumps(body).encode())
     request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=data, method=method, headers=headers or {})
+
     try:
         with urllib.request.urlopen(request, timeout=5) as response:
             return response.status
@@ -307,6 +328,7 @@ JOB = "/reviews/01929a3e-0000-7000-8000-000000000001"
 
 def test_review_api_requires_token_when_configured():
     server, store = http_server(token="s3cret")
+
     try:
         assert call(server, "GET", "/health") == 200  # 상태 확인은 열어 둠
         assert call(server, "GET", "/reviews") == 401
@@ -329,6 +351,7 @@ def test_review_api_without_token_accepts_only_this_computer():
 
 def test_review_api_rejects_bad_requests_with_400_not_dropped_connection():
     server, store = http_server()
+
     try:
         assert call(server, "GET", "/reviews/------------------------------------") == 400
         assert call(server, "POST", JOB + "/reject", {"note": {"not": "text"}}) == 400
@@ -347,6 +370,7 @@ def bare_processor(run):
     processor._running, processor._running_lock = {}, threading.Lock()
     processor.settings = SimpleNamespace(db_url=None, model_mode="recorded", notice_budget_usd=0.5, serial_events=False)  # 비용 장부 없음
     processor.run = lambda raw_event, store=None, ledger=None: run(raw_event)
+
     return processor
 
 
@@ -358,9 +382,12 @@ class MemoryStore:
     def claim(self, raw_post_id, raw_version, owner, lease_seconds):
         with self.claim_lock:
             holder = self.claims.get((raw_post_id, raw_version))
+
             if holder not in (None, owner):
                 return False
+
             self.claims[(raw_post_id, raw_version)] = owner
+
             return True
 
     def renew_claim(self, raw_post_id, raw_version, owner, lease_seconds):
@@ -377,6 +404,7 @@ class MemoryStore:
     def save(self, raw_event, outcome, run_id=None):
         self.saved += 1
         self.done.add(raw_event["eventId"])
+
         return "job"
 
     def version_published(self, raw_post_id, raw_version):
@@ -399,15 +427,19 @@ def test_redelivered_event_waits_for_running_one_instead_of_paying_again():
     def slow_run(raw_event):
         calls.append(raw_event["eventId"])
         time.sleep(0.2)
+
         return Outcome("COMPLETED")
 
     processor, store = bare_processor(slow_run), MemoryStore()
     event = {"eventId": "01929a3e-0000-7000-8000-0000000000aa"}
     threads = [threading.Thread(target=processor.handle, args=(store, event)) for _ in range(2)]
+
     for t in threads:
         t.start()
+
     for t in threads:
         t.join(5)
+
     assert calls == [event["eventId"]] and store.saved == 1
 
 
@@ -415,8 +447,10 @@ def test_same_event_delivered_ten_times_runs_once():
     # 요구 2-01(DB 없이 도는 판): 같은 이벤트 10번 → 처리 1번. 실제 DB 판은 test_store_postgres
     calls = []
     processor, store = bare_processor(lambda raw_event: calls.append(raw_event["eventId"]) or Outcome("COMPLETED")), MemoryStore()
+
     for _ in range(10):
         processor.handle(store, {"eventId": "01929a3e-0000-7000-8000-0000000000ab"})
+
     assert len(calls) == 1 and store.saved == 1
 
 
@@ -453,9 +487,11 @@ def test_timed_out_call_counts_toward_budget_so_retries_cannot_triple_spend():
     )
     budget = Budget("gpt-6-luna", limit_usd=budget_limit_for_two(request))
     model = BudgetedModel(TimesOut(), budget)
+
     for _ in range(2):
         with pytest.raises(ModelError):
             model.complete(request)
+
     with pytest.raises(ModelError, match="상한"):
         model.complete(request)  # 앞의 두 번을 셌으므로 세 번째는 보내지 않음
 
@@ -484,12 +520,15 @@ def test_cut_off_or_non_json_response_is_a_model_error_not_a_crash():
         def read(self, *args):
             if self.failure is not None:
                 raise self.failure
+
             return b"<html>not json</html>"
 
     for failure in (http.client.IncompleteRead(b"{"), None):
         model = OpenAIResponsesModel(api_key="test-key", opener=lambda req, timeout, failure=failure: Broken(failure))
+
         with pytest.raises(ModelError) as error:
             model.complete(request)
+
         assert error.value.transient and error.value.maybe_billed
 
 
@@ -509,6 +548,7 @@ def test_s3_missing_key_waits_but_access_problems_fail_loudly():
             raise self.error
 
     assert S3SourceReader("b", None, None, None, client=Client(ClientError("NoSuchKey"))).read_file("k") is None
+
     with pytest.raises(ClientError):
         S3SourceReader("b", None, None, None, client=Client(ClientError("AccessDenied"))).read_file("k")
 
@@ -526,11 +566,15 @@ def test_s3_missing_key_waits_but_access_problems_fail_loudly():
 def test_production_refuses_to_start_on_development_defaults(monkeypatch):
     for name in ("DB_URL", "RABBITMQ_URL", "S3_BUCKET", "S3_ENDPOINT", "EXTRACTION_REVIEW_TOKEN"):
         monkeypatch.delenv(name, raising=False)
+
     monkeypatch.setenv("EXTRACTION_ENV", "production")
+
     with pytest.raises(ValueError, match="DB_URL"):
         Settings.from_env()
+
     for name, value in (("DB_URL", "postgresql://x"), ("RABBITMQ_URL", "amqp://x"), ("S3_BUCKET", "b"), ("S3_ENDPOINT", ""), ("EXTRACTION_REVIEW_TOKEN", "t")):
         monkeypatch.setenv(name, value)
+
     assert Settings.from_env().review_token == "t"
 
 
@@ -564,6 +608,7 @@ def test_health_endpoint_returns_503_when_a_part_is_down():
     health.started = 0
     server = serve(service_with(pending_item())[0], "127.0.0.1", 0, None, health)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+
     try:
         assert call(server, "GET", "/health") == 503
         health.beat("consumer")
@@ -591,10 +636,13 @@ def test_s3_objects_over_the_size_limit_are_refused():
             return {"ContentLength": self.length, "Body": Body(self.size)}
 
     limit = s3_reader.MAX_OBJECT_BYTES
+
     with pytest.raises(SourceTooLarge):
         S3SourceReader("b", None, None, None, client=Client(limit + 1, 10)).read_file("k")  # 길이만 보고 거절
+
     with pytest.raises(SourceTooLarge):
         S3SourceReader("b", None, None, None, client=Client(None, limit + 5)).read_file("k")  # 길이를 몰라도 한도까지만 읽고 거절
+
     assert S3SourceReader("b", None, None, None, client=Client(10, 10)).read_file("k") == b"x" * 10
 
 
@@ -613,15 +661,18 @@ def test_policy_events_get_a_waiting_queue_so_collector_relay_is_not_blocked():
 
     worker.declare(Channel())
     bindings = {(c["queue"], c["routing_key"]) for name, c in calls if name == "queue_bind" and c.get("exchange") == worker.EXCHANGE}
+
     # 정책 이벤트는 공용 정책 큐 하나로 받아 판정 틀을 만듭니다(다른 담당은 발행만 함, 2026-10-23). 전용 큐는 더 만들지 않습니다
     assert bindings == {
         ("mujuthaek.raw.collected", "raw.notice.collected"),
         ("mujuthaek.raw.policy", "raw.policy.collected"),
         ("mujuthaek.policy.extracted", "policy.extracted"),  # 혜택 결과: 받는 쪽이 생기기 전까지 보관(없으면 아웃박스가 막힘)
     }
+
     # 혜택 결과 큐는 api가 받을 큐라 api 큐 규칙(실패 큐 연결 + .dlq)과 같은 인자로 선언합니다(2026-10-25 검토)
     assert ("queue_declare", {"queue": "mujuthaek.policy.extracted", "durable": True, "arguments": {"x-dead-letter-exchange": "mujuthaek.dlx"}}) in calls
     assert ("queue_declare", {"queue": "mujuthaek.policy.extracted.dlq", "durable": True}) in calls
+
     # 이미 있는 큐와 인자가 달라 거절당하지 않게 인자 없이 선언합니다
     assert ("queue_declare", {"queue": "mujuthaek.raw.policy", "durable": True}) in calls
     assert ("queue_declare", {"queue": "mujuthaek.raw.policy.dlq", "durable": True}) in calls
@@ -648,6 +699,7 @@ def test_failed_policy_message_is_moved_to_dlq_then_acked():
         "routing_key": "mujuthaek.raw.policy.dlq",
         "body": b'{"eventId": "x"}',
     }
+
     # 실패 이유를 헤더로 남깁니다(원래 헤더·속성은 그대로)
     props = published["properties"]
     assert published["mandatory"] and props.delivery_mode == 2
@@ -668,8 +720,10 @@ def test_failed_policy_message_is_moved_to_dlq_then_acked():
             raise OSError("연결 끊김")
 
     calls.clear()
+
     with pytest.raises(OSError):
         worker.finish_policy(Broken(), 10, "dlq", b"{}")
+
     assert calls == []  # 옮기지 못했으면 ack하지 않음(연결이 끊긴 뒤 다시 옴)
 
 
@@ -705,8 +759,10 @@ def test_replay_dlq_moves_messages_back_until_limit_or_empty():
 
         def basic_get(self, queue, auto_ack):
             self.calls.append(("get", queue))
+
             if not self.bodies:
                 return None, None, None
+
             return SimpleNamespace(delivery_tag=len(self.calls)), None, self.bodies.pop(0)
 
         def basic_publish(self, **kwargs):
@@ -764,6 +820,7 @@ def test_same_raw_version_with_another_event_id_is_not_processed_twice():
     def slow_run(raw_event):
         started.set()
         release.wait(5)
+
         return Outcome("COMPLETED")
 
     processor, store = bare_processor(slow_run), MemoryStore()
@@ -773,8 +830,10 @@ def test_same_raw_version_with_another_event_id_is_not_processed_twice():
     worker_thread = threading.Thread(target=processor.handle, args=(store, first))
     worker_thread.start()
     assert started.wait(5)
+
     with pytest.raises(ClaimBusy):
         processor.handle(store, second)
+
     release.set()
     worker_thread.join(5)
     assert store.claims == {}  # 끝나면 풂
@@ -786,9 +845,11 @@ def test_claim_is_released_even_when_saving_fails():
     from mujuthaek_extraction.worker import claimed
 
     store = MemoryStore()
+
     with pytest.raises(RuntimeError), claimed(store, raw_event()):
         assert store.claims
         raise RuntimeError("저장 실패")
+
     assert store.claims == {}
 
 
@@ -804,8 +865,10 @@ def policy_message_setup(monkeypatch, outcomes):
     def fake_judge(store, raw_event, model, regions):
         calls.append(raw_event["eventId"])
         result = outcomes.pop(0)
+
         if isinstance(result, Exception):
             raise result
+
         return result
 
     @contextmanager
@@ -952,15 +1015,18 @@ def test_review_api_reads_a_chunked_body():
     import socket
 
     server, store = http_server()
+
     try:
         body = '{"note": "조각 전송 메모"}'.encode()
         chunks = b"%x\r\n%s\r\n0\r\n\r\n" % (len(body), body)
         request = (
             f"POST {JOB}/reject HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
         ).encode() + chunks
+
         with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as conn:
             conn.sendall(request)
             reply = conn.recv(4096).decode("utf-8", "replace")
+
         assert reply.startswith("HTTP/1.0 200") or reply.startswith("HTTP/1.1 200"), reply[:80]
         assert store.rejected == "조각 전송 메모"
     finally:
@@ -1002,6 +1068,7 @@ def test_list_limit_accepts_only_ascii_digits():
 @pytest.mark.parametrize("reviewer", ["admin:7", "0192f3a0-0000-7000-8000-000000000001", "검수자", None])
 def test_review_api_accepts_short_reviewer_labels(reviewer):
     server, store = http_server()
+
     try:
         assert call(server, "POST", JOB + "/reject", {"note": "메모", "reviewer": reviewer}) == 200
         assert store.record == {"reviewer": reviewer}
@@ -1012,6 +1079,7 @@ def test_review_api_accepts_short_reviewer_labels(reviewer):
 @pytest.mark.parametrize("reviewer", ["", "a" * 65, "admin\nforged", "<b>admin</b>", 7])
 def test_review_api_refuses_free_text_reviewer(reviewer):
     server, store = http_server()
+
     try:
         assert call(server, "POST", JOB + "/reject", {"note": "메모", "reviewer": reviewer}) == 400
         assert store.rejected is None
@@ -1024,15 +1092,18 @@ def test_review_api_refuses_bad_chunk_sizes(size):
     import socket
 
     server, store = http_server()
+
     try:
         request = (
             (f"POST {JOB}/reject HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n").encode()
             + size
             + b"\r\n{}"
         )
+
         with socket.create_connection(("127.0.0.1", server.server_port), timeout=5) as conn:
             conn.sendall(request)  # 연결을 열어 둔 채로도 바로 400이 와야 해요(예전에는 음수 크기로 끝까지 읽으려고 기다렸어요)
             reply = conn.recv(4096).decode("utf-8", "replace")
+
         assert " 400 " in reply.split("\r\n")[0], reply[:80]
         assert store.rejected is None
     finally:
@@ -1059,8 +1130,10 @@ def test_review_body_rejects_ambiguous_or_incomplete_framing(headers, raw):
 
     handler = object.__new__(handler_for(None))
     handler.headers = Message()
+
     for name, value in headers:
         handler.headers[name] = value
+
     handler.rfile = io.BytesIO(raw)
     assert handler._body() is None
 

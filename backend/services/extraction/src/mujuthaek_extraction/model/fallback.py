@@ -31,14 +31,18 @@ class FallbackOnErrorModel:
             return self.primary.complete(request)
         except ModelError:
             self.fallback_calls.append(request.call_name)
+
             return self.fallback.complete(request)
 
 
 def acceptable(run: ExtractionRun, rules: FieldRules, material: ExtractionMaterial) -> bool:
     """대체 모델로 다시 돌릴 필요가 없는 결과인지: 실패한 호출이 없고 모든 조각이 계약 규칙을 지킴."""
+
     if run.failed_calls:
         return False
+
     documents = document_ids(material)
+
     # 조각마다 자기가 보고한 섹션(coverage 키)의 형식으로 검사합니다. 표에서 코드가 만든 공급 조각(supply_tables)은 호출과 짝이 없습니다
     return all(schema_errors(part, call_schema(tuple(part.get("coverage") or ()), documents)) is None for part in run.parts)
 
@@ -62,9 +66,13 @@ def extract_with_fallback(
     """기본 모델로 추출하고(호출 오류는 그 호출만 대체 모델로), 결과가 judge 기준에 못 미치면 대체 모델로 처음부터 다시 추출합니다."""
     chain = FallbackOnErrorModel(primary, fallback)
     first = run_extraction(rules, material, chain, **run_options)
+
     if judge(first, rules, material):
         return FallbackResult(first, "primary")
+
     if len(chain.fallback_calls) >= len(first.attempts):  # 모든 호출이 이미 대체 모델로 갔으면 다시 돌려도 같은 모델이라 비용만 듭니다
         return FallbackResult(first, "fallback")
+
     second = run_extraction(rules, material, fallback, **run_options)
+
     return FallbackResult(second, "fallback", primary_run=first)

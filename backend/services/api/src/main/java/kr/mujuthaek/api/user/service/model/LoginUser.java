@@ -1,0 +1,43 @@
+package kr.mujuthaek.api.user.service.model;
+
+import java.io.*;
+import java.time.Instant;
+import java.util.*;
+import kr.mujuthaek.api.user.domain.enums.Role;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+
+// 로그인한 회원. 요청마다 access token(JWT)에서 만들어요. 회원 ID·닉네임·권한만 담아요 (소셜 계정 원본 정보는 담지 않음)
+// <p>다른 모듈 컨트롤러에서 {@code @AuthenticationPrincipal LoginUser user}로 받아 {@link #userId()}를 써요
+// @param nickname 없을 수 있어요
+// @param role USER, ADMIN 또는 SUPER_ADMIN (토큰을 받을 때의 값. 관리자 화면 권한은 요청마다 DB로 다시 확인해요)
+public record LoginUser(UUID userId, String nickname, String role, Instant authenticatedAt)
+    implements OAuth2User, Serializable {
+
+  @Serial private static final long serialVersionUID = 1L;
+
+  // 소셜 로그인 도중 또는 기존 호출자용. 민감 동작은 검증된 JWT의 인증 시각이 필요해요
+  public LoginUser(UUID userId, String nickname, String role) {
+    this(userId, nickname, role, null);
+  }
+
+  public boolean isAdmin() {
+    return Role.valueOf(role).isAdmin();
+  }
+
+  @Override
+  public String getName() {
+    return userId.toString();
+  }
+
+  @Override
+  public Map<String, Object> getAttributes() {
+    return Map.of("userId", userId.toString());
+  }
+
+  @Override
+  public Collection<? extends GrantedAuthority> getAuthorities() {
+    return List.of(new SimpleGrantedAuthority(Role.valueOf(role).authority()));
+  }
+}

@@ -30,6 +30,7 @@ def build_sources() -> dict[str, Source]:
     ]
     by_code = {s.code: s for s in sources}
     assert set(by_code) == set(ORDER), "registry.ORDER와 출처 목록이 달라요"
+
     return by_code
 
 
@@ -39,4 +40,5 @@ SOURCES = build_sources()
 def get(code: str) -> Source:
     if code not in SOURCES:
         raise SystemExit(f"모르는 출처예요: {code} (가능: {', '.join(ORDER)})")
+
     return SOURCES[code]

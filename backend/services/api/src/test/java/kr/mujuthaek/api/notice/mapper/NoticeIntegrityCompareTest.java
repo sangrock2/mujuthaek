@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-/** API 대조 값 비교가 계약 검사기(Python ==)와 같은지. 다르면 계약을 통과한 이벤트가 실패 큐로 가요. */
+// API 대조 값 비교가 계약 검사기(Python ==)와 같은지. 다르면 계약을 통과한 이벤트가 실패 큐로 가요
 class NoticeIntegrityCompareTest {
 
   private static final JsonMapper JSON = JsonMapper.builder().build();

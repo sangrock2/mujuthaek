@@ -8,13 +8,13 @@ type SegmentItem = { label: string; selected: boolean } & (
 type SegmentProps = {
   items: SegmentItem[];
   label?: string;
-  /** 바깥 안쪽 여백: PC 4px, 모바일 3px */
+  // 바깥 안쪽 여백: PC 4px, 모바일 3px
   compact?: boolean;
   className?: string;
   itemClassName?: string;
 };
 
-/** 세그먼트: 주거/사업공간, 목록/지도 */
+// 세그먼트: 주거/사업공간, 목록/지도
 export function Segment({ items, label, compact, className, itemClassName }: SegmentProps) {
   const item = (selected: boolean) =>
     cn(

@@ -9,31 +9,44 @@ import { useNotificationSettings } from "@/features/me/api";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
 
-/**
- * 관심 공고 마감 D-3·D-1 알림 권유. 이미 켜져 있으면(마감 알림 설정 + 이 브라우저 푸시) 보이지 않아요.
- * 켜기는 이 브라우저 푸시 구독과 마감 알림 설정을 함께 켜고, 다 되면 「켰어요」로 알려 줘요 (닫거나 다음에 오면 안 보여요).
- * 로그인 전이면 로그인으로 보내요. 웹·모바일 홈이 같이 써요
- */
+// 관심 공고 마감 D-3·D-1 알림 권유. 이미 켜져 있으면(마감 알림 설정 + 이 브라우저 푸시) 보이지 않아요
+// 켜기는 이 브라우저 푸시 구독과 마감 알림 설정을 함께 켜고, 다 되면 「켰어요」로 알려 줘요 (닫거나 다음에 오면 안 보여요)
+// 로그인 전이면 로그인으로 보내요. 웹·모바일 홈이 같이 써요
 export function DeadlineAlertPrompt({ variant }: { variant: "web" | "mobile" }) {
   const box = variant === "web" ? "rounded-card px-[24px] py-[22px]" : "rounded-[22px] p-[18px]";
   const { data: session, isPending } = useSession();
   const settings = useNotificationSettings();
   const push = usePush();
   const [saving, setSaving] = useState(false);
-  /** 이 화면에서 방금 켰는지 (켰다는 안내를 보여 줘요) */
+
+  // 이 화면에서 방금 켰는지 (켰다는 안내를 보여 줘요)
   const [justOn, setJustOn] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+
   // 상태를 다 확인하기 전에는 그리지 않아요 (켜진 회원에게 잠깐 보였다 사라지지 않게)
-  if (isPending || settings.loading || !push.checked || dismissed) return null;
+  if (isPending || settings.loading || !push.checked || dismissed) {
+    return null;
+  }
+
   const on = !!session && settings.value.deadline && push.enabled;
-  if (on && !justOn) return null;
+
+  if (on && !justOn) {
+    return null;
+  }
 
   const turnOn = async () => {
     setSaving(true);
+
     try {
       // 허용 창은 누른 바로 그때 띄워야 해서 푸시를 먼저 켜요
-      if (!push.enabled && !(await push.turnOn())) return;
-      if (!settings.value.deadline) await settings.setAsync({ deadline: true });
+      if (!push.enabled && !(await push.turnOn())) {
+        return;
+      }
+
+      if (!settings.value.deadline) {
+        await settings.setAsync({ deadline: true });
+      }
+
       setJustOn(true);
     } catch {
       // 설정 저장 실패는 settings.failed로 아래에 보여 줘요

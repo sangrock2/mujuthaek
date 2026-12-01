@@ -10,7 +10,7 @@ const update = (text: string) =>
       "이메일 알림은 주소 인증과 별도 수신 동의 후 AWS SES로 발송합니다. 웹 푸시는 브라우저에서 별도로 허용한 경우에만 사용합니다.",
     );
 
-/** v1.0 전문은 보존하고 선택 이메일 알림의 처리 사실을 추가해요. */
+// v1.0 전문은 보존하고 선택 이메일 알림의 처리 사실을 추가해요
 export const privacyPolicy: LegalDocument = {
   ...previous,
   version: "1.1",

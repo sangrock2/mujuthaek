@@ -30,6 +30,7 @@ WATEROUND = {
 def payload(**record):
     made = copy.deepcopy(WATEROUND)
     made["record"].update(record)
+
     return made
 
 
@@ -51,6 +52,7 @@ def test_pre_founder_or_under_three_years_becomes_any_of_like_example_14():
     pre, registered = stage["options"]
     assert stage["kind"] == "ANY_OF" and pre["criteria"][0]["require"] == "NOT_REGISTERED"
     assert registered["label"] == "창업 3년 미만" and registered["criteria"][0]["require"] == "REGISTERED"
+
     # 기준일이 없어(판정하는 날) 개업일 범위를 날짜로 정할 수 없어 업력은 질문 + 확인 필요
     under = registered["criteria"][1]
     assert (under["kind"], under["inReview"], under["reviewReason"]) == ("ASK", True, NO_REFERENCE_DATE)

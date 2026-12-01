@@ -30,6 +30,7 @@ def cost_usd(outcome: dict[str, Any]) -> float:
     """V1 호출(구조·그림 판독 포함)과 V2 담당 호출의 유료 비용 합."""
     usage = outcome.get("usage") or {}
     calls = [*usage.get("calls", []), *(usage.get("v2") or {}).get("calls", [])]
+
     return round(sum(c.get("costUsd") or 0 for c in calls), 6)
 
 
@@ -38,6 +39,7 @@ def target_for(outcomes: Path):
         notice = inputs["notice"]
         outcome = json.loads((outcomes / notice / "outcome.json").read_text(encoding="utf-8"))
         candidate = outcome.get("candidate")
+
         return {
             "status": outcome.get("status"),
             "costUsd": cost_usd(outcome),
@@ -58,15 +60,19 @@ def released(outputs: dict[str, Any], reference_outputs: dict[str, Any]) -> dict
     """검수 없이 게시되는 정답 값의 비율(검수 공고는 0)."""
     total = _total(reference_outputs)
     found = sums(compare(reference_outputs["key"], outputs["published"]))[0] if outputs["published"] else 0
+
     return {"key": "검수 없이 게시", "score": found / total if total else 0, "comment": f"{found}/{total}"}
 
 
 def wrong(outputs: dict[str, Any], reference_outputs: dict[str, Any]) -> dict[str, Any]:
     """자동 게시 값 중 정답표에 없는 값(틀린 값 후보) 수. 0이어야 함."""
+
     if not outputs["published"]:
         return {"key": "틀린 값 후보", "score": 0}
+
     score = wrong_values(reference_outputs["key"], outputs["published"])
     labels = [label for misses in score.misses.values() for label in misses]
+
     return {"key": "틀린 값 후보", "score": sum(score.total.values()) - sum(score.found.values()), "comment": "; ".join(labels)[:500] or None}
 
 
@@ -81,10 +87,12 @@ def cost(outputs: dict[str, Any]) -> dict[str, Any]:
 def totals(outputs: list[dict[str, Any]], reference_outputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """로컬 채점과 같은 합계 기준(공고마다 평균이 아님)."""
     found = released_found = total = 0
+
     for out, ref in zip(outputs, reference_outputs, strict=True):
         total += _total(ref)
         found += sums(compare(ref["key"], out["actual"]))[0] if out["actual"] else 0
         released_found += sums(compare(ref["key"], out["published"]))[0] if out["published"] else 0
+
     return [
         {"key": "전체 재현율", "score": found / total if total else 0, "comment": f"{found}/{total}"},
         {"key": "전체 검수 없이 게시", "score": released_found / total if total else 0, "comment": f"{released_found}/{total}"},
@@ -106,12 +114,14 @@ def ensure_dataset(client: Client, name: str, keys: Path, outcomes: Path) -> lis
     existing = {example.inputs["notice"]: example for example in client.list_examples(dataset_id=dataset.id)}
     notices = sorted(p.name for p in keys.iterdir() if p.is_dir() and (outcomes / p.name / "outcome.json").exists())
     new = [n for n in notices if n not in existing]
+
     if new:
         client.create_examples(
             dataset_id=dataset.id,
             examples=[{"inputs": {"notice": n}, "outputs": {"key": _load_key(keys, n)}, "metadata": {"source": n.split("-")[0]}} for n in new],
         )
         existing = {example.inputs["notice"]: example for example in client.list_examples(dataset_id=dataset.id)}
+
     return [existing[n] for n in notices if n in existing]
 
 
@@ -126,8 +136,10 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = Settings.from_env()
+
     if args.env_file is not None:
         settings = dataclasses.replace(settings, env_file=args.env_file)
+
     settings.export_tracing()
     client = Client()
     examples = ensure_dataset(client, args.dataset, args.keys, args.outcomes)

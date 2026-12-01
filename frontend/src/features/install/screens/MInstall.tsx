@@ -35,7 +35,7 @@ const tabs: { key: Os; label: string }[] = [
 const highlight =
   "bg-brand flex size-[40px] items-center justify-center rounded-sm text-white shadow-[0_0_0_4px_var(--color-brand-soft)]";
 
-/** 단계마다 화면 모습을 흉내 낸 그림 (장식) */
+// 단계마다 화면 모습을 흉내 낸 그림 (장식)
 function StepVisual({ step }: { step: Step }) {
   switch (step.visual) {
     case "share":
@@ -95,8 +95,10 @@ export function MInstall() {
 
   useEffect(() => {
     // 브라우저에서만 알 수 있는 값: Android 기기면 Android 안내를 먼저 보여줘요
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (/Android/i.test(navigator.userAgent)) setOs("android");
+    if (/Android/i.test(navigator.userAgent)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setOs("android");
+    }
   }, []);
 
   return (
@@ -128,6 +130,7 @@ export function MInstall() {
         >
           {tabs.map((t) => {
             const on = t.key === os;
+
             return (
               <button
                 key={t.key}

@@ -130,6 +130,7 @@ def test_gndc_list_request_encodes_attrs():
 @pytest.mark.parametrize("code", sorted(SOURCES))
 def test_missing_list_structure_is_parse_error(code):
     source = SOURCES[code]
+
     with pytest.raises(ParseError):
         source.parse_list(source.boards[0], "<html><body>점검 중</body></html>", "")
 

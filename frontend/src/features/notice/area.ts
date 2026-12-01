@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { mockQuery } from "@/features/mock-query";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import { safeExternalUrl } from "@/shared/lib/safeUrl";
 
 type LifeCategory = "TRANSIT" | "SCHOOL" | "PARK" | "CONVENIENCE" | "HOSPITAL";
@@ -14,7 +14,7 @@ export type ApiSiteDetail = {
   siteId: string;
   lat: number;
   lng: number;
-  /** 법정동 대표점(대략 위치)이면 true */
+  // 법정동 대표점(대략 위치)이면 true
   approximate: boolean;
   metrics: {
     nearestStation: { name: string; meters: number; walkMinutes: number } | null;
@@ -37,12 +37,12 @@ export type ApiSiteDetail = {
   calculatedAt: string | null;
 };
 
-/** 단지 하나의 생활권 화면 값 */
+// 단지 하나의 생활권 화면 값
 export type SiteLife = {
   approximate: boolean;
-  /** 항목별 점수 0~100 (총점과 같은 5개 항목) */
+  // 항목별 점수 0~100 (총점과 같은 5개 항목)
   categories: { key: LifeCategory; label: string; score: number }[];
-  /** 가까운 시설 (있는 것만) */
+  // 가까운 시설 (있는 것만)
   facts: { label: string; value: string }[];
 };
 
@@ -54,12 +54,13 @@ const categoryLabel: Record<LifeCategory, string> = {
   HOSPITAL: "병원",
 };
 
-/** 120m → "120m", 1,450m → "1.5km" */
+// 120m → "120m", 1,450m → "1.5km"
 const distance = (m: number) => (m < 1000 ? `${m}m` : `${(m / 1000).toFixed(1)}km`);
 
 export function toSiteLife(d: ApiSiteDetail): SiteLife {
   const m = d.metrics;
   const facts: SiteLife["facts"] = [];
+
   if (m?.nearestStation) {
     facts.push({
       label: `${m.nearestStation.name}역까지`,
@@ -68,13 +69,23 @@ export function toSiteLife(d: ApiSiteDetail): SiteLife {
   } else if (m?.busStopNearestM != null) {
     facts.push({ label: "버스 정류장까지", value: distance(m.busStopNearestM) });
   }
-  if (m?.elementaryNearestM != null)
+
+  if (m?.elementaryNearestM != null) {
     facts.push({ label: "초등학교까지", value: distance(m.elementaryNearestM) });
-  if (m?.parkNearestM != null) facts.push({ label: "공원까지", value: distance(m.parkNearestM) });
-  if (m && m.convenienceStores300m > 0)
+  }
+
+  if (m?.parkNearestM != null) {
+    facts.push({ label: "공원까지", value: distance(m.parkNearestM) });
+  }
+
+  if (m && m.convenienceStores300m > 0) {
     facts.push({ label: "300m 안 편의점", value: `${m.convenienceStores300m}곳` });
-  if (m?.hospitalNearestM != null)
+  }
+
+  if (m?.hospitalNearestM != null) {
     facts.push({ label: "병원까지", value: distance(m.hospitalNearestM) });
+  }
+
   return {
     approximate: d.approximate,
     categories: (Object.keys(categoryLabel) as LifeCategory[])
@@ -86,7 +97,7 @@ export function toSiteLife(d: ApiSiteDetail): SiteLife {
 
 const siteLifeKey = (areaId: string) => ["area", "site", areaId] as const;
 
-/** 실제 API: 지표는 하루 한 번 꼴로 바뀌어서 길게 둬요 */
+// 실제 API: 지표는 하루 한 번 꼴로 바뀌어서 길게 둬요
 function useApiSiteLife(areaId: string | null) {
   const q = useQuery({
     queryKey: siteLifeKey(areaId ?? ""),
@@ -94,10 +105,11 @@ function useApiSiteLife(areaId: string | null) {
     enabled: Boolean(areaId),
     staleTime: 30 * 60 * 1000,
   });
+
   return { data: q.data, loading: Boolean(areaId) && q.isPending, error: q.isError };
 }
 
-/** 목업 단지의 항목 점수 (총점 = 다섯 항목 평균, mocks/notice의 life.sites와 맞춰요) */
+// 목업 단지의 항목 점수 (총점 = 다섯 항목 평균, mocks/notice의 life.sites와 맞춰요)
 const mockLife = (scores: number[], facts: SiteLife["facts"]): SiteLife => ({
   approximate: false,
   categories: (Object.keys(categoryLabel) as LifeCategory[]).map((key, i) => ({
@@ -149,6 +161,7 @@ function useMockSiteLife(areaId: string | null) {
       mockSiteLives[areaId ?? ""] ?? mockSiteLives["mock-area-1"]!,
     ),
   );
+
   return { data: areaId ? q.data : undefined, loading: false, error: false };
 }
 
@@ -159,9 +172,9 @@ export const useSiteLife = USE_MOCKS ? useMockSiteLife : useApiSiteLife;
 
 type ApiAreaCriteria = {
   scoreVersion: string;
-  /** 지표별 구간: xs(거리 m · 개수 · 면적) → ys(점수), 사이는 직선, 양끝 밖은 끝 값 */
+  // 지표별 구간: xs(거리 m · 개수 · 면적) → ys(점수), 사이는 직선, 양끝 밖은 끝 값
   rules: { metric: string; xs: number[]; ys: number[] }[];
-  /** 생활권 항목을 이루는 지표와 비중 */
+  // 생활권 항목을 이루는 지표와 비중
   weights: { category: string; metric: string; weight: number }[];
   sources: {
     data: string;
@@ -171,16 +184,16 @@ type ApiAreaCriteria = {
   }[];
 };
 
-/** 생활권 점수 기준 화면 값 */
+// 생활권 점수 기준 화면 값
 export type AreaCriteria = {
-  /** 항목마다 지표 기준 줄 ("가장 가까운 역 (70%): 500m 안 100점 → …") */
+  // 항목마다 지표 기준 줄 ("가장 가까운 역 (70%): 500m 안 100점 → …")
   categories: { key: LifeCategory; label: string; lines: string[] }[];
   sources: { text: string; license?: string; licenseUrl?: string }[];
 };
 
 type MetricKind = "distance" | "count" | "area";
 
-/** 지표 이름 (백엔드 area.score_rules.metric) → 화면 이름 · 단위 */
+// 지표 이름 (백엔드 area.score_rules.metric) → 화면 이름 · 단위
 const metricInfo: Record<string, { label: string; kind: MetricKind }> = {
   station_nearest_m: { label: "가장 가까운 역", kind: "distance" },
   bus_stop_count_300m: { label: "300m 안 버스 정류장", kind: "count" },
@@ -195,30 +208,42 @@ const metricInfo: Record<string, { label: string; kind: MetricKind }> = {
   clinic_count_500m: { label: "500m 안 동네 의원", kind: "count" },
 };
 
-/** 100000㎡ → "10만㎡" */
+// 100000㎡ → "10만㎡"
 const areaText = (m2: number) =>
   m2 >= 10_000 ? `${(m2 / 10_000).toLocaleString("ko-KR")}만㎡` : `${m2.toLocaleString("ko-KR")}㎡`;
 
-/** 1000m → "1km" (기준표 경계는 딱 떨어지는 값이라 소수점을 빼요) */
+// 1000m → "1km" (기준표 경계는 딱 떨어지는 값이라 소수점을 빼요)
 const boundText = (m: number) => (m >= 1000 && m % 1000 === 0 ? `${m / 1000}km` : distance(m));
 
 const valueText = (kind: MetricKind, x: number) =>
   kind === "distance" ? boundText(x) : kind === "area" ? areaText(x) : `${x}곳`;
 
-/**
- * 구간 → 한 줄. 거리: "500m 안 100점 → 1km 70점 → 3km부터 0점", 개수: "없으면 0점 → 5곳부터 100점".
- * 구간 사이는 직선으로 바뀌어요 (화면에 한 번 적어요)
- */
+// 구간 → 한 줄. 거리: "500m 안 100점 → 1km 70점 → 3km부터 0점", 개수: "없으면 0점 → 5곳부터 100점"
+// 구간 사이는 직선으로 바뀌어요 (화면에 한 번 적어요)
 export function ruleText(kind: MetricKind, xs: number[], ys: number[]) {
-  if (!xs.length || xs.length !== ys.length) return "";
+  if (!xs.length || xs.length !== ys.length) {
+    return "";
+  }
+
   const last = xs.length - 1;
   const parts = xs.map((x, i) => {
     const v = valueText(kind, x);
-    if (i === 0 && kind === "distance") return `${v} 안 ${ys[i]}점`;
-    if (i === 0 && x === 0) return `없으면 ${ys[i]}점`;
-    if (i === last) return `${v}부터 ${ys[i]}점`;
+
+    if (i === 0 && kind === "distance") {
+      return `${v} 안 ${ys[i]}점`;
+    }
+
+    if (i === 0 && x === 0) {
+      return `없으면 ${ys[i]}점`;
+    }
+
+    if (i === last) {
+      return `${v}부터 ${ys[i]}점`;
+    }
+
     return `${v} ${ys[i]}점`;
   });
+
   return parts.join(" → ");
 }
 
@@ -232,14 +257,21 @@ export function toAreaCriteria(c: ApiAreaCriteria): AreaCriteria {
           const metric = w.metric.toLowerCase();
           const info = metricInfo[metric];
           const rule = rules.get(metric);
-          if (!info || !rule) return null;
+
+          if (!info || !rule) {
+            return null;
+          }
+
           const share = Math.round(Number(w.weight) * 100);
+
           return `${info.label} (${share}%): ${ruleText(info.kind, rule.xs.map(Number), rule.ys.map(Number))}`;
         })
         .filter((l): l is string => Boolean(l));
+
       return { key, label: categoryLabel[key], lines };
     })
     .filter((g) => g.lines.length > 0);
+
   return {
     categories,
     sources: c.sources.map((s) => ({
@@ -253,7 +285,7 @@ export function toAreaCriteria(c: ApiAreaCriteria): AreaCriteria {
 
 const criteriaKey = ["area", "criteria"] as const;
 
-/** 실제 API: 하루 캐시라 길게 둬요. 못 불러오면 기준 칸을 숨겨요 */
+// 실제 API: 하루 캐시라 길게 둬요. 못 불러오면 기준 칸을 숨겨요
 function useApiAreaCriteria() {
   const q = useQuery({
     queryKey: criteriaKey,
@@ -261,10 +293,11 @@ function useApiAreaCriteria() {
     staleTime: 24 * 60 * 60 * 1000,
     retry: false,
   });
+
   return q.data;
 }
 
-/** 목업: 백엔드 규칙 2026.1 (V202610241852__area_life_scores.sql)과 출처 목록 그대로 */
+// 목업: 백엔드 규칙 2026.1 (V202610241852__area_life_scores.sql)과 출처 목록 그대로
 const mockAreaCriteria = toAreaCriteria({
   scoreVersion: "2026.1",
   rules: [

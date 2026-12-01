@@ -23,12 +23,14 @@ import { safeExternalUrl } from "@/shared/lib/safeUrl";
 const ZOOM_MIN = 0.6;
 const ZOOM_MAX = 2;
 const ZOOM_STEP = 0.2;
-/** 쪽 사이 간격 */
+
+// 쪽 사이 간격
 const PAGE_GAP = 12;
-/** 강조한 문장 위로 남길 여백 */
+
+// 강조한 문장 위로 남길 여백
 const QUOTE_MARGIN = 96;
 
-/** 강조 결과: 찾았으면 그 쪽 안 위치(px), 못 찾았으면 missed */
+// 강조 결과: 찾았으면 그 쪽 안 위치(px), 못 찾았으면 missed
 type QuoteResult = { nonce: number; top?: number; missed?: boolean };
 
 type PdfViewerProps = {
@@ -39,7 +41,7 @@ type PdfViewerProps = {
   notice?: { title: string; summary?: string | null };
   /** 불러오지 못하면 보내는 기관 공고 페이지 (없으면 안내만) */
   detailUrl?: string;
-  /** 로그인이 필요한 주소(관리자)처럼 직접 받아야 하면: PDF 바이트를 돌려줘요. 이때는 내려받기·새 창 단추를 숨겨요 */
+  // 로그인이 필요한 주소(관리자)처럼 직접 받아야 하면: PDF 바이트를 돌려줘요. 이때는 내려받기·새 창 단추를 숨겨요
   fetchData?: (src: string) => Promise<ArrayBuffer>;
   target: PdfTarget | null;
   /** 뷰어 위 섹션 목차 (쪽 순서) */
@@ -52,9 +54,12 @@ type PdfViewerProps = {
   variant: "web" | "mobile" | "dialog";
 };
 
-/** 공고 원문 PDF 보기. 근거 문장(target.quote)을 그 쪽 글자 층에서 찾으면 강조하고, 못 찾으면 쪽만 열어요 */
+// 공고 원문 PDF 보기. 근거 문장(target.quote)을 그 쪽 글자 층에서 찾으면 강조하고, 못 찾으면 쪽만 열어요
 export function PdfViewer(props: PdfViewerProps) {
-  if (!props.open) return null;
+  if (!props.open) {
+    return null;
+  }
+
   // 다른 PDF로 바꾸면 처음부터 다시 그려요 (쪽 위치·크기를 섞지 않게)
   return <PdfViewerPanel key={props.src} {...props} />;
 }
@@ -75,7 +80,8 @@ function PdfViewerPanel({
 }: PdfViewerProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState(false);
-  /** 첫 쪽의 세로/가로 비율 (그리기 전 자리 잡기용) */
+
+  // 첫 쪽의 세로/가로 비율 (그리기 전 자리 잡기용)
   const [ratio, setRatio] = useState(1.414);
   const [zoom, setZoom] = useState(1);
   const [current, setCurrent] = useState(1);
@@ -87,6 +93,7 @@ function PdfViewerPanel({
   const pageEls = useRef(new Map<number, HTMLDivElement>());
   const [quote, setQuote] = useState<QuoteResult | null>(null);
   const fetcher = useRef(fetchData);
+
   // 기관 공고 페이지는 http·https 주소일 때만 링크로 보여요 (2026-11-16 보안 감사 L-4)
   const siteUrl = safeExternalUrl(detailUrl);
 
@@ -108,19 +115,28 @@ function PdfViewerPanel({
           "pdfjs-dist/build/pdf.worker.min.mjs",
           import.meta.url,
         ).toString();
+
         // 범위 요청(Range) 없이 한 번에 받아요: api가 Range를 받지 않고, 다른 주소(로컬 백엔드)면 CORS 사전 요청이 생겨요
         task = fetcher.current
           ? pdfjs.getDocument({ data: await fetcher.current(src) })
           : pdfjs.getDocument({ url: src, disableRange: true, disableStream: true });
+
         const loaded = await task.promise;
         const vp = (await loaded.getPage(1)).getViewport({ scale: 1 });
-        if (cancelled) return;
+
+        if (cancelled) {
+          return;
+        }
+
         setRatio(vp.height / vp.width);
         setDoc(loaded);
       } catch {
-        if (!cancelled) setError(true);
+        if (!cancelled) {
+          setError(true);
+        }
       }
     })();
+
     return () => {
       cancelled = true;
       void task?.destroy();
@@ -136,6 +152,7 @@ function PdfViewerPanel({
       setViewport({ width: Math.floor(width), height: Math.floor(height) });
     });
     ro.observe(el);
+
     return () => ro.disconnect();
   }, []);
 
@@ -146,7 +163,11 @@ function PdfViewerPanel({
   const goTo = useCallback((page: number, smooth = true) => {
     const el = pageEls.current.get(page);
     const box = scroller.current;
-    if (!el || !box) return;
+
+    if (!el || !box) {
+      return;
+    }
+
     box.scrollTo({
       top: el.offsetTop - PAGE_GAP,
       behavior:
@@ -171,8 +192,13 @@ function PdfViewerPanel({
   const onQuote = useCallback(
     (result: QuoteResult) => {
       setQuote(result);
-      if (result.top === undefined) return;
+
+      if (result.top === undefined) {
+        return;
+      }
+
       const box = scroller.current;
+
       const el = target
         ? pageEls.current.get(Math.min(target.page, doc?.numPages ?? target.page))
         : undefined;
@@ -181,6 +207,7 @@ function PdfViewerPanel({
     },
     [target, doc],
   );
+
   const highlight =
     doc && target?.quote && !invalidReviewPage
       ? { page: Math.min(target.page, doc.numPages), quote: target.quote, nonce: target.nonce }
@@ -204,6 +231,7 @@ function PdfViewerPanel({
     if (variant === "web") return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
+
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, variant]);
 
@@ -236,7 +264,7 @@ function PdfViewerPanel({
             aria-current={on ? "true" : undefined}
             ref={(el) => {
               if (on && el?.parentElement) {
-                // 목차 가로 스크롤만 옮겨요. scrollIntoView는 바깥 공고 본문까지 맨 위로 옮겨요.
+                // 목차 가로 스크롤만 옮겨요. scrollIntoView는 바깥 공고 본문까지 맨 위로 옮겨요
                 const bar = el.parentElement;
                 const delta = el.getBoundingClientRect().left - bar.getBoundingClientRect().left;
                 if (delta < 0 || delta + el.clientWidth > bar.clientWidth)
@@ -434,8 +462,11 @@ function PdfViewerPanel({
                 highlight={highlight?.page === n ? highlight : null}
                 onQuote={onQuote}
                 register={(el) => {
-                  if (el) pageEls.current.set(n, el);
-                  else pageEls.current.delete(n);
+                  if (el) {
+                    pageEls.current.set(n, el);
+                  } else {
+                    pageEls.current.delete(n);
+                  }
                 }}
               />
             ))}
@@ -447,6 +478,7 @@ function PdfViewerPanel({
 
   if (variant === "mobile" || variant === "dialog") {
     const dialog = variant === "dialog";
+
     return (
       <div
         className={cn(
@@ -621,7 +653,7 @@ function PdfViewerPanel({
   );
 }
 
-/** 한 쪽: 화면 근처에 오면 그려요 */
+// 한 쪽: 화면 근처에 오면 그려요
 function PdfPage({
   doc,
   n,
@@ -638,7 +670,7 @@ function PdfPage({
   ratio: number;
   root: React.RefObject<HTMLDivElement | null>;
   register: (el: HTMLDivElement | null) => void;
-  /** 이 쪽에서 찾아 강조할 근거 문장 */
+  // 이 쪽에서 찾아 강조할 근거 문장
   highlight: { quote: string; nonce: number } | null;
   onQuote: (result: QuoteResult) => void;
 }) {
@@ -652,22 +684,34 @@ function PdfPage({
 
   useEffect(() => {
     const el = box.current;
-    if (!el) return;
+
+    if (!el) {
+      return;
+    }
+
     const io = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), {
       root: root.current,
       rootMargin: "800px 0px",
     });
     io.observe(el);
+
     return () => io.disconnect();
   }, [root]);
 
   useEffect(() => {
-    if (!near || width === 0 || !canvas.current) return;
+    if (!near || width === 0 || !canvas.current) {
+      return;
+    }
+
     let task: RenderTask | null = null;
     let cancelled = false;
     (async () => {
       const page = await doc.getPage(n);
-      if (cancelled || !canvas.current) return;
+
+      if (cancelled || !canvas.current) {
+        return;
+      }
+
       const base = page.getViewport({ scale: 1 });
       const dpr = window.devicePixelRatio || 1;
       const viewport = page.getViewport({ scale: (width / base.width) * dpr });
@@ -678,6 +722,7 @@ function PdfPage({
       task = page.render({ canvas: c, viewport });
       await task.promise.catch(() => {});
     })();
+
     return () => {
       cancelled = true;
       task?.cancel();
@@ -686,7 +731,10 @@ function PdfPage({
 
   // 근거 문장: 이 쪽 글자 층(getTextContent)에서 꼭 한 번 나오면 강조하고, 아니면 쪽만 열었다고 알려요
   useEffect(() => {
-    if (!near || width === 0 || !quote || nonce === undefined) return;
+    if (!near || width === 0 || !quote || nonce === undefined) {
+      return;
+    }
+
     let cancelled = false;
     (async () => {
       try {
@@ -703,15 +751,22 @@ function PdfPage({
           (t) => pdfjs.Util.transform(viewport.transform, t),
           viewport.scale,
         );
-        if (cancelled) return;
+
+        if (cancelled) {
+          return;
+        }
+
         setMarks(boxes ? { nonce, boxes } : null);
         onQuote(
           boxes ? { nonce, top: Math.min(...boxes.map((b) => b.top)) } : { nonce, missed: true },
         );
       } catch {
-        if (!cancelled) onQuote({ nonce, missed: true });
+        if (!cancelled) {
+          onQuote({ nonce, missed: true });
+        }
       }
     })();
+
     return () => {
       cancelled = true;
     };

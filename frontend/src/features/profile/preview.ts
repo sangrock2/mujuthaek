@@ -8,44 +8,47 @@ import type { DeviceConditions, SessionConditions } from "@/features/conditions/
 import { useCriteria } from "@/features/eligibility/criteria";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import type { ProfilePreview } from "@/features/profile/mocks/profile";
 
-/** 입력이 이만큼 멈추면 다시 세어요 (글자마다 부르지 않게) */
+// 입력이 이만큼 멈추면 다시 세어요 (글자마다 부르지 않게)
 const DEBOUNCE_MS = 600;
 
-/** POST /api/v1/home/summary 응답 중 쓰는 칸 */
+// POST /api/v1/home/summary 응답 중 쓰는 칸
 type Summary = {
   homes: { eligible: number; needsInput: number };
   benefits: { eligible: number };
 };
 
-/** 숫자가 없으면(받기 전·실패) null */
+// 숫자가 없으면(받기 전·실패) null
 export type LivePreview = {
   hasInput: boolean;
   homes: number | null;
   benefits: number | null;
   needCheck: number | null;
-  /** 바뀐 조건으로 다시 세는 중 */
+  // 바뀐 조건으로 다시 세는 중
   updating: boolean;
   error: boolean;
 };
 
-/** 값이 ms 동안 그대로면 그 값. 처음 값(null에서 바뀔 때)은 기다리지 않아요 */
+// 값이 ms 동안 그대로면 그 값. 처음 값(null에서 바뀔 때)은 기다리지 않아요
 function useDebounced<T>(value: T | null, ms: number): T | null {
   const [debounced, setDebounced] = useState(value);
-  if (debounced === null && value !== null) setDebounced(value); // 렌더 중 상태 맞추기
+
+  if (debounced === null && value !== null) {
+    setDebounced(value); // 렌더 중 상태 맞추기
+  }
+
   useEffect(() => {
     const t = setTimeout(() => setDebounced(value), ms);
     return () => clearTimeout(t);
   }, [value, ms]);
+
   return debounced;
 }
 
-/**
- * @param ready 저장해 둔 조건을 다 읽었는지 (읽기 전 기본값으로 한 번 더 부르지 않게)
- * @param mock 목업 모드에서 보여 줄 예시 숫자 (단계별)
- */
+// @param ready 저장해 둔 조건을 다 읽었는지 (읽기 전 기본값으로 한 번 더 부르지 않게)
+// @param mock 목업 모드에서 보여 줄 예시 숫자 (단계별)
 export function useConditionsPreview(
   device: DeviceConditions,
   session: SessionConditions,
@@ -55,12 +58,14 @@ export function useConditionsPreview(
   const criteria = useCriteria();
   const body = useMemo(() => {
     const regionCodes = device.searchRegionCodes;
+
     return {
       filters: regionCodes.length ? { regionCodes } : {},
       applicant: toApplicant(device, session, criteria.data),
     };
   }, [device, session, criteria.data]);
   const hasInput = Object.values(body.applicant).some((value) => value !== undefined);
+
   // 저장해 둔 조건을 읽기 전(기본값)에는 부르지 않아요
   const settled = useDebounced(ready && !criteria.isPending ? body : null, DEBOUNCE_MS);
 
@@ -73,7 +78,10 @@ export function useConditionsPreview(
     retry: false,
   });
 
-  if (USE_MOCKS) return { ...mock, hasInput: true, updating: false, error: false };
+  if (USE_MOCKS) {
+    return { ...mock, hasInput: true, updating: false, error: false };
+  }
+
   return {
     hasInput,
     homes: q.data?.homes.eligible ?? null,

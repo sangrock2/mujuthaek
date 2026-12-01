@@ -16,6 +16,7 @@ pytestmark = pytest.mark.skipif(not DB_URL, reason="Disposable native PostgreSQL
 @pytest.fixture
 def stores():
     a, b = PostgresStore(DB_URL), PostgresStore(DB_URL)
+
     try:
         assert a.conn.info.dbname == "collector_test", "Refusing to mutate a non-test database"
         a.conn.execute("truncate crawl_runs cascade")
@@ -28,8 +29,10 @@ def stores():
 def test_live_owner_excludes_another_session_and_preserves_current_run(stores):
     a, b = stores
     run = a.start_run("gh")
+
     with pytest.raises(SourceAlreadyRunning):
         b.start_run("gh")
+
     from mujuthaek_collector.admin_api import Runner
     from mujuthaek_collector.core.locks import SourceLocks
 
@@ -66,10 +69,13 @@ def test_connection_crash_recovers_managed_run_but_preserves_legacy_and_other_so
 def test_excessive_recovery_scope_rolls_back_and_releases_lock(stores, monkeypatch):
     a, b = stores
     monkeypatch.setattr(run_ownership, "MAX_ORPHANS", 1)
+
     for _ in range(2):
         a.conn.execute("insert into crawl_runs(id,source_code,owner_instance) values(%s,'gh',%s)", (uuid4(), uuid4()))
+
     with pytest.raises(RuntimeError, match="scope exceeds"):
         a.start_run("gh")
+
     assert b.conn.execute("select count(*) from crawl_runs where status='RUNNING' and finished_at is null").fetchone() == (2,)
     monkeypatch.setattr(run_ownership, "MAX_ORPHANS", 2)
     current = b.start_run("gh")  # failed recovery must not keep the session lock
@@ -85,9 +91,12 @@ def test_failed_insert_restores_orphan_record_and_releases_lock(stores, monkeypa
 
     with pytest.raises(psycopg.errors.UniqueViolation):
         a.start_run("gh")
+
     assert b.conn.execute("select status,finished_at,error from crawl_runs where id=%s", (existing,)).fetchone() == ("RUNNING", None, None)
     monkeypatch.undo()
     current = b.start_run("gh")
+
     with pytest.raises(RuntimeError, match="not owned"):
         a.finish_run(current, "SUCCESS", 0, [])
+
     b.finish_run(current, "SUCCESS", 0, [])

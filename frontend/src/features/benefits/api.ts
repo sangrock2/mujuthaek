@@ -8,7 +8,7 @@ import { useConditions } from "@/features/conditions/store";
 import { useCriteria } from "@/features/eligibility/criteria";
 import { formatWon } from "@/features/notice/format";
 import { api } from "@/shared/lib/api/client";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import { safeExternalUrl } from "@/shared/lib/safeUrl";
 import type {
   Benefit,
@@ -45,7 +45,7 @@ type ApiBenefitSearch = {
   hasNext: boolean;
 };
 
-/** GET /api/v1/benefits/{id} (백엔드 BenefitDetailResponse) */
+// GET /api/v1/benefits/{id} (백엔드 BenefitDetailResponse)
 type ApiBenefitDetail = {
   header: {
     id: string;
@@ -77,7 +77,7 @@ type ApiBenefitDetail = {
 
 type ApiStatus = "MET" | "NOT_MET" | "UNKNOWN";
 
-/** POST /api/v1/benefits/{id}/evaluate (백엔드 BenefitEvaluationResponse) */
+// POST /api/v1/benefits/{id}/evaluate (백엔드 BenefitEvaluationResponse)
 type ApiBenefitEvaluation = {
   overall: ApiOverall;
   reason: string | null;
@@ -108,48 +108,67 @@ const resultOf: Record<ApiStatus, BenefitEligibility["result"]> = {
   NOT_MET: "no",
 };
 
-/** "2026-11-30" → "11월 30일" */
+// "2026-11-30" → "11월 30일"
 const monthDay = (iso: string) => {
   const [, m, d] = iso.split("-").map(Number);
   return `${m}월 ${d}일`;
 };
 
 function ddayLabel(status: ApiApplyStatus, dday: number | null) {
-  if (status === "ALWAYS") return "상시";
-  if (status === "UPCOMING") return "신청 전";
-  if (dday === null) return "기한 확인";
+  if (status === "ALWAYS") {
+    return "상시";
+  }
+
+  if (status === "UPCOMING") {
+    return "신청 전";
+  }
+
+  if (dday === null) {
+    return "기한 확인";
+  }
+
   return dday <= 0 ? "오늘 마감" : `D-${dday}`;
 }
 
 function deadlineLabel(status: ApiApplyStatus, start: string | null, end: string | null) {
-  if (status === "ALWAYS") return "상시 신청";
-  if (status === "UPCOMING" && start) return `${monthDay(start)}부터`;
+  if (status === "ALWAYS") {
+    return "상시 신청";
+  }
+
+  if (status === "UPCOMING" && start) {
+    return `${monthDay(start)}부터`;
+  }
+
   return end ? `${monthDay(end)}까지` : "원문 확인";
 }
 
-/** 기관 이름이 길면 앞 부분만 (모바일 목록) */
+// 기관 이름이 길면 앞 부분만 (모바일 목록)
 const shortOrg = (org: string) => org.split(/[·\s]/)[0] || org;
 
 const LOANS = ["DEPOSIT_LOAN", "PURCHASE_LOAN", "LOAN"];
 
-/** 지원 내용 한 줄 (목록 없이 상세로 바로 들어왔을 때. 백엔드 amountText와 같은 규칙) */
+// 지원 내용 한 줄 (목록 없이 상세로 바로 들어왔을 때. 백엔드 amountText와 같은 규칙)
 function supportText(s: ApiBenefitDetail["supports"][number]) {
   const per = s.amountPer === "MONTH" ? "월 " : s.amountPer === "YEAR" ? "연 " : "";
   const loan = LOANS.includes(s.kind);
+
   const amount =
     s.amountMaxWon !== null
       ? `${per}최대 ${formatWon(s.amountMaxWon)}${loan ? " 대출" : ""}`
       : null;
+
   const months = s.months !== null ? `${s.months}개월` : null;
   const rate =
     amount === null && s.ratePct !== null ? `${loan ? "이자 " : ""}${s.ratePct}% 지원` : null;
+
   return [amount, months, rate].filter(Boolean).join(" · ") || s.rawText;
 }
 
-/** 목록 한 줄 → 화면 혜택 (상세 칸은 비워 두고 고른 뒤 채워요) */
+// 목록 한 줄 → 화면 혜택 (상세 칸은 비워 두고 고른 뒤 채워요)
 export function toBenefit(i: ApiBenefitItem): Benefit {
   const org = i.agency ?? i.regionNames[0] ?? "기관";
   const amount = i.amountText ?? i.summary ?? "지원 내용 확인";
+
   return {
     id: i.id,
     cat: categoryOf[i.category],
@@ -172,7 +191,7 @@ export function toBenefit(i: ApiBenefitItem): Benefit {
   };
 }
 
-/** 상세 + 판정 → 화면 혜택 */
+// 상세 + 판정 → 화면 혜택
 export function toBenefitDetail(
   d: ApiBenefitDetail,
   e: ApiBenefitEvaluation | undefined,
@@ -181,9 +200,11 @@ export function toBenefitDetail(
   const h = d.header;
   const org = h.agency ?? base?.org ?? "기관";
   const source = d.sources[0];
+
   // 수집한 기관 주소는 http·https만 링크로 써요 (2026-11-16 보안 감사 L-4). 신청 주소가 이상하면 정책 원문으로
   const detailUrl = safeExternalUrl(source?.detailUrl) ?? "";
   const applyUrl = safeExternalUrl(source?.applyUrl) ?? detailUrl;
+
   const elig: BenefitEligibility[] = e
     ? e.conditions.map((g) => ({
         label: g.items.map((i) => i.label).join(" 또는 "),
@@ -200,11 +221,14 @@ export function toBenefitDetail(
     : d.conditions
         .filter((c) => c.type !== "EXCLUSIVE" && c.type !== "PRIORITY")
         .map((c) => ({ label: c.rawText, result: "check" as const }));
+
   const exclusive = e
     ? e.notes
     : d.conditions.filter((c) => c.type === "EXCLUSIVE").map((c) => c.rawText);
+
   const support = d.supports[0];
   const amount = base?.amount || (support ? supportText(support) : "지원 내용 확인");
+
   return {
     id: h.id,
     cat: categoryOf[h.category],
@@ -228,7 +252,7 @@ export function toBenefitDetail(
   };
 }
 
-/** 판정 입력 (구간 값)과 찾아볼 지역 */
+// 판정 입력 (구간 값)과 찾아볼 지역
 export function useJudgeInput() {
   const stored = useConditions();
   const criteria = useCriteria();
@@ -239,12 +263,13 @@ export function useJudgeInput() {
     [stored, criteria.data],
   );
   const regionCodes = stored.status === "ready" ? (stored.device?.searchRegionCodes ?? []) : [];
+
   return { ready, applicant, regionCodes };
 }
 
 const PAGE_SIZE = 20;
 
-/** 혜택 맞춤 목록 (찾아볼 지역, 구간 값). 조건이 든 결과라 짧게만 둬요 */
+// 혜택 맞춤 목록 (찾아볼 지역, 구간 값). 조건이 든 결과라 짧게만 둬요
 export function useBenefitSearch(category?: BenefitCategory) {
   const { ready, applicant, regionCodes } = useJudgeInput();
   return useInfiniteQuery({
@@ -271,7 +296,7 @@ export function useBenefitSearch(category?: BenefitCategory) {
   });
 }
 
-/** 혜택 하나: 공개 상세 + 내 판정 */
+// 혜택 하나: 공개 상세 + 내 판정
 export function useBenefitDetailQuery(id: string | undefined, base: Benefit | undefined) {
   const { ready, applicant } = useJudgeInput();
   const detail = useQuery({

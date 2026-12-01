@@ -7,7 +7,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid5
 
 POSTGRES = 'mujuthaek-personal-postgres-1'
-# Persisted namespace used by extraction.store._judgment_keys.
+
+# Persisted namespace used by extraction.store._judgment_keys
 JUDGMENT_NAMESPACE = UUID('5b0c8f9e-2f0a-4f41-9d7e-3f1c2a6b9d10')
 
 
@@ -16,8 +17,10 @@ def read(database, sql):
                'PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=8000',
                POSTGRES, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', database, '-At']
     result = subprocess.run(command, input=sql.encode(), capture_output=True, check=False, timeout=15)
+
     if result.returncode:
         raise RuntimeError(f'Read-only {database} query failed')
+
     return json.loads(result.stdout)
 
 
@@ -31,27 +34,35 @@ def aggregate(select):
 
 def policy_receipt_keys(row):
     keys = [str(uuid5(JUDGMENT_NAMESPACE, str(UUID(row['event_id']))))]
+
     if row.get('reprocess') or type(row.get('raw_version')) is not int:
         return keys
+
     try:
         policy = UUID(row.get('raw_policy_id') or '')
     except ValueError:
         return keys
+
     keys.append(str(uuid5(JUDGMENT_NAMESPACE, f"{policy}/v{row['raw_version']}")))
+
     return keys
 
 
 def trace(fetch, lookup_id, kind):
     key = ids([lookup_id])
+
     if kind == 'notice':
         targets = fetch('api', f"select coalesce(json_agg(raw_post_id order by raw_post_id),'[]'::json) "
                               f"from (select raw_post_id from notice.notice_posts where notice_id={key} limit 21) p;")
+
         if not targets:
             return {'notice_id': str(lookup_id), 'found': False}
+
         if len(targets) > 20:
             raise ValueError('More than 20 source posts. Run with --raw-post instead.')
     else:
         targets = [str(lookup_id)]
+
     selected = ids(targets)
     collector = fetch('collector', aggregate(f"""
         select 'collected' stage, v.collected_at at, v.raw_post_id, v.version raw_version,
@@ -94,6 +105,7 @@ def trace(fetch, lookup_id, kind):
         order by at desc limit 201
     """))
     stages = sorted([*collector[-200:], *extraction[-200:], *api[-200:]], key=lambda row: row['at'])
+
     return {'raw_post_ids': targets, 'found': bool(stages), 'truncated': any(len(s) > 200 for s in (collector, extraction, api)),
             'stages': stages}
 
@@ -108,13 +120,16 @@ def plan(fetch, hours, limit, end=None):
         ('benefit_result', 'extraction', 'api', 'policy.extracted', 'common.processed_events'),
     )
     results = {}
+
     for lane, producer, consumer, event_type, receipt_table in lanes:
         fields = 'event_id, published_at'
+
         if lane == 'policy_input':
             fields += """,
                 payload->'payload'->>'rawPolicyId' raw_policy_id,
                 payload->'payload'->'version' raw_version,
                 payload->'payload'->'reprocess' reprocess"""
+
         rows = fetch(producer, f"""
             select coalesce(json_agg(x order by x.published_at, x.event_id),'[]'::json) from (
                 select {fields} from outbox
@@ -130,6 +145,7 @@ def plan(fetch, hours, limit, end=None):
         acked = set(fetch(consumer, f"select coalesce(json_agg(event_id),'[]'::json) from "
                                     f"{receipt_table} where event_id in ({selected});"))
         attempts = set()
+
         if lane == 'notice_input':
             attempts.update(fetch(consumer, f"select coalesce(json_agg(distinct event_id),'[]'::json) "
                                            f"from extraction_jobs where event_id in ({selected});"))
@@ -138,11 +154,13 @@ def plan(fetch, hours, limit, end=None):
                                         f"notice.extraction_results where event_id in ({selected});"))
         elif policy_mapping:
             acked = {event for event, keys in policy_mapping.items() if acked.intersection(keys)}
+
         missing = [row['event_id'] for row in batch if row['event_id'] not in acked | attempts]
         evidence_key = 'needs_manual_policy_review' if lane == 'policy_input' else 'without_consumer_evidence'
         results[lane] = {'scanned': min(len(rows), limit), 'truncated': len(rows) > limit,
                          'consumer_record': len(acked), 'attempt_without_receipt': len(attempts - acked),
                          evidence_key: missing}
+
     return {'window_hours': hours, 'window_start': start.isoformat(), 'window_end': end.isoformat(), 'lanes': results}
 
 
@@ -151,8 +169,10 @@ def timestamp(value):
         result = datetime.fromisoformat(value)
     except ValueError as error:
         raise argparse.ArgumentTypeError('Specify an ISO 8601 timestamp with a timezone.') from error
+
     if result.utcoffset() is None:
         raise argparse.ArgumentTypeError('The timestamp must include a timezone.')
+
     return result
 
 
@@ -168,10 +188,12 @@ def main():
     planning.add_argument('--limit', type=int, choices=range(1, 1001), default=500, metavar='1-1000')
     planning.add_argument('--end', type=timestamp, help='Fixed exclusive end of the recovery window')
     args = parser.parse_args()
+
     if args.command == 'trace':
         result = trace(read, args.notice or args.raw_post, 'notice' if args.notice else 'raw_post')
     else:
         result = plan(read, args.hours, args.limit, args.end)
+
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

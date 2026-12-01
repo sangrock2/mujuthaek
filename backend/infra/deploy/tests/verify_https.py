@@ -20,9 +20,12 @@ def main():
     artifacts = deploy / "build"
     artifacts.mkdir(exist_ok=True)
     openssl = os.environ.get("OPENSSL_BIN") or shutil.which("openssl")
+
     if not openssl:
         raise RuntimeError("OpenSSL is required")
+
     name = "mujuthaek-tls-check-" + uuid.uuid4().hex[:12]
+
     with tempfile.TemporaryDirectory(prefix="tls-", dir=artifacts) as directory:
         root = Path(directory)
         config = root / 'default.conf'
@@ -70,6 +73,7 @@ def main():
         assert missing.returncode != 0 and "fullchain.pem" in missing.stderr, missing.stderr
         mount = ["--mount", f"type=bind,src={certs},dst=/etc/nginx/tls,readonly"]
         run(*base, *mount, "--rm", "nginx:1.29-alpine", "nginx", "-t")
+
         try:
             run(
                 *base,
@@ -88,6 +92,7 @@ def main():
             port = int(run("docker", "port", name, "443/tcp").stdout.strip().rsplit(":", 1)[1])
             http_port = int(run("docker", "port", name, "80/tcp").stdout.strip().rsplit(":", 1)[1])
             trusted = ssl.create_default_context(cafile=str(certs / "fullchain.pem"))
+
             for attempt in range(50):
                 try:
                     connection = http.client.HTTPSConnection("localhost", port, context=trusted, timeout=2)
@@ -99,9 +104,12 @@ def main():
                 except OSError:
                     if attempt == 49:
                         raise
+
                     time.sleep(0.1)
+
             for host, context in [("localhost", ssl.create_default_context()), ("127.0.0.1", trusted)]:
                 connection = http.client.HTTPSConnection(host, port, context=context, timeout=2)
+
                 try:
                     connection.request("GET", "/api/auth/refresh")
                 except ssl.SSLCertVerificationError:
@@ -110,11 +118,13 @@ def main():
                     raise AssertionError("Untrusted or mismatched certificate was accepted")
                 finally:
                     connection.close()
+
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
             connection.request("GET", "/api/auth/refresh")
             response = connection.getresponse()
             assert response.status == 400 and b"upstream-ok" not in response.read()
             connection.close()
+
             for method, path, status, body in [
                 ("GET", "/.well-known/acme-challenge/test-token", 200, b"acme-test-only"),
                 ("GET", "/api/auth/refresh", 404, None),
@@ -127,9 +137,12 @@ def main():
                 response = connection.getresponse()
                 data = response.read()
                 assert response.status == status, (method, path, response.status)
+
                 if body is not None:
                     assert data == body
+
                 connection.close()
+
             print(
                 "TLS/ACME checks passed: trusted HTTPS, trust/hostname enforcement, plaintext API rejection, ACME-only HTTP, missing-certificate failure"
             )

@@ -2,34 +2,26 @@ package kr.mujuthaek.api.area.geocode;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Clock;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.Failed;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.Found;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.NotFound;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.Reason;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.Rejected;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.*;
+import kr.mujuthaek.api.area.geocode.model.SearchOutcome.Failed;
+import kr.mujuthaek.api.area.geocode.model.SearchOutcome.Found;
+import kr.mujuthaek.api.area.geocode.model.SearchOutcome.NotFound;
+import kr.mujuthaek.api.area.domain.geocode.GeocodeSearchFailure;
+import kr.mujuthaek.api.area.geocode.model.SearchOutcome.Rejected;
+import kr.mujuthaek.api.area.geocode.config.JusoSearchProperties;
+import kr.mujuthaek.api.area.geocode.model.*;
+import kr.mujuthaek.api.area.geocode.support.*;
+import org.slf4j.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.*;
 
-/**
- * 도로명주소 검색 API 클라이언트. 주소 사전에서 못 찾은 주소(지번 주소, 건물명이 붙은 주소 등)를 검색해서 법정동코드·도로명·건물번호를 받아요.
- *
- * <p>승인키는 URL에 넣지 않으려고 POST 폼으로 보내요(오류 메시지·로그에 URL이 찍혀도 키가 안 나가게). 로그에는 오류 코드만 남겨요.
- *
- * <p>오류 처리: 시스템 오류(-999)·HTTP 5xx·연결 실패는 {@code retries}번 다시 부르고, 그래도 안 되면 {@link
- * Reason#UNAVAILABLE}. 승인키 오류는 바로 {@link Reason#KEY_REJECTED}. 검색어 문제는 다시 불러도 같아서 바로 {@link
- * Rejected}.
- */
+// 도로명주소 검색 API 클라이언트. 주소 사전에서 못 찾은 주소(지번 주소, 건물명이 붙은 주소 등)를 검색해서 법정동코드·도로명·건물번호를 받아요
+// <p>승인키는 URL에 넣지 않으려고 POST 폼으로 보내요(오류 메시지·로그에 URL이 찍혀도 키가 안 나가게). 로그에는 오류 코드만 남겨요
+// <p>오류 처리: 시스템 오류(-999)·HTTP 5xx·연결 실패는 {@code retries}번 다시 부르고, 그래도 안 되면 {@link Reason#UNAVAILABLE}. 승인키 오류는 바로 {@link Reason#KEY_REJECTED}. 검색어 문제는 다시 불러도 같아서 바로 {@link Rejected}
 @Component
 public class JusoSearchClient implements AddressSearch {
 
@@ -47,8 +39,7 @@ public class JusoSearchClient implements AddressSearch {
     this(properties, defaultBuilder(properties), Sleeper.REAL, Clock.systemUTC());
   }
 
-  JusoSearchClient(
-      JusoSearchProperties properties, RestClient.Builder builder, Sleeper sleeper, Clock clock) {
+  JusoSearchClient(JusoSearchProperties properties, RestClient.Builder builder, Sleeper sleeper, Clock clock) {
     this.properties = properties;
     this.http = builder.baseUrl(properties.baseUrl()).build();
     this.sleeper = sleeper;
@@ -58,81 +49,103 @@ public class JusoSearchClient implements AddressSearch {
   private static final int PAGE_SIZE = 100;
   private static final int MAX_PAGES = 3;
 
-  /** 불완전한 응답의 후보를 채택하지 않도록 제한된 범위에서 전체 페이지를 모아요. */
+  // 불완전한 응답의 후보를 채택하지 않도록 제한된 범위에서 전체 페이지를 모아요
   @Override
   public SearchOutcome search(String keyword) {
     if (!properties.hasKey()) {
-      return new Failed(Reason.NO_KEY, null);
+      return new Failed(GeocodeSearchFailure.NO_KEY, null);
     }
+
     String cleaned = JusoKeyword.clean(keyword);
+
     if (cleaned.isEmpty()) {
       return new Rejected("E0005");
     }
+
     SearchOutcome first = searchPage(cleaned, 1);
-    if (!(first instanceof Found found)
-        || found.totalCount() <= found.results().size()
-        || found.totalCount() > PAGE_SIZE * MAX_PAGES) {
+
+    if (!(first instanceof Found found) || found.totalCount() <= found.results().size() || found.totalCount() > PAGE_SIZE * MAX_PAGES) {
       return first;
     }
 
     var results = new ArrayList<>(found.results());
+
     for (int page = 2; page <= MAX_PAGES && results.size() < found.totalCount(); page++) {
       SearchOutcome next = searchPage(cleaned, page);
+
       if (next instanceof Failed || next instanceof Rejected) {
         return next;
       }
+
       if (!(next instanceof Found more) || more.totalCount() != found.totalCount()) {
         return found;
       }
+
       results.addAll(more.results());
     }
+
     return new Found(List.copyOf(results), found.totalCount());
   }
 
   private SearchOutcome searchPage(String cleaned, int page) {
     String last = null;
+
     for (int attempt = 0; attempt <= properties.retries(); attempt++) {
       if (attempt > 0) {
         sleeper.sleep(500L * attempt);
       }
+
       if (!limiter.acquire()) {
         log.warn("도로명주소 검색 API 하루 호출 수({})를 넘었어요", properties.perDay());
-        return new Failed(Reason.RATE_LIMITED, null);
+
+        return new Failed(GeocodeSearchFailure.RATE_LIMITED, null);
       }
+
       try {
         Response body = call(cleaned, page);
-        Response.Common common =
-            body == null || body.results() == null ? null : body.results().common();
+        Response.Common common = body == null || body.results() == null ? null : body.results().common();
+
         if (common == null) {
           last = "EMPTY_BODY";
           continue;
         }
+
         String code = common.errorCode();
+
         if ("0".equals(code)) {
           List<JusoResult> juso = body.results().juso() == null ? List.of() : body.results().juso();
+
           return juso.isEmpty() ? new NotFound() : new Found(juso, parseInt(common.totalCount()));
         }
+
         if (KEY_ERRORS.contains(code)) {
           log.warn("도로명주소 검색 API 승인키 오류: {}", code);
-          return new Failed(Reason.KEY_REJECTED, code);
+
+          return new Failed(GeocodeSearchFailure.KEY_REJECTED, code);
         }
+
         if (!SYSTEM_ERROR.equals(code)) {
           return new Rejected(code);
         }
+
         last = code;
       } catch (RestClientResponseException e) {
         if (e.getStatusCode().is4xxClientError()) {
           log.warn("도로명주소 검색 API HTTP {}", e.getStatusCode().value());
-          return new Failed(Reason.UNAVAILABLE, "HTTP_" + e.getStatusCode().value());
+
+          return new Failed(GeocodeSearchFailure.UNAVAILABLE, "HTTP_" + e.getStatusCode().value());
         }
+
         last = "HTTP_" + e.getStatusCode().value();
       } catch (RestClientException e) {
         // 메시지에 요청 정보가 들어갈 수 있어서 종류만 남겨요
         last = e.getClass().getSimpleName();
       }
     }
+
     log.warn("도로명주소 검색 API를 쓸 수 없어요 ({}번 시도, 마지막 {})", properties.retries() + 1, last);
-    return new Failed(Reason.UNAVAILABLE, last);
+
+    return new Failed(GeocodeSearchFailure.UNAVAILABLE, last);
   }
 
   private Response call(String keyword, int page) {
@@ -142,6 +155,7 @@ public class JusoSearchClient implements AddressSearch {
     form.add("currentPage", String.valueOf(page));
     form.add("countPerPage", String.valueOf(PAGE_SIZE));
     form.add("resultType", "json");
+
     return http.post()
         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
         .accept(MediaType.APPLICATION_JSON)
@@ -154,6 +168,7 @@ public class JusoSearchClient implements AddressSearch {
     var factory = new SimpleClientHttpRequestFactory();
     factory.setConnectTimeout(properties.timeout());
     factory.setReadTimeout(properties.timeout());
+
     return RestClient.builder().requestFactory(factory);
   }
 
@@ -165,16 +180,15 @@ public class JusoSearchClient implements AddressSearch {
     }
   }
 
-  /** 재시도 사이 기다리기. 테스트에서는 기다리지 않게 바꿔요. */
-  interface Sleeper {
-    Sleeper REAL =
-        millis -> {
-          try {
-            Thread.sleep(millis);
-          } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-          }
-        };
+  // 재시도 사이 기다리기. 테스트에서는 기다리지 않게 바꿔요
+  public interface Sleeper {
+    Sleeper REAL = millis -> {
+      try {
+        Thread.sleep(millis);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    };
 
     void sleep(long millis);
   }

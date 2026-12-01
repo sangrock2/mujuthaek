@@ -54,6 +54,7 @@ def trace_view(usage: dict[str, Any] | None, pdfs: list[dict[str, Any]] | None =
     calls = [c for c in v2.get("calls") or [] if isinstance(c, dict) and "seconds" in c]
     by_agent = _by_agent(calls)
     v1_cost = float(v1_totals.get("costUsd") or 0)
+
     return {
         "engine": "V2" if v2 else "V1",
         "totalSeconds": usage.get("totalSeconds"),
@@ -81,25 +82,36 @@ def trace_view(usage: dict[str, Any] | None, pdfs: list[dict[str, Any]] | None =
 
 def _sources(v2: dict[str, Any], pdfs: list[dict[str, Any]], text_led: bool) -> dict[str, Any]:
     sources = v2.get("sources")
+
     if isinstance(sources, dict) and isinstance(sources.get("refs"), dict) and isinstance(sources.get("documents"), list):
         return {"documents": sources["documents"], "refs": sources["refs"]}
+
     documents = [{"id": str(p.get("id")), "name": str(p.get("name") or ""), "pageCount": p.get("pageCount")} for p in pdfs if isinstance(p, dict)]
     refs: dict[str, dict[str, Any]] = {}
+
     for text in _strings(v2.get("traces")):
         for token in TOKEN.findall(text):
             ref = token.rstrip(".-")
+
             if ref in refs or len(refs) >= MAX_REFS or not (found := GUESS.match(ref)):
                 continue
+
             order = int(found.group(1) or 1)
             page = int(found.group(2) or found.group(3))
+
             if not 1 <= order <= len(documents) or page < 1:
                 continue
+
             count = documents[order - 1]["pageCount"]
+
             if isinstance(count, int) and page > count:
                 continue
+
             if text_led and order == 1 and page == 1 and found.group(2):
                 continue
+
             refs[ref] = {"documentId": documents[order - 1]["id"], "page": page, "text": None}
+
     return {"documents": documents, "refs": refs}
 
 
@@ -117,6 +129,7 @@ def _strings(node: Any):
 def _by_agent(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """호출 기록을 담당 이름별로(처음 나온 순서) 합칩니다."""
     out: dict[str, dict[str, Any]] = {}
+
     for c in calls:
         name = str(c.get("agent") or "")
         a = out.setdefault(
@@ -135,13 +148,17 @@ def _by_agent(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         )
         a["calls"] += 1
         a["seconds"] += float(c.get("seconds") or 0)
+
         for key in ("inputTokens", "cachedTokens", "outputTokens"):
             a[key] += int(c.get(key) or 0)
+
         a["costUsd"] += float(c.get("costUsd") or 0)
         a["cacheHits"] += 1 if c.get("cacheHit") else 0
+
     for a in out.values():
         a["seconds"] = round(a["seconds"], 3)
         a["costUsd"] = round(a["costUsd"], 6)
+
     return list(out.values())
 
 
@@ -165,9 +182,12 @@ def _agent(trace: dict[str, Any]) -> dict[str, Any]:
         "turns": turns,
     }
     problems = trace.get("problems") or ([trace["problem"]] if trace.get("problem") else [])
+
     if problems:
         out["problems"] = problems
+
     resolver = trace.get("resolver")
+
     if isinstance(resolver, dict):
         out["resolver"] = {
             **{k: resolver.get(k) for k in ("targets", "before", "after", "adopted", "runs")},
@@ -177,13 +197,16 @@ def _agent(trace: dict[str, Any]) -> dict[str, Any]:
                 if isinstance(run, dict)
             ],
         }
+
     tables = trace.get("tables")
+
     if isinstance(tables, list):
         out["tables"] = [
             {**{k: t.get(k) for k in ("table", "rows", "groups", "stopped")}, "turns": [_turn(x) for x in t.get("turns") or []]}
             for t in tables
             if isinstance(t, dict)
         ]
+
     return out
 
 
@@ -195,33 +218,42 @@ def _turn(turn: dict[str, Any]) -> dict[str, Any]:
             {"name": r.get("name"), "result": r.get("result"), "failed": _failed(r.get("result"))} for r in turn.get("results") or [] if isinstance(r, dict)
         ],
     }
+
     # 모델이 글로 남긴 말만. 추론 묶음(「[{"id": "rs_…", "type": "reasoning", …」)은 JSON 목록으로 기록돼 있어 뺍니다
     if text.strip() and not text.lstrip().startswith("["):
         out["text"] = text[:TEXT_CHARS]
+
     if turn.get("verify"):
         out["verify"] = str(turn["verify"])[:VERIFY_CHARS]
+
     return out
 
 
 def _failed(result: Any) -> bool:
     """도구 결과가 거절·오류인지: 넣기·고치기 결과의 error·errors·failed 칸, 또는 JSON이 아닌 오류 글(도구 오류 미들웨어)."""
+
     if not isinstance(result, str):
         return False
+
     try:
         body = json.loads(result)
     except ValueError:
         # 기록이 400자에서 잘려 JSON이 깨진 결과도 있어 남은 글의 칸 이름으로 봅니다. 앞부분만 보면 「added」 목록이 길 때 뒤의
         # 「failed」(일부 거절)를 놓쳤어요. 결과에는 항목 id·오류 문구만 있어 값 속 글자와 헷갈리지 않아요
         return '"error' in result or '"failed": [{' in result or result.startswith(("Error", "오류"))
+
     if isinstance(body, dict):
         return bool(body.get("error") or body.get("errors") or body.get("failed"))
+
     return False
 
 
 def _tool_counts(turns: list[dict[str, Any]]) -> dict[str, int]:
     counts: dict[str, int] = {}
+
     for turn in turns:
         for call in turn["calls"]:
             name = str(call.get("name") or "")
             counts[name] = counts.get(name, 0) + 1
+
     return counts

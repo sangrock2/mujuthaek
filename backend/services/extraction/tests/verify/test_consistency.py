@@ -50,6 +50,7 @@ def candidate(text=TABLE, prices=(), **overrides):
         "requiredDocuments": [],
         "quality": {"coverage": {s: {"status": "EXTRACTED"} for s in ("eligibility", "requiredDocuments", "schedules")}},
     }
+
     return base | overrides
 
 
@@ -59,6 +60,7 @@ PRICE_TABLE_CODES = {"PRICE_VALUES_UNUSED", "PRICE_ROWS_UNUSED"}
 def codes(c, text=TABLE, price_tables=False):
     """price_tables=False: 가격 일부만 넣은 후보로 다른 검사를 보는 시험에서 가격표 사용 검사(아래 따로 시험)는 뺍니다."""
     found = [(f.code, f.target) for f in check_consistency(c, SourceBundle(texts={"pdf-text": text}))]
+
     return found if price_tables else [f for f in found if f[0] not in PRICE_TABLE_CODES]
 
 
@@ -89,6 +91,7 @@ def test_row_naming_several_types_fits_each_of_them():
         c = candidate(text=text, prices=[price("DEPOSIT", 25_120_000)])
         c["evidence"][0] |= {"quote": row, "locator": {"kind": "TEXT_RANGE", "start": text.index(row), "end": text.index(row) + len(row)}}
         c["supplyGroups"][0]["housingTypeCode"] = housing_type
+
         return [code for code, _ in codes(c, text)]
 
     assert found("19B") == [] and found("19C") == []
@@ -250,6 +253,7 @@ def test_blank_supply_prices_with_large_text_free_image_are_sent_to_review(monke
     # 가격이 있고 빈 칸도 없으면 그림(위치도·평면도)이 있어도 걸지 않습니다
     priced = candidate(prices=[price("DEPOSIT", 1_000_000, "1순위", plan="r1")])
     assert "SOURCE_IN_IMAGE_SUSPECTED" not in [f.code for f in check_consistency(priced, sources)]
+
     # 그림이 없으면 가격이 없어도 이 검사로는 걸지 않습니다(전세임대처럼 주택이 정해지지 않은 공고)
     plain = SourceBundle(texts={"pdf-text": TABLE}, pdfs={"pdf-1": b"text-only-pdf"})
     assert "SOURCE_IN_IMAGE_SUSPECTED" not in [f.code for f in check_consistency(c, plain)]
@@ -269,6 +273,7 @@ def test_income_criterion_left_as_text_with_its_percent_is_not_auto_completed():
     # 값이 없는 글(「소득 기준 미적용」)이나 다른 종류의 조건은 글로 남겨도 됩니다
     waived = loose | {"originalText": "이번 공고는 소득 기준을 적용하지 않습니다"}
     other = loose | {"category": "RESIDENCE", "originalText": "공고일 현재 대전광역시 거주자 100%"}
+
     for item in (waived, other):
         found = check_consistency(candidate(text=text, eligibility=[item]), SourceBundle(texts={"pdf-text": text}))
         assert "CRITERION_NOT_STRUCTURED" not in [f.code for f in found]
@@ -322,6 +327,7 @@ def test_price_table_check_reads_ranges_and_skips_count_and_adjustment_cells():
     c = candidate(prices=[price("DEPOSIT", 20_475_000, plan="p"), price("MONTHLY_RENT", 240_820, plan="p")])
     c["supplyGroups"][0]["prices"][1]["sourceAmount"] = "240,820~250,000"  # 범위는 양 끝 금액을 모두 쓴 것으로 봅니다
     c["evidence"][0] |= {"quote": row, "locator": {"kind": "TEXT_RANGE", "start": text.index(row), "end": text.index(row) + len(row)}}
+
     # 가격 앞 칸의 세대수 1,256과 쓴 가격 중 가장 작은 금액의 1/100보다 작은 증감액 1,100은 가격 칸으로 보지 않습니다
     assert codes(c, text=text, price_tables=True) == []
 
@@ -341,6 +347,7 @@ def test_conversion_limit_column_is_not_counted_as_an_unused_price():
     c = candidate(text=text, prices=used)
     c["evidence"][0] |= {"quote": row, "locator": {"kind": "TEXT_RANGE", "start": text.index(row), "end": text.index(row) + len(row)}}
     assert not [f for f in codes(c, text=text, price_tables=True) if f[0] in PRICE_TABLE_CODES]
+
     # 열 제목 줄이 없으면 예전처럼 빠진 금액으로 봅니다
     bare = "\n".join(["| 형 | 임대보증금 | 월임대료 | 구분 | 한도액 | 보증금 | 월임대료 |", row, "안내문", ROW])  # 도우미 후보가 쓰는 행
     c2 = candidate(text=bare, prices=used)
@@ -362,6 +369,7 @@ def test_count_read_from_built_or_waiting_column_is_suspected():
         c = candidate()
         c["evidence"][0] |= {"quote": row, "locator": {"kind": "TEXT_RANGE", "start": text.index(row), "end": text.index(row) + len(row)}}
         c["supplyGroups"][0]["counts"] = [{"kind": kind, "value": value, "scope": scope(), "evidenceIds": ["ev-row"]}]
+
         return [f for f in check_consistency(c, SourceBundle(texts={"pdf-text": text})) if f.code == "COUNT_KIND_SUSPECTED"]
 
     [built] = with_count("OFFERED", 25)
@@ -409,6 +417,7 @@ def test_base_criterion_not_applied_this_time_is_not_held_when_the_applied_one_i
         if f.code == "CRITERION_NOT_STRUCTURED"
     ]
     assert held == []
+
     # 적용하는 조건이 따로 없으면 「적용하지 않는다」고 적어도 검수로 보냅니다
     alone = [
         f for f in check_consistency(candidate(text=text, eligibility=[base]), SourceBundle(texts={"pdf-text": text})) if f.code == "CRITERION_NOT_STRUCTURED"
@@ -480,6 +489,7 @@ def test_a_subgroup_condition_put_on_every_applicant_is_suspected():
     assert "나목, 마목, 바목, 아목" in flagged(listed)["/eligibility/0"].description
     one = item(atom("INCOME_BENCHMARK_PERCENT", "LTE", 70), original="「공공주택 특별법 시행규칙」 별표3 사목에 따라 다음 각 목의 요건을 갖추고 목적에 맞게")
     assert flagged(one) == {}  # 목 하나·「각 목」·「목적」은 목록의 일부 계층을 가리키는 것이 아님
+
     # 다시 확인한 실행: 원문 글을 「총자산가액 기준 … 이하」로 좁혀 적어도 근거 인용이 일부 목을 가리키면 걸림
     line = "1. 자산기준(총자산/자동차)이 적용되는 자격 - 나목(국가유공자등), 마목(북한이탈주민), 바목(장애인)"
     text = TABLE + "\n" + line
@@ -491,10 +501,11 @@ def test_a_subgroup_condition_put_on_every_applicant_is_suspected():
 
 
 def test_child_age_on_every_applicant_and_an_age_boundary_day_go_to_review():
-    # 2026-11-09 유료 측정 jbdc-16011: 「6세 이하(만7세미만) 의 자녀를 둔」(신혼부부 정의의 일부)을 대상 없이 넣어 모두에게 자녀 요건이 걸림.
+    # 2026-11-09 유료 측정 jbdc-16011: 「6세 이하(만7세미만) 의 자녀를 둔」(신혼부부 정의의 일부)을 대상 없이 넣어 모두에게 자녀 요건이 걸림
     # 신생아 「2세 미만(2세가 되는 날을 포함)」은 만 나이 조건식으로 그날을 담지 못함(사용자 결정: 확인 필요)
     def child(operator, value, *groups, original="6세 이하(만7세미만 2019.10.09일 이후 출생자) 의 자녀를 둔"):
         expression = {"kind": "ATOMIC", "subject": "HOUSEHOLD", "attribute": "YOUNGEST_CHILD_AGE_YEARS", "operator": operator, "value": value}
+
         return {
             "category": "CHILDREN",
             "scope": scope(*groups),
@@ -569,6 +580,7 @@ def test_prices_left_in_a_group_without_counts_next_to_the_same_type_are_flagged
     other_type = {**loose, "housingTypeCode": "46"}  # 다른 주택형의 가격만 있는 행(입주 완료 등)은 걸지 않습니다
     c["supplyGroups"] = [counted, loose, other_type]
     assert [f for f in codes(c) if f[0] == "SUPPLY_PRICE_UNATTACHED"] == [("SUPPLY_PRICE_UNATTACHED", "/supplyGroups/1")]
+
     # 호실 묶음은 같은 호실의 모집 묶음이 따로 있을 때만 봅니다(2026-11-07 gndc-ddb1 「202-1호」·gndc-12394176 방 종류 「1인실」:
     # 이번에 공급하지 않는 호실은 모집 수 없이 자기 가격만 있음)
     for kind in (None, "1인실"):
@@ -576,6 +588,7 @@ def test_prices_left_in_a_group_without_counts_next_to_the_same_type_are_flagged
         rooms[0]["unitLabel"], rooms[1]["unitLabel"] = "202-2호", "202-1호"
         c["supplyGroups"] = rooms
         assert [f for f in codes(c) if f[0] == "SUPPLY_PRICE_UNATTACHED"] == []
+
     rooms[1]["unitLabel"] = "202-2호"  # 같은 호실의 모집 묶음이 다른 표에 따로 있으면 붙지 못한 가격
     assert [f for f in codes(c) if f[0] == "SUPPLY_PRICE_UNATTACHED"] == [("SUPPLY_PRICE_UNATTACHED", "/supplyGroups/1")]
 
@@ -606,9 +619,11 @@ def document_item(name, evidence):
 def document_candidate(text, names):
     evidence = [{"id": "ev-row", "sourceId": "pdf-text", "locator": {"kind": "TEXT_RANGE", "start": 0, "end": 1}, "quote": ROW}]
     documents = []
+
     for n, name in enumerate(names):
         evidence.append({"id": f"ev-doc{n}", "sourceId": "pdf-text", "locator": {"kind": "TEXT_RANGE", "start": 0, "end": 1}, "quote": name})
         documents.append(document_item(name, f"ev-doc{n}"))
+
     return candidate(text=text, evidence=evidence, requiredDocuments=documents)
 
 
@@ -616,13 +631,16 @@ def test_document_table_rows_not_cited_by_any_document_are_suspected():
     text = TABLE + "\n" + DOCUMENT_TABLE
     findings = check_consistency(document_candidate(text, ["가상 신청서"]), SourceBundle(texts={"pdf-text": text}))
     [finding] = [f for f in findings if f.code == "DOCUMENT_OMISSION_SUSPECTED"]
+
     # 머리 행(띄어 쓴 「제 출 서 류」)으로 찾은 표 3행 + 쪽 표시만 사이에 둔 이어진 표 1행. 다른 절의 표(유의사항)는 세지 않습니다
     assert finding.target == "/quality/coverage/requiredDocuments"
     assert omitted_document_rows(finding.description) == 3
     assert "가상 재직증명서" in finding.description and "신분증" not in finding.description
+
     # 행마다 서류가 있으면(이름이나 근거 인용이 그 행에 있으면) 알리지 않습니다
     complete = document_candidate(text, ["가상 신청서", "가상 재직증명서", "가상 혼인관계증명서", "가상 수급자증명서"])
     assert ("DOCUMENT_OMISSION_SUSPECTED", "/quality/coverage/requiredDocuments") not in codes(complete, text)
+
     # 한 행만 빠지면 알리지 않습니다(다른 곳에서 넣은 서류일 때가 많음)
     one_missing = document_candidate(text, ["가상 신청서", "가상 재직증명서", "가상 혼인관계증명서"])
     assert ("DOCUMENT_OMISSION_SUSPECTED", "/quality/coverage/requiredDocuments") not in codes(one_missing, text)
@@ -665,16 +683,18 @@ def test_documents_of_a_whole_table_merged_into_one_row_are_checked_by_name():
 
 
 def test_attached_evidence_listed_in_a_cited_document_row_is_checked_too():
-    # 2026-11-07 23건 대조: 「자산 보유 사실 확인서」 행 비고 칸의 「- 비상장주식 : 증권사 조회내역 …」을 V2 서류 담당이 두 공고에서 나누지 않음.
+    # 2026-11-07 23건 대조: 「자산 보유 사실 확인서」 행 비고 칸의 「- 비상장주식 : 증권사 조회내역 …」을 V2 서류 담당이 두 공고에서 나누지 않음
     # 그 행은 상위 서류가 인용해 행 누락으로는 잡히지 않았습니다
     text = TABLE + "\n" + ASSET_DOCUMENT_TABLE
     finding = document_omission(text, ["가상 자산 보유 사실 확인서"])
     assert finding.target == "/quality/coverage/requiredDocuments" and omitted_document_rows(finding.description) == 3
     assert finding.description.startswith("서류 칸에 나열된 첨부 증빙 3개") and "임대차계약서" in finding.description
+
     # 증빙 서류를 이름으로 넣었거나(임대차계약서 사본·증권사 조회내역), 그 상황을 적용 대상으로 둔 서류가 있으면(장기카드대출) 다룬 것입니다
     split = document_candidate(text, ["가상 자산 보유 사실 확인서", "임대차계약서 사본", "증권사 조회내역", "카드사 발급 서류"])
     split["requiredDocuments"][3]["appliesTo"] = "장기카드대출이 있는 경우"
     assert ("DOCUMENT_OMISSION_SUSPECTED", "/quality/coverage/requiredDocuments") not in codes(split, text)
+
     # 서류 표 행 누락과 함께 있으면 한 메모에 둘 다 세고(재확인이 줄었는지 비교), 첨부 증빙을 먼저 적습니다
     both = text + "\n" + "\n".join(DOCUMENT_TABLE.split("\n")[3:6])
     finding = document_omission(both, ["가상 자산 보유 사실 확인서"])
@@ -732,6 +752,7 @@ def criterion(category, attribute, value, unit, *replaced, groups=("대학생",)
     """기본 기준 조건식과, 값만 바꾸는 예외(발동 조건은 글로만)."""
     exceptions = [{"when": {"status": "UNSTRUCTURED", "expression": None}, "effectExpression": limit(attribute, v, unit)} for v in replaced]
     rule = {"status": "STRUCTURED", "expression": limit(attribute, value, unit)}
+
     return {"category": category, "rule": rule, "scope": scope(*groups), "evidenceIds": [], "exceptions": exceptions}
 
 
@@ -743,6 +764,7 @@ def criteria_findings(text, eligibility):
 def criteria_omission(text, eligibility):
     """기준표 누락 알림 하나: 대상이 통째로 빠진 것(CRITERIA_GROUP_OMISSION_SUSPECTED)이 있으면 그것, 없으면 행 일부가 빠진 것."""
     flagged = criteria_findings(text, eligibility)
+
     return flagged.get("CRITERIA_GROUP_OMISSION_SUSPECTED") or flagged.get("CRITERIA_TABLE_OMISSION_SUSPECTED")
 
 
@@ -754,6 +776,7 @@ def test_criteria_table_rows_whose_values_no_condition_uses_are_noted():
     finding = criteria_omission(text, [income, assets])
     assert finding.target == "/quality/coverage/eligibility" and is_note(finding.issue())
     assert "2행의 기준값 119,000,000원, 130,000,000원" in finding.description and "「대학생 2인 1인 — 적용 소득기준 120%" in finding.description
+
     # 가산 행을 예외로 넣었으면 다룬 것입니다
     full = criterion("ASSETS", "TOTAL_ASSETS_KRW", 108_000_000, "KRW", 119_000_000, 130_000_000)
     assert criteria_omission(text, [income, full]) is None
@@ -803,6 +826,7 @@ def test_rows_of_a_supply_type_matrix_left_out_are_noted_but_rows_left_as_text_c
     finding = criteria_omission(text, [many])
     assert finding.code == "CRITERIA_GROUP_OMISSION_SUSPECTED" and "30%" not in finding.description.split("「")[0]
     assert finding.description.startswith("원문 자격 기준표에서 조건이 하나도 없는 대상: 일반 공급(2행, 기준값 100%, 140%)")
+
     # 조건식 없이 글로만 남긴 조건의 원문에 그 비율이 있으면 다룬 것으로 칩니다(조건식 없음은 CRITERION_NOT_STRUCTURED가 따로 봄)
     loose = {"category": "INCOME", "rule": {"status": "UNSTRUCTURED", "expression": None}, "scope": scope("일반공급 우선공급"), "evidenceIds": []}
     loose["originalText"] = "월평균소득의 100% 이하인 자(본인 및 배우자가 모두 소득이 있는 경우 140%)"
@@ -817,9 +841,11 @@ def test_rows_of_a_supply_type_are_missing_even_when_another_type_uses_the_same_
     found = criteria_findings(text, [many, newlywed])
     assert list(found) == ["CRITERIA_GROUP_OMISSION_SUSPECTED"]  # 행 일부만 빠진 대상은 없음
     assert "조건이 하나도 없는 대상: 일반 공급(2행, 기준값 100%, 140%)" in found["CRITERIA_GROUP_OMISSION_SUSPECTED"].description
+
     # 그 공급의 조건이면 다룬 것입니다
     general = criterion("INCOME", "INCOME_BENCHMARK_PERCENT", 100, "PERCENT", 140, groups=("일반공급 1순위 우선공급",))
     assert criteria_omission(text, [many, general]) is None
+
     # 「신혼부부 특별공급 일반공급」처럼 다른 공급의 공급방식 이름은, 같은 표에 그 공급이 있으면 이름에서 먼저 나오는 공급(신혼부부)의 조건
     newlywed_rows = "\n".join(
         [
@@ -849,6 +875,7 @@ def test_list_marks_and_a_one_target_table_tie_rows_to_their_conditions():
     assert criteria_omission(TABLE + "\n" + marked, [ta, cha]) is None
     unmarked = criterion("INCOME", "INCOME_BENCHMARK_PERCENT", 50, "PERCENT", 70, 60, groups=("일반공급 2순위 소득 50% 이하",))
     assert "조건이 하나도 없는 대상: 차. 일반입주자(2행" in criteria_omission(TABLE + "\n" + marked, [ta, unmarked]).description
+
     # dudc-8934·bmc-75: 청년 표의 「세대원(본인)」 행. 표에서 맞춰진 대상 이름이 「청년」 하나면 그 표의 행은 모두 청년 조건으로 봅니다
     youth = "\n".join(
         [
@@ -975,6 +1002,7 @@ def test_criterion_the_source_waives_is_not_held_for_a_value_in_a_neighbouring_r
     waived = {"category": "ASSETS", "rule": {"status": "UNSTRUCTURED", "expression": None}, "scope": scope(), "evidenceIds": ["ev-assets"]}
     waived["originalText"] = "자산기준 : 배제"
     written = waived | {"originalText": "총자산 345백만원 이하(단, 수급자는 배제)"}
+
     for item, held in ((waived, False), (written, True)):
         c = candidate(text=text, eligibility=[item], evidence=[evidence | {"quote": row}])
         found = [f.target for f in check_consistency(c, SourceBundle(texts={"pdf-text": text})) if f.code == "CRITERION_NOT_STRUCTURED"]
@@ -1014,8 +1042,10 @@ def test_documents_asked_for_in_prose_must_be_in_the_document_list():
     text = TABLE + "\n" + "\n".join([*asked, *not_asked])
     finding = document_omission(text, ["개인정보 수집·이용 동의서"])
     assert finding is not None and "글에서 내라고 한 서류 4개" in finding.description
+
     for name in ("희망주택목록", "입주대기 취소 신청서", "입주신청확인서"):  # 설명에는 앞 3개만 보임
         assert f"「{name}」" in finding.description
+
     listed = ["개인정보 수집·이용 동의서", "계약 희망 주택 목록", "입주대기 취소 신청서", "입주신청확인서"]
     assert "글에서 내라고 한 서류 1개가 서류 목록에 없습니다: 「여권정보증명서」" in document_omission(text, listed).description
     assert document_omission(text, [*listed, "여권정보증명서"]) is None
@@ -1053,6 +1083,7 @@ def test_dated_steps_written_as_numbered_lines_must_be_in_the_schedules():
             for f in check_consistency(candidate(text=text, schedules=schedules), SourceBundle(texts={"pdf-text": text}))
             if f.code == "SCHEDULE_OMISSION_SUSPECTED"
         ]
+
         return found[0] if found else None
 
     finding = omission(listed)
@@ -1088,6 +1119,7 @@ def test_dated_steps_in_unrolled_timelines_tables_and_yearless_dates_must_be_in_
             for f in check_consistency(candidate(text=text, schedules=listed), SourceBundle(texts={"pdf-text": text}))
             if f.code == "SCHEDULE_OMISSION_SUSPECTED"
         ]
+
         return found[0].description if found else ""
 
     assert "단계 2개" in omission(timeline) and "입주자격 조사 소명 심사 확정명단 발표 … 2026. 7. 27" in omission(timeline)  # 7.10·7.22·9월은 있음
@@ -1104,6 +1136,7 @@ def unit_group(label, value=1, kind="HOUSING_UNIT"):
 
 def type_group(code, value, *groups, location="loc-1"):
     counts = [{"kind": "OFFERED", "value": value, "scope": scope(*groups), "evidenceIds": []}]
+
     return {
         "housingTypeCode": code,
         "unitLabel": None,
@@ -1116,12 +1149,13 @@ def type_group(code, value, *groups, location="loc-1"):
 
 
 def test_a_type_count_that_disagrees_with_the_same_types_counts_by_target_is_held():
-    # 2026-11-10 23건 유료 확인 dcco-24804(추가모집): 「임대대상 : 64호」 아래 형별 「공급 호수」 11·28·25를 모집 수로 읽어 게시함.
+    # 2026-11-10 23건 유료 확인 dcco-24804(추가모집): 「임대대상 : 64호」 아래 형별 「공급 호수」 11·28·25를 모집 수로 읽어 게시함
     # 같은 형의 계층별 표 모집 수 합은 2+7·11+2·7+6 → 형별 수는 대상 주택 규모일 수 있어 보류, 계층별 수는 그대로
     groups = [type_group("21", 11), type_group("26", 28), type_group("21", 2, "대학생"), type_group("21", 7, "청년"), type_group("26", 13, "대학생")]
     found = [f for f in check_consistency(candidate(supplyGroups=groups), SourceBundle(texts={"pdf-text": TABLE})) if f.code == "TYPE_COUNTS_DISAGREE"]
     assert [f.target for f in found] == ["/supplyGroups/0/counts", "/supplyGroups/1/counts"] and not is_note(found[0].issue())
     assert "주택형 21 모집 수 11" in found[0].description and "(9)" in found[0].description
+
     # 합이 맞거나, 대상별 수가 없거나, 다른 단지의 같은 형이면 보지 않습니다
     for others in (
         [type_group("21", 9), type_group("21", 2, "대학생"), type_group("21", 7, "청년")],
@@ -1141,10 +1175,12 @@ def test_rooms_counted_one_each_beyond_the_notice_total_are_held():
     held = [f for f in found if f.code == "UNIT_COUNTS_EXCEED_TOTAL"]
     assert [f.target for f in held] == [f"/supplyGroups/{g}/counts" for g in range(6)] and not is_note(held[0].issue())
     assert "호실 3곳" in held[0].description
+
     # 서로 다른 호실 수가 공고 전체 모집 수 이하이거나(같은 호실이 두 표에 나온 것뿐), 주택형 묶음이면 보지 않습니다
     for notice_total, groups in ((total | {"value": 3}, rooms), (total, [unit_group("59A", 10, "HOUSING_TYPE"), unit_group("59B", 5, "HOUSING_TYPE")])):
         found = check_consistency(candidate(notice={"counts": [notice_total]}, supplyGroups=groups), SourceBundle(texts={"pdf-text": TABLE}))
         assert not [f for f in found if f.code == "UNIT_COUNTS_EXCEED_TOTAL"]
+
     # 2026-11-10 코드 검토: 공고 모집 수가 대상마다만 있으면(「남성 1·여성 1」) 그 합(2)과 견줌. 예전엔 건너뛰어 호실 3곳이 모두 모집 1로 게시됨
     by_target = [{"kind": "OFFERED", "value": 1, "scope": {"targetGroups": [name], "supplyCategory": "ALL"}} for name in ("남성", "여성")]
     found = check_consistency(candidate(notice={"counts": by_target}, supplyGroups=rooms), SourceBundle(texts={"pdf-text": TABLE}))
@@ -1180,9 +1216,11 @@ ROW_SCORING = "\n".join(
 def scoring_candidate(text, quotes):
     evidence = [{"id": "ev-row", "sourceId": "pdf-text", "locator": {"kind": "TEXT_RANGE", "start": 0, "end": 1}, "quote": ROW}]
     rules = []
+
     for n, quote in enumerate(quotes):
         evidence.append({"id": f"ev-s{n}", "sourceId": "pdf-text", "locator": {"kind": "TEXT_RANGE", "start": 0, "end": 1}, "quote": quote})
         rules.append({"kind": "SCORING", "points": 1, "evidenceIds": [f"ev-s{n}"]})
+
     return candidate(text=text, evidence=evidence, selectionRules=rules)
 
 
@@ -1194,16 +1232,20 @@ def scoring_omission(text, quotes):
 def test_scoring_rows_and_levels_no_rule_cites_are_noted_before_finishing():
     text = TABLE + "\n" + ROW_SCORING + "\n" + COMBINED_SCORING
     rows = ["| (1)미성년 자녀수 | 40 | 4명 이상 | 40 |", "|  |  | 3명 | 35 |"]
+
     # 단계를 한 칸에 적은 표가 통째로 빠짐: 행 3개, 단계 1 + 3 + 3(0점은 단계가 아님)
     finding = scoring_omission(text, rows)
     assert finding.target == "/quality/coverage/selectionRules" and is_note(finding.issue())
     assert "원문 배점표 3행의 점수 7단계" in finding.description and "가구 소득" in finding.description
+
     # 단계마다 그 행을 인용한 항목이 있으면 없음. 0점 행(해당없음)과 합계 행은 세지 않습니다
     combined = COMBINED_SCORING.split("\n")[3:]
     full = [*rows, combined[0], *[combined[1]] * 3, *[combined[2]] * 3]
     assert scoring_omission(text, full) is None
+
     # 한 단계만 빠지면 알리지 않습니다(다른 행 인용으로 넣었을 수 있음)
     assert scoring_omission(text, full[:-1]) is None
+
     # 다단계 행을 한 번만 인용하면 남은 단계를 셉니다
     assert "점수 2단계" in scoring_omission(text, [*rows, combined[0], combined[1], *[combined[2]] * 3]).description
 
@@ -1232,8 +1274,10 @@ def test_documents_numbered_in_a_cited_cell_are_checked_one_by_one():
     finding = document_omission(text, listed)
     assert finding.description.startswith("서류 표 칸에 번호로 든 서류 2개가 서류 목록에 없습니다: 「한부모가족증명서」, 「국민건강보험 요양급여내역」")
     assert omitted_document_rows(finding.description) == 2
+
     # 「또는」은 하나만 있어도, 표기가 조금 다른 이름(주민등록표등본 ↔ 주민등록등본)도 다룬 것이고, 다른 표를 가리키는 묶음 항목은 세지 않습니다
     assert document_omission(text, [*listed, "한부모가족증명서", "국민건강보험 요양급여내역"]) is None
+
     # 한부모가족증명서 하나만 빠져도 알립니다(원문이 번호로 이름을 정한 서류)
     assert "「한부모가족증명서」" in document_omission(text, [*listed, "국민건강보험 요양급여내역"]).description
 
@@ -1257,11 +1301,13 @@ def test_asset_rows_named_by_the_row_with_conditions_as_columns_are_criteria_row
     assets = criterion("ASSETS", "TOTAL_ASSETS_KRW", 215_500_000, "KRW", 237_050_000, 258_600_000, groups=())
     car = criterion("ASSETS", "CAR_ASSETS_KRW", 45_420_000, "KRW", groups=())
     finding = criteria_omission(text, [assets, car])
+
     # 한 행에 빠진 기준값이 둘이면 알립니다(열이 조건인 표는 행 하나에 기준값이 여럿). 행 이름(자동차)은 대상이 아닙니다
     assert finding.code == "CRITERIA_TABLE_OMISSION_SUSPECTED"
     assert "1행의 기준값 49,960천원, 54,510천원" in finding.description
     full = criterion("ASSETS", "CAR_ASSETS_KRW", 45_420_000, "KRW", 49_960_000, 54_510_000, groups=())
     assert criteria_omission(text, [assets, full]) is None
+
     # 머리 행(조건 설명)과 단위 없는 금액은 기준값으로 읽지 않습니다
     plain = BIRTH_ASSET_TABLE.replace("49,960천원 이하", "49,960").replace("54,510천원 이하", "54,510")
     assert criteria_omission(TABLE + "\n" + plain, [assets, car]) is None

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
-/** 일정의 「진행 중」(current): 오늘이 일정 안인지. */
+// 일정의 「진행 중」(current): 오늘이 일정 안인지
 class NoticeDetailMapperCurrentTest {
 
   private static final LocalDate TODAY = LocalDate.of(2026, 11, 11);
@@ -13,8 +13,7 @@ class NoticeDetailMapperCurrentTest {
   @Test
   void aPeriodIsCurrentFromItsFirstToItsLastDay() {
     assertThat(NoticeDetailMapper.within(TODAY, "2026-11-05", "2026-11-13")).isTrue();
-    assertThat(NoticeDetailMapper.within(TODAY, "2026-11-11T10:00:00+09:00", "2026-11-11"))
-        .isTrue();
+    assertThat(NoticeDetailMapper.within(TODAY, "2026-11-11T10:00:00+09:00", "2026-11-11")).isTrue();
     assertThat(NoticeDetailMapper.within(TODAY, "2026-11-12", "2026-11-20")).isFalse();
     assertThat(NoticeDetailMapper.within(TODAY, "2026-11-01", "2026-11-10")).isFalse();
   }

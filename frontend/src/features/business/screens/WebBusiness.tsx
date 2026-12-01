@@ -212,6 +212,7 @@ export function WebBusiness() {
             </div>
             {asideItems.map((s, i) => {
               const last = i === asideItems.length - 1;
+
               return (
                 <Link
                   key={s.id}

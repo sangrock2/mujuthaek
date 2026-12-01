@@ -1,16 +1,14 @@
 package kr.mujuthaek.api.area.repository;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.within;
+import static org.assertj.core.api.Assertions.*;
 
 import kr.mujuthaek.api.area.AreaTestDatabase;
-import kr.mujuthaek.api.area.domain.Coordinate;
+import kr.mujuthaek.api.area.domain.model.Coordinate;
 import org.junit.jupiter.api.Test;
 
 class PostgresUtmkTransformTest {
 
-  private final PostgresUtmkTransform transform =
-      new PostgresUtmkTransform(AreaTestDatabase.dataSource());
+  private final PostgresUtmkTransform transform = new PostgresUtmkTransform(AreaTestDatabase.dataSource());
 
   @Test
   void seoulCityHallComesOutWhereTheAddressLoaderPutsIt() {

@@ -30,17 +30,22 @@ class FileLLMCache(BaseCache):
 
     def lookup(self, prompt: str, llm_string: str) -> RETURN_VAL_TYPE | None:
         path = self._path(prompt, llm_string)
+
         if not path.exists():
             return None
+
         generations = []
+
         for saved in json.loads(path.read_text(encoding="utf-8")):
             message = messages_from_dict([saved["message"]])[0]
             message.response_metadata = {**message.response_metadata, CACHE_HIT: True}
             generations.append(ChatGeneration(message=message, generation_info=saved.get("generationInfo")))
+
         return generations
 
     def update(self, prompt: str, llm_string: str, return_val: RETURN_VAL_TYPE) -> None:
         path = self._path(prompt, llm_string)
+
         with self._lock:
             if not path.exists():  # 같은 열쇠는 처음 답을 둡니다
                 temporary = path.with_suffix(".tmp")
@@ -56,4 +61,5 @@ class FileLLMCache(BaseCache):
         # 프롬프트 캐시 열쇠는 실행마다 새로 만드는 값이라 빼고 셉니다(빼지 않으면 같은 공고를 다시 돌려도 한 번도 맞지 않음)
         llm_string = PROMPT_CACHE_KEY.sub("v2-*", llm_string)
         key = hashlib.sha256(json.dumps([prompt, llm_string], ensure_ascii=False).encode("utf-8")).hexdigest()
+
         return self.folder / f"{key}.json"

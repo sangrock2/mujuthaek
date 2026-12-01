@@ -20,8 +20,13 @@ function call(method, path, body, type, name, auth) {
     headers,
     tags: { type, name },
   });
-  if (res.status >= 500) serverErrors.add(1, { name });
+
+  if (res.status >= 500) {
+    serverErrors.add(1, { name });
+  }
+
   check(res, { [`${name} 2xx`]: (r) => r.status >= 200 && r.status < 300 });
+
   return res;
 }
 
@@ -92,6 +97,7 @@ export function browse() {
       step();
       think();
     }
+
     pick([r.benefitSearch, r.spaceSearch, r.supportSearch])();
     think();
   });
@@ -118,6 +124,7 @@ export function member(token) {
 // 한계 찾기용: 같은 비중으로 요청 하나만 골라 보내요(쉬는 시간 없음)
 export function single(token) {
   const x = Math.random();
+
   if (x < 0.6) {
     pick([r.homeSummary, r.regions, r.noticeSearch, r.noticeMap, r.noticeDetail, r.benefitSearch, r.spaceSearch, r.supportSearch])();
   } else if (x < 0.85 || !token) {

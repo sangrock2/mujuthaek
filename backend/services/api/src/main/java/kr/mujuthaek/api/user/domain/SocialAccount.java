@@ -1,16 +1,12 @@
 package kr.mujuthaek.api.user.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
+import kr.mujuthaek.api.user.domain.enums.SocialProvider;
 import org.hibernate.annotations.UuidGenerator;
 
-/** 회원에 이어진 소셜 계정. (제공자, 제공자 회원번호)는 하나뿐이에요. */
+// 회원에 이어진 소셜 계정. (제공자, 제공자 회원번호)는 하나뿐이에요
 @Entity
 @Table(schema = "account", name = "social_accounts")
 public class SocialAccount {

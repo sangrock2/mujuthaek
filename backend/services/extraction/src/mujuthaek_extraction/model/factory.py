@@ -46,14 +46,17 @@ class ReplayModel:
 
     def __init__(self, folder: Path):
         self.answers: dict[str, str] = {}
+
         for path in folder.glob("*.json"):
             items = json.loads(path.read_text(encoding="utf-8"))
+
             if items:
                 self.answers[path.stem] = items[0] if isinstance(items[0], str) else json.dumps(items[0], ensure_ascii=False)
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         if request.call_name not in self.answers:
             raise ModelError(f"녹화 응답이 없는 호출입니다: {request.call_name}", transient=False, code="NO_RECORDING")
+
         return ModelResponse(raw_text=self.answers[request.call_name], model_id="recorded", stop_reason=StopReason.END)
 
 
@@ -68,6 +71,7 @@ class NoticeModels:
     fallback: ExtractionModel | None
     budget: Budget | None = None  # 유료 API 비용 (공고 1건)
     names: dict[str, str] = field(default_factory=dict)
+
     # V2 에이전트 모델(LangChain): 담당 이름 → 채팅 모델. 같은 공고의 담당들은 프롬프트 캐시 열쇠를 함께 씀. 없으면 V2 에이전트를 돌리지 않음
     chat: Any = None
 
@@ -80,12 +84,15 @@ class ModelFactory:
         settings.export_tracing()  # V2 실행 추적(LangSmith): 공고를 처리하기 전에 실행 환경에 둠
         self._local = LocalChatModel(settings.local_ai_url, settings.local_ai_model)  # 연결 실패 기억을 공고 사이에 유지합니다
         self._paid: OpenAIResponsesModel | None = None
+
         if settings.model_mode == "auto":
             key = settings.openai_api_key()
+
             if key and settings.extraction_method == LEGACY:
                 # 유료 키가 있으면 V2 담당이 돌고, V2 지시는 v10 지시(legacy)로 만들 수 없어 모든 공고가 그림 판독·구조 비용을 쓰고
                 # 실패했어요(2026-11-10 코드 검토). 공고마다 돈을 쓰고 실패하지 않게 시작할 때 막습니다
                 raise ValueError("EXTRACTION_METHOD=legacy는 유료 키가 있는 실행(V2 담당)에서 쓸 수 없습니다. structured로 두세요")
+
             if key:
                 self._paid = OpenAIResponsesModel(
                     key,
@@ -97,6 +104,7 @@ class ModelFactory:
                     stream=settings.openai_stream,
                     runaway_check=runaway,
                 )
+
         self._replay = ReplayModel(settings.recorded_dir) if settings.model_mode == "recorded" and settings.recorded_dir else None
         self._standin = (
             FileExchangeModel(settings.standin_dir, replay=settings.standin_replay_dir) if settings.model_mode == "standin" and settings.standin_dir else None
@@ -104,37 +112,53 @@ class ModelFactory:
 
     def describe(self) -> str:
         """로그용 요약. 키는 넣지 않습니다."""
+
         if self.settings.model_mode == "recorded":
             return f"recorded({self.settings.recorded_dir})"
+
         if self.settings.model_mode == "standin":
             return f"standin({self.settings.standin_dir})"
+
         local = self.settings.local_ai_url or "없음"
         paid = self.settings.openai_model if self._paid else "키 없음"
         tracing = f", 추적 LangSmith({os.getenv('LANGSMITH_PROJECT') or 'default'})" if os.getenv("LANGSMITH_TRACING", "").lower() == "true" else ""
+
         return f"auto(로컬 AI {local} → 유료 {paid}, 공고당 ${self.settings.notice_budget_usd:.2f}{tracing})"
 
     def for_notice(self, cache: CallCache | None = None, spent_before_usd: float = 0.0, ledger: Any = None) -> NoticeModels:
         """cache: 성공한 호출을 다시 쓸 저장소(설정이 꺼져 있으면 쓰지 않음). spent_before_usd: 같은 원본 버전의 앞선 처리가 쓴 유료 비용.
         ledger: DB 비용 장부(model/spend.py). 있으면 하루·월 전체 상한도 지킵니다."""
+
         if self.settings.model_mode == "recorded":
             model = self._replay or UnavailableModel("EXTRACTION_RECORDED_DIR가 없습니다.")
+
             return NoticeModels(model, None, names={"primary": "recorded"})
+
         if self.settings.model_mode == "standin":
             model = self._standin or UnavailableModel("EXTRACTION_STANDIN_DIR가 없습니다.")
+
             return NoticeModels(model, None, names={"primary": "standin"})
+
         cache = cache if self.settings.call_cache else None
         local: ExtractionModel = self._local
+
         if cache is not None and self.settings.local_ai_url:
             local = CachedModel(self._local, cache, self._local.cache_identity, "local")
+
         if self._paid is None:
             return NoticeModels(local, None, names={"primary": "local"})
+
         budget = Budget(self.settings.openai_model, self.settings.notice_budget_usd, prior_usd=spent_before_usd, ledger=ledger)
         paid: ExtractionModel = BudgetedModel(self._paid, budget)
+
         if cache is not None:  # 예산 바깥: 다시 쓴 응답은 예산을 쓰지 않습니다
             paid = CachedModel(paid, cache, self._paid.cache_identity, self.settings.openai_model)
+
         chat = self._chat_models(cache)
+
         if not self.settings.local_ai_url:  # 로컬 AI가 아직 없으면 유료 API를 바로 씁니다 (같은 모델로 두 번 추출하지 않게)
             return NoticeModels(paid, None, budget, {"primary": self.settings.openai_model}, chat)
+
         return NoticeModels(local, paid, budget, {"primary": "local", "fallback": self.settings.openai_model}, chat)
 
     def _chat_models(self, cache: CallCache | None = None):
@@ -151,12 +175,14 @@ class ModelFactory:
 
         def chat(agent: str, *, max_output_tokens: int | None = None, cached: bool = True) -> Any:
             """cached=False: 파일 저장소의 답을 쓰지 않고 늘 보냄(캐시 데우기처럼 보내는 것 자체가 목적인 호출)."""
+
             # V2 담당을 실제로 부를 때만 LangChain을 가져옵니다
             from mujuthaek_extraction.v2.llm.cache import FileLLMCache
             from mujuthaek_extraction.v2.llm.models import chat_model
 
             if folder is not None and not saved:
                 saved.append(FileLLMCache(Path(folder) / "v2-chat"))
+
             return chat_model(
                 self.settings,
                 cache_key=key,

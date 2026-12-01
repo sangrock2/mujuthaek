@@ -2,7 +2,6 @@
 import argparse
 import ipaddress
 import json
-import os
 import subprocess
 import urllib.request
 from datetime import datetime, timezone, timedelta
@@ -19,8 +18,10 @@ def aws():
 
 def require_owned(client, name):
     instance = client.call("lightsail", "get-instance", "--instance-name", name)["instance"]
+
     if not any(t["key"] == "Project" and t.get("value") == "mujuthaek-personal" for t in instance.get("tags", [])):
         raise RuntimeError("Resource ownership mismatch")
+
     return instance
 
 
@@ -29,9 +30,12 @@ def create():
     client.verify()
     require_owned(client, OLD)
     bundle = next(b for b in client.call("lightsail", "get-bundles")["bundles"] if b["bundleId"] == "medium_3_0")
+
     if not (bundle["isActive"] and bundle["price"] == 24 and bundle["ramSizeInGb"] == 4 and bundle["diskSizeInGb"] == 80):
         raise RuntimeError("Target bundle changed")
+
     existing = client.call("lightsail", "get-instances")["instances"]
+
     if any(i["name"] == NEW for i in existing):
         if require_owned(client, NEW)["bundleId"] != "medium_3_0":
             raise RuntimeError("Existing target bundle mismatch")
@@ -40,6 +44,7 @@ def create():
                     "--blueprint-id", "ubuntu_24_04", "--bundle-id", "medium_3_0", "--ip-address-type", "dualstack",
                     "--user-data", (BASE / "cloud-init.sh").read_text().replace("\r\n", "\n"),
                     "--tags", "key=Project,value=mujuthaek-personal", "key=ManagedBy,value=codex-personal-deployment")
+
     print("Verified/created dedicated 4GB target at $24/month; source retained")
 
 
@@ -48,14 +53,17 @@ def connect(target):
     endpoint_file = runtime / "endpoint.json"
     instance = OLD if target == "old" else NEW
     endpoint = json.loads(endpoint_file.read_text()) if endpoint_file.exists() else None
+
     if endpoint is None or datetime.fromisoformat(endpoint["expires_at"].replace("Z", "+00:00")) < datetime.now(timezone.utc) + timedelta(seconds=45):
         client = aws()
         require_owned(client, instance)
         client.access(instance=instance, runtime=runtime)
         endpoint = json.loads(endpoint_file.read_text())
+
     options = ["-i", str(runtime / "ssh-key"), "-o", f"UserKnownHostsFile={runtime / 'known_hosts'}",
                "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
                "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=3"]
+
     return options, f"{endpoint['user']}@{endpoint['host']}"
 
 
@@ -72,6 +80,7 @@ def transfer(source_command, destination_command):
     reader.stdout.close()
     status = writer.wait()
     source_status = reader.wait()
+
     if status or source_status:
         raise RuntimeError(f"Encrypted transfer failed (source={source_status}, target={status})")
 
@@ -79,6 +88,7 @@ def transfer(source_command, destination_command):
 def upload(path, target="new"):
     if target not in {"old", "new"}:
         raise ValueError("Select the verified source or target")
+
     options, peer = connect(target)
     subprocess.run(["scp", *options, str(path), f"{peer}:/home/ubuntu/{Path(path).name}"], check=True)
 
@@ -100,6 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["create", "firewall", "old", "new", "images"])
     parser.add_argument("command", nargs="?")
     args = parser.parse_args()
+
     if args.action == "create":
         create()
     elif args.action == "firewall":

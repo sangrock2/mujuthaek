@@ -4,9 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.regex.Pattern;
 import kr.mujuthaek.notification.delivery.DeliveryException;
+import kr.mujuthaek.notification.delivery.email.config.MailProperties;
+import kr.mujuthaek.notification.delivery.email.model.EmailMessage;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -15,25 +16,16 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 class EmailVerificationController {
-  /**
-   * 아이디@도메인.최상위. 공백·제어 문자와 {@code <>()[]\,;:"}는 안 돼요. 표시 이름 형식(「이름&lt;남@x.com&gt;」)으로 주소별 상한을 피하거나
-   * 받는 사람 이름을 꾸미지 못하게 해요(api ContactEmailService와 같은 규칙).
-   */
-  private static final Pattern EMAIL =
-      Pattern.compile(
-          "[^\\s\\p{Cc}@<>()\\[\\]\\\\,;:\"]+@[^\\s\\p{Cc}@<>()\\[\\]\\\\,;:\"]+"
-              + "\\.[^\\s\\p{Cc}@<>()\\[\\]\\\\,;:\"]+");
+  // 아이디@도메인.최상위. 공백·제어 문자와 {@code <>()[]\,;:"}는 안 돼요. 표시 이름 형식(「이름&lt;남@x.com&gt;」)으로 주소별 상한을 피하거나
+  // 받는 사람 이름을 꾸미지 못하게 해요(api ContactEmailService와 같은 규칙)
+  private static final Pattern EMAIL = Pattern.compile("[^\\s\\p{Cc}@<>()\\[\\]\\\\,;:\"]+@[^\\s\\p{Cc}@<>()\\[\\]\\\\,;:\"]+" + "\\.[^\\s\\p{Cc}@<>()\\[\\]\\\\,;:\"]+");
 
   private final EmailSender sender;
   private final MailProperties properties;
   private final VerificationMailLimiter limiter;
   private final String secret;
 
-  EmailVerificationController(
-      EmailSender sender,
-      MailProperties properties,
-      VerificationMailLimiter limiter,
-      @Value("${notification.internal.token:}") String secret) {
+  EmailVerificationController(EmailSender sender, MailProperties properties, VerificationMailLimiter limiter, @Value("${notification.internal.token:}") String secret) {
     this.sender = sender;
     this.properties = properties;
     this.limiter = limiter;
@@ -48,17 +40,15 @@ class EmailVerificationController {
   }
 
   @PostMapping("/internal/email-verification")
-  ResponseEntity<Void> send(
-      @RequestHeader(value = "Authorization", defaultValue = "") String authorization,
-      @RequestBody Request body) {
-    if (secret.isBlank()
-        || !MessageDigest.isEqual(
-            ("Bearer " + secret).getBytes(StandardCharsets.UTF_8),
-            authorization.getBytes(StandardCharsets.UTF_8))) {
+  ResponseEntity<Void> send(@RequestHeader(value = "Authorization", defaultValue = "") String authorization, @RequestBody Request body) {
+    if (secret.isBlank() || !MessageDigest.isEqual(("Bearer " + secret).getBytes(StandardCharsets.UTF_8), authorization.getBytes(StandardCharsets.UTF_8))) {
       return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
-    if (!"ses".equals(properties.provider()))
+
+    if (!"ses".equals(properties.provider())) {
       return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+    }
+
     if (body.email() == null
         || body.email().length() > 254
         || !EMAIL.matcher(body.email()).matches()

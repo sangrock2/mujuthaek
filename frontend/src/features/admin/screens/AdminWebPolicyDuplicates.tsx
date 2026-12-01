@@ -10,22 +10,13 @@ import { USE_MOCKS } from "@/shared/lib/api/config";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
 import { safeExternalUrl } from "@/shared/lib/safeUrl";
-import type {
-  DuplicateItem,
-  DuplicateSide,
-  DuplicateStatus,
-} from "@/features/admin/mocks/admin-duplicates";
-
-const TABS: { key: DuplicateStatus; label: string; count: "pending" | "keptBoth" | "hidden" }[] = [
-  { key: "PENDING", label: "확인 전", count: "pending" },
-  { key: "KEPT_BOTH", label: "둘 다 둠", count: "keptBoth" },
-  { key: "HIDDEN", label: "나중 것 숨김", count: "hidden" },
-];
-
-const FIELD: Record<DuplicateSide["field"], string> = {
-  STARTUP_SUPPORT: "사업 지원",
-  SPACE_RECRUITMENT: "입주 모집",
-};
+import {
+  DUPLICATE_STATUS,
+  DUPLICATE_TABS,
+  FIELD,
+  type DuplicateStatus,
+} from "@/features/admin/constants/policy-duplicates";
+import type { DuplicateItem, DuplicateSide } from "@/features/admin/mocks/admin-duplicates";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("ko-KR", {
@@ -38,7 +29,7 @@ const when = (iso: string) =>
 
 const day = (iso: string | null) => (iso ? iso.slice(5).replace("-", ".") : null);
 
-/** 우리 서비스 상세 주소 (사업 지원 · 입주 모집). ID는 인코딩해서 다른 경로로 새지 않게 해요 */
+// 우리 서비스 상세 주소 (사업 지원 · 입주 모집). ID는 인코딩해서 다른 경로로 새지 않게 해요
 const hrefOf = (s: DuplicateSide) =>
   s.field === "STARTUP_SUPPORT"
     ? `${routes.bizSupport}/${encodeURIComponent(s.id)}`
@@ -46,9 +37,9 @@ const hrefOf = (s: DuplicateSide) =>
 
 const keyOf = (d: DuplicateItem) => `${d.later.id}:${d.earlier.id}`;
 
-/** 제보·신고의 「중복 의심」 갈래. head: 제목 줄 왼쪽 */
+// 제보·신고의 「중복 의심」 갈래. head: 제목 줄 왼쪽
 export function AdminWebPolicyDuplicates({ head }: { head: React.ReactNode }) {
-  const [tab, setTab] = useState<DuplicateStatus>("PENDING");
+  const [tab, setTab] = useState<DuplicateStatus>(DUPLICATE_STATUS.PENDING);
   const { data, isPending, isError } = useAdminPolicyDuplicates(tab);
   const [done, setDone] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -60,10 +51,15 @@ export function AdminWebPolicyDuplicates({ head }: { head: React.ReactNode }) {
   const decide = async (d: DuplicateItem, action: "KEEP_BOTH" | "HIDE_LATER") => {
     setBusy(keyOf(d));
     setError(null);
+
     try {
-      if (!USE_MOCKS) await decidePolicyDuplicate(d.later.id, d.earlier.id, action);
+      if (!USE_MOCKS) {
+        await decidePolicyDuplicate(d.later.id, d.earlier.id, action);
+      }
+
       setDone({ ...done, [keyOf(d)]: action });
       setCounts({ policyDuplicates: Math.max(0, items.length - 1) });
+
       if (!USE_MOCKS) {
         void queryClient.invalidateQueries({ queryKey: ["admin", "live", "policy-duplicates"] });
       }
@@ -79,8 +75,9 @@ export function AdminWebPolicyDuplicates({ head }: { head: React.ReactNode }) {
       <AdminTitleRow>
         {head}
         <div role="group" aria-label="처리 상태" className="flex flex-wrap gap-[6px]">
-          {TABS.map((t) => {
+          {DUPLICATE_TABS.map((t) => {
             const on = t.key === tab;
+
             return (
               <button
                 key={t.key}
@@ -140,7 +137,7 @@ export function AdminWebPolicyDuplicates({ head }: { head: React.ReactNode }) {
               <SideCard label="먼저 있던 사업" side={d.earlier} />
               <SideCard label="나중에 들어온 사업" side={d.later} strong />
             </div>
-            {d.status === "PENDING" && (
+            {d.status === DUPLICATE_STATUS.PENDING && (
               <div className="border-line-soft flex flex-wrap items-center gap-[10px] border-t border-solid pt-[14px]">
                 <span className="text-text-sub flex-1 text-[13px]">
                   같은 사업이면 나중 것을 숨겨요 (사업 목록·판정·알림에서 빠지고 먼저 있던 사업만
@@ -181,8 +178,10 @@ function SideCard({
   strong?: boolean;
 }) {
   const period = [day(side.applyStart), day(side.applyEnd)].filter(Boolean).join(" ~ ");
+
   // 출처 원문 주소는 수집한 값이라 http·https일 때만 링크로 써요 (2026-11-16 보안 감사 L-4)
   const sourceUrl = safeExternalUrl(side.detailUrl);
+
   return (
     <div
       className={cn(

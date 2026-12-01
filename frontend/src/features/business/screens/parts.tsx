@@ -12,9 +12,10 @@ import type {
   SupportStatus,
 } from "@/features/business/mocks/business";
 
-/** 공간 카드 링크: 상세 화면이 없는 공간(모집 정책)은 원문을 새 탭으로 (http·https 주소일 때만, 2026-11-16 보안 감사 L-4) */
+// 공간 카드 링크: 상세 화면이 없는 공간(모집 정책)은 원문을 새 탭으로 (http·https 주소일 때만, 2026-11-16 보안 감사 L-4)
 export const spaceLink = (it: SpaceItem) => {
   const external = safeExternalUrl(it.externalUrl);
+
   return external
     ? { href: external, target: "_blank", rel: "noopener noreferrer" }
     : { href: routes.space(it.id) };
@@ -26,16 +27,17 @@ export const spaceIcon: Record<SpaceType, LucideIcon> = {
   room: Users,
 };
 
-/** 공간 종류 이름 */
+// 공간 종류 이름
 export const spaceTypeLabel: Record<SpaceType, string> = {
   startup: "창업 공간",
   shop: "서비스 대상 밖",
   room: "회의실",
 };
 
-/** 카드 첫 줄의 공간 종류: 작은 아이콘 + 이름 (공간 사진이 없어서 큰 이미지 칸 대신 써요) */
+// 카드 첫 줄의 공간 종류: 작은 아이콘 + 이름 (공간 사진이 없어서 큰 이미지 칸 대신 써요)
 export function SpaceTypeTag({ type }: { type: SpaceType }) {
   const Icon = spaceIcon[type];
+
   return (
     <span className="text-text-sub inline-flex flex-none items-center gap-[4px] text-[13px] font-bold">
       <Icon size={14} aria-hidden />
@@ -59,7 +61,7 @@ export const supportFilters = (mobile: boolean) =>
     { key: "tax", label: "세금 감면" },
   ] as const;
 
-/** 판정 배지 두 가지 + 판정이 아닌 상태(회색) */
+// 판정 배지 두 가지 + 판정이 아닌 상태(회색)
 export function SupportBadge({
   status,
   className,
@@ -82,7 +84,7 @@ export function SupportBadge({
 
 type FilterOption<K extends string> = { readonly key: K; readonly label: string };
 
-/** 종류 필터 칩 묶음 (회색 페이지 위) */
+// 종류 필터 칩 묶음 (회색 페이지 위)
 export function TypeFilters<K extends string>({
   label,
   options,
@@ -127,7 +129,7 @@ export function TypeFilters<K extends string>({
   );
 }
 
-/** 목록 지역: 사업 정보의 지역 기준 / 전국. 사업 정보에 지역이 없으면 안 보여요 */
+// 목록 지역: 사업 정보의 지역 기준 / 전국. 사업 정보에 지역이 없으면 안 보여요
 export function RegionScopeChips({
   scope,
   className,
@@ -135,7 +137,10 @@ export function RegionScopeChips({
   scope: { label: string | null; nationwide: boolean; setNationwide: (v: boolean) => void };
   className?: string;
 }) {
-  if (!scope.label) return null;
+  if (!scope.label) {
+    return null;
+  }
+
   return (
     <div role="group" aria-label="지역" className={cn("flex flex-wrap gap-[6px]", className)}>
       <FilterChip selected={!scope.nationwide} onClick={() => scope.setNationwide(false)}>
@@ -148,7 +153,7 @@ export function RegionScopeChips({
   );
 }
 
-/** 공고 안내: 출처가 준 요약 · 기관 · 문의처 · 접수 방법 · 링크 (모집 정책 · 사업 지원) */
+// 공고 안내: 출처가 준 요약 · 기관 · 문의처 · 접수 방법 · 링크 (모집 정책 · 사업 지원)
 export function AboutSection({
   about,
   web,
@@ -206,13 +211,20 @@ export function AboutSection({
   );
 }
 
-/** 자격 조건 한 줄의 결과 (웹·모바일 공통): 충족 · 해당 안 돼요 · 확인 필요(넣을 입력이 있을 때만 입력 화면으로, 없으면 원문 확인).
- * 공고마다 예 · 아니요로 묻지 않아요 */
+// 자격 조건 한 줄의 결과 (웹·모바일 공통): 충족 · 해당 안 돼요 · 확인 필요(넣을 입력이 있을 때만 입력 화면으로, 없으면 원문 확인)
+// 공고마다 예 · 아니요로 묻지 않아요
 export function RuleAction({ r, web }: { r: SpaceRule; web: boolean }) {
-  if (r.met) return <span className="text-ok-text flex-none text-[14px] font-bold">충족</span>;
-  if (r.notMet)
+  if (r.met) {
+    return <span className="text-ok-text flex-none text-[14px] font-bold">충족</span>;
+  }
+
+  if (r.notMet) {
     return <span className="text-text-sub flex-none text-[14px] font-bold">해당 안 돼요</span>;
-  if (r.options)
+  }
+
+  if (r.options) {
     return <span className="text-check-text flex-none text-[14px] font-bold">확인 필요</span>;
+  }
+
   return <CheckAction inputHref={r.inputHref} web={web} />;
 }

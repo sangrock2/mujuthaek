@@ -4,10 +4,8 @@ import { Badge } from "@/shared/ui/Badge";
 import { useNoticeRegulation } from "@/features/notice/regulation";
 import { cn } from "@/shared/lib/cn";
 
-/**
- * 공고 지역이 규제지역(투기과열지구 · 조정대상지역 · 투기지역)이면 요약 아래에 안내를 붙여요. 아니면 아무것도 그리지 않아요.
- * 판정 결과는 바꾸지 않는 참고 안내예요
- */
+// 공고 지역이 규제지역(투기과열지구 · 조정대상지역 · 투기지역)이면 요약 아래에 안내를 붙여요. 아니면 아무것도 그리지 않아요
+// 판정 결과는 바꾸지 않는 참고 안내예요
 export function RegulationNotice({
   noticeId,
   variant,
@@ -16,8 +14,13 @@ export function RegulationNotice({
   variant: "web" | "mobile";
 }) {
   const r = useNoticeRegulation(noticeId);
-  if (!r) return null;
+
+  if (!r) {
+    return null;
+  }
+
   const web = variant === "web";
+
   return (
     <div
       role="note"

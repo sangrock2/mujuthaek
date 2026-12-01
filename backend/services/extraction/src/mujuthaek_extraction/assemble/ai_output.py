@@ -18,7 +18,8 @@ from mujuthaek_extraction.contracts import tools
 
 VERSION = "1"
 SECTIONS = ("notice", "locations", "schedules", "supplyGroups", "eligibility", "selectionRules", "requiredDocuments", "guidance")
-# 코드가 만든 조각(공급표 옮기기)이 결합기에 넘기는 검수 이슈 목록: [{"supplyGroupId", "code", "description"}].
+
+# 코드가 만든 조각(공급표 옮기기)이 결합기에 넘기는 검수 이슈 목록: [{"supplyGroupId", "code", "description"}]
 # AI 출력 칸이 아니므로 결합기가 형식 검사 전에 꺼냅니다(2026-10-23: 나누지 못한 두 금액 칸을 조용히 버리지 않게)
 CODE_ISSUES = "_reviewIssues"
 PROGRAM_ONLY_DEFS = {
@@ -53,8 +54,10 @@ def _drop(node: Any, names: set[str]) -> None:
     if isinstance(node, dict):
         for name in names:
             node.get("properties", {}).pop(name, None)
+
         if isinstance(node.get("required"), list):
             node["required"] = [x for x in node["required"] if x not in names]
+
         for child in node.values():
             _drop(child, names)
     elif isinstance(node, list):
@@ -64,22 +67,29 @@ def _drop(node: Any, names: set[str]) -> None:
 
 def _rewrite(node: Any, ids: tuple[str, ...]) -> Any:
     """계약 스키마 사이의 참조를 문서 안 참조(#/$defs/)로 바꾸고 evidenceIds를 quoteRefs로 바꾼 사본을 돌려줍니다."""
+
     if isinstance(node, dict):
         out = {}
+
         for key, value in node.items():
             if key == "$ref":
                 for schema_id in ids:
                     value = value.replace(f"{schema_id}#/$defs/", "#/$defs/")
+
                 if not value.startswith("#/$defs/"):
                     raise ValueError(f"AI 출력 형식으로 바꿀 수 없는 참조입니다: {value}")
             elif key == "properties":
                 value = {("quoteRefs" if k == "evidenceIds" else k): v for k, v in value.items()}
             elif key == "required" and isinstance(value, list):
                 value = ["quoteRefs" if k == "evidenceIds" else k for k in value]
+
             out[key] = _rewrite(value, ids)
+
         return out
+
     if isinstance(node, list):
         return [_rewrite(child, ids) for child in node]
+
     return node
 
 
@@ -93,15 +103,20 @@ def schema() -> dict[str, Any]:
     ids = (common["$id"], eligibility["$id"])
 
     defs: dict[str, Any] = {}
+
     for source in (common, eligibility):
         for name, definition in source["$defs"].items():
             if name in PROGRAM_ONLY_DEFS:
                 continue
+
             if name in defs:
                 raise ValueError(f"계약 정의 이름이 겹칩니다: {name}")
+
             defs[name] = copy.deepcopy(definition)
+
     for name, properties in COMPUTED_PROPERTIES.items():
         _drop(defs[name], properties)
+
     coverage = copy.deepcopy(defs["coverage"])
     coverage.pop("required", None)
     defs["sectionCoverage"] = coverage
@@ -120,4 +135,5 @@ def schema() -> dict[str, Any]:
         "properties": properties,
         "$defs": defs,
     }
+
     return _rewrite(root, ids)

@@ -17,11 +17,13 @@ def replace_child(monkeypatch, script):
         folders.append(Path(kwargs["cwd"]))
         child = REAL_POPEN([sys.executable, "-I", "-c", script], **kwargs)
         children.append(child)
+
         return child
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-not-a-real-key")
     monkeypatch.setenv("DATABASE_URL", "test-not-a-real-database")
     monkeypatch.setattr(pdf_process.subprocess, "Popen", spawn)
+
     return children, folders
 
 

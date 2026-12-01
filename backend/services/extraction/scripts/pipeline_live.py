@@ -35,7 +35,8 @@ def main() -> None:
     parser.add_argument("--board-root", type=Path)
     parser.add_argument("--board", action="append", default=[], help="<출처>:<공고 번호>")
     parser.add_argument("--total-budget-usd", type=float)
-    # 전체 상한 멈춤 규칙(2026-11-05): 공고당 상한(운영 $0.50)이 아니라 실제로 쓴 금액 + 다음 공고의 예상 금액으로 정합니다.
+
+    # 전체 상한 멈춤 규칙(2026-11-05): 공고당 상한(운영 $0.50)이 아니라 실제로 쓴 금액 + 다음 공고의 예상 금액으로 정합니다
     # 전체 상한에 맞추려고 공고당 상한을 낮추면 동시 호출이 최악 비용 예약으로 거절돼(#14, 2026-11-05 에이전트 3건) 결과가 설정 탓으로 나빠짐
     parser.add_argument("--expected-per-notice-usd", type=float, default=0.08, help="다음 공고를 시작할지 정할 때 쓰는 공고당 예상 비용")
     parser.add_argument("--call-cache-dir", type=Path, help="성공한 호출을 파일로 저장·재사용(평가용, 같은 첫 추출 위 비교)")
@@ -45,20 +46,27 @@ def main() -> None:
     targets = [("lh", n) for n in args.lh_notice] + [("board", b) for b in args.board]
 
     settings = Settings.from_env()
+
     if args.env_file is not None:
         settings = dataclasses.replace(settings, env_file=args.env_file)
+
     factory = ModelFactory(settings)
     print(f"모델: {factory.describe()}")
+
     if not args.confirm_spend:
         print(f"미리보기: {len(targets)}건, 공고당 상한 ${settings.notice_budget_usd:.2f}, 전체 상한 {args.total_budget_usd}. --confirm-spend로 실행합니다.")
+
         return
+
     regions = RegionCodeTable.from_csv(settings.region_table, settings.region_table_date)
     total = 0.0
     rows = []
+
     for kind, target in targets:
         if args.total_budget_usd is not None and total + args.expected_per_notice_usd > args.total_budget_usd:
             print(f"전체 상한 ${args.total_budget_usd:.2f}에 닿을 수 있어 멈춥니다(지금 ${total:.4f}). 남은 공고: {target} 외")
             break
+
         case = lh_case(args.archive, target) if kind == "lh" else board_case(args.board_root, *target.split(":", 1))
         notice_id = case.name if kind == "board" else target
         case.event["traceId"] = None
@@ -115,18 +123,23 @@ def main() -> None:
         }
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False))
+
     (args.out / "summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"전체 추정 비용 ${total:.4f} ({len(rows)}건)")
 
 
 def _v2_brief(record: dict | None) -> dict | None:
     """담당 기록 요약: 담당마다 호출 수·비용, 멈춘 담당과 이유. 채팅 모델 없이 V1 방식으로 돌았으면 None."""
+
     if not record:
         return None
+
     calls = record.get("calls") or []
     cost = Counter()
+
     for call in calls:
         cost[call.get("agent")] += call.get("costUsd") or 0.0
+
     return {
         "calls": dict(Counter(call.get("agent") for call in calls if "stopped" not in call)),
         "costUsd": {agent: round(usd, 4) for agent, usd in cost.items()},

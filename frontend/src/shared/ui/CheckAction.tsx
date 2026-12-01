@@ -4,10 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CircleAlert } from "lucide-react";
 
-/**
- * 확인 필요 조건의 다음 할 일: 넣을 입력이 있으면 그 화면으로 「입력하고 확인」, 없으면 「원문 확인」
- * (주거·혜택·사업공간·사업 지원 공통. 넣을 화면은 inputHrefOf로 정해요)
- */
+// 확인 필요 조건의 다음 할 일: 넣을 입력이 있으면 그 화면으로 「입력하고 확인」, 없으면 「원문 확인」
+// (주거·혜택·사업공간·사업 지원 공통. 넣을 화면은 inputHrefOf로 정해요)
 export function CheckAction({
   inputHref,
   web,
@@ -18,10 +16,12 @@ export function CheckAction({
   onReview?: () => void;
 }) {
   const pathname = usePathname();
+
   const href =
     inputHref && pathname
       ? `${inputHref}${inputHref.includes("?") ? "&" : "?"}next=${encodeURIComponent(pathname)}`
       : inputHref;
+
   if (inputHref) {
     return (
       <Link
@@ -33,6 +33,7 @@ export function CheckAction({
       </Link>
     );
   }
+
   if (onReview) {
     return (
       <button
@@ -45,6 +46,7 @@ export function CheckAction({
       </button>
     );
   }
+
   return (
     <span className="text-check-text inline-flex flex-none items-center gap-[5px] text-[14px] font-bold">
       {web && <CircleAlert size={17} aria-hidden />}

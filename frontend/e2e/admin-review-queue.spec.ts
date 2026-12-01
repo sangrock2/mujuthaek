@@ -15,7 +15,11 @@ const item = (id: string, title: string) => ({
 async function mockAdmin(page: Page, queue: (route: Route) => Promise<void>) {
   await page.route("**/api/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
-    if (pathname === "/api/admin/reviews/queue") return queue(route);
+
+    if (pathname === "/api/admin/reviews/queue") {
+      return queue(route);
+    }
+
     if (pathname === "/api/admin/me") {
       return route.fulfill({
         json: {
@@ -28,6 +32,7 @@ async function mockAdmin(page: Page, queue: (route: Route) => Promise<void>) {
         },
       });
     }
+
     if (pathname.endsWith("/counts")) {
       return route.fulfill({
         json: {
@@ -39,9 +44,11 @@ async function mockAdmin(page: Page, queue: (route: Route) => Promise<void>) {
         },
       });
     }
+
     if (pathname === "/api/admin/sources") {
       return route.fulfill({ json: { summary: { fail: 0, late: 0, paused: 0 } } });
     }
+
     if (
       pathname === `/api/admin/reviews/${firstId}` ||
       pathname === `/api/admin/reviews/${secondId}`
@@ -65,6 +72,7 @@ async function mockAdmin(page: Page, queue: (route: Route) => Promise<void>) {
         },
       });
     }
+
     return route.fulfill({ status: 401, json: { status: 401 } });
   });
 }
@@ -193,11 +201,14 @@ test("다음 페이지 실패 시 기존 건수를 유지하고 실패한 페이
   await mockAdmin(page, (route) => {
     if (!new URL(route.request().url()).searchParams.has("cursor")) {
       firstPageRequests++;
+
       return route.fulfill({
         json: { total: 21, items: [item(firstId, "기존 검수 항목")], nextCursor: "test-next" },
       });
     }
+
     nextPageRequests++;
+
     return nextAvailable
       ? route.fulfill({
           json: { total: 21, items: [item(secondId, "다음 페이지 검수 항목")], nextCursor: null },

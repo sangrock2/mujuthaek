@@ -2,15 +2,12 @@ package kr.mujuthaek.notification.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Duration;
-import java.time.Instant;
+import java.time.*;
 import java.util.UUID;
 import java.util.function.Supplier;
 import kr.mujuthaek.notification.TestcontainersConfiguration;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageProperties;
+import org.junit.jupiter.api.*;
+import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,6 +28,7 @@ class IncomingEventListenerTest {
     jdbc.sql("delete from processed_events").update();
     jdbc.sql("delete from deliveries").update();
     jdbc.sql("delete from withdrawn_users").update();
+
     while (rabbit.receive(EventQueueConfig.DLQ) != null) {} // 다른 테스트가 남긴 실패 메시지
   }
 
@@ -52,13 +50,15 @@ class IncomingEventListenerTest {
     // 창업지원 사업·사업공간 모집 알림 (api notice.policy_judgments, ID = rawPolicyId)
     for (String type : new String[] {"STARTUP_SUPPORT", "SPACE_RECRUITMENT"}) {
       UUID eventId = UUID.randomUUID();
+
       publish(
           "notification.requested",
-          event(eventId, "notification.requested")
-              .replace("\"type\":\"NOTICE\"", "\"type\":\"" + type + "\""));
+          event(eventId, "notification.requested").replace("\"type\":\"NOTICE\"", "\"type\":\"" + type + "\"")
+      );
 
       await(() -> processed(eventId) == 1);
     }
+
     assertThat(rabbit.receive(EventQueueConfig.DLQ, 500)).isNull();
   }
 
@@ -66,32 +66,30 @@ class IncomingEventListenerTest {
   void reportAnsweredIsAcceptedAndNotDigested() throws Exception {
     // 제보 답변: 제보한 회원 한 명에게 묶지 않고 바로 (발송 줄의 type 제약도 확인)
     UUID eventId = UUID.randomUUID();
+
     publish(
         "notification.requested",
-        event(eventId, "notification.requested")
-            .replace("\"type\":\"DEADLINE_D1\"", "\"type\":\"REPORT_ANSWERED\"")
-            .replace("\"email\":null", "\"email\":\"reporter@example.com\""));
+        event(eventId, "notification.requested").replace("\"type\":\"DEADLINE_D1\"", "\"type\":\"REPORT_ANSWERED\"").replace("\"email\":null", "\"email\":\"reporter@example.com\"")
+    );
 
     await(() -> processed(eventId) == 1);
     assertThat(rabbit.receive(EventQueueConfig.DLQ, 500)).isNull();
-    assertThat(
-            jdbc.sql("select count(*) from deliveries where type = 'REPORT_ANSWERED'")
-                .query(Long.class)
-                .single())
-        .isEqualTo(1L);
-    assertThat(kr.mujuthaek.notification.notification.NotificationType.REPORT_ANSWERED.digest())
-        .isFalse();
+
+    assertThat(jdbc.sql("select count(*) from deliveries where type = 'REPORT_ANSWERED'").query(Long.class).single()).isEqualTo(1L);
+
+    assertThat(kr.mujuthaek.notification.notification.enums.NotificationType.REPORT_ANSWERED.digest()).isFalse();
   }
 
   @Test
   void payloadOutsideContractGoesToDeadLetterQueue() throws Exception {
     UUID eventId = UUID.randomUUID();
+
     publish(
         "notification.requested",
         """
         {"eventId":"%s","eventType":"notification.requested","schemaVersion":1,"payload":{"type":"NEW_NOTICE"}}
-        """
-            .formatted(eventId)); // recipients·target 없음
+        """.formatted(eventId)
+    ); // recipients·target 없음
 
     assertThat(receiveDead()).isNotNull();
     assertThat(processed(eventId)).isZero();
@@ -109,8 +107,8 @@ class IncomingEventListenerTest {
     // 모양이 다를 수 있는 다음 버전을 처리했다고 기록하면 조용히 사라져요
     publish(
         "notification.requested",
-        event(UUID.randomUUID(), "notification.requested")
-            .replace("\"schemaVersion\":1", "\"schemaVersion\":2"));
+        event(UUID.randomUUID(), "notification.requested").replace("\"schemaVersion\":1", "\"schemaVersion\":2")
+    );
 
     assertDeadAndNotRecorded();
   }
@@ -125,16 +123,17 @@ class IncomingEventListenerTest {
 
   private void assertDeadAndNotRecorded() {
     assertThat(receiveDead()).isNotNull();
-    assertThat(jdbc.sql("select count(*) from processed_events").query(Long.class).single())
-        .isZero();
+    assertThat(jdbc.sql("select count(*) from processed_events").query(Long.class).single()).isZero();
   }
 
   private Message receiveDead() {
     Message dead = null;
     Instant until = Instant.now().plus(WAIT);
+
     while (dead == null && Instant.now().isBefore(until)) {
       dead = rabbit.receive(EventQueueConfig.DLQ, 500);
     }
+
     return dead;
   }
 
@@ -158,12 +157,12 @@ class IncomingEventListenerTest {
          "target":{"type":"NOTICE","id":"%s"},"title":"내일 마감: 강동구 행복주택",
          "body":"관심 공고 접수가 내일(11월 6일) 마감돼요.","linkPath":"/notices/%s",
          "recipients":[{"userId":"%s","email":null,"quietEnabled":false}]}}
-        """
-        .formatted(eventId, eventType, Instant.now(), eventId, eventId, eventId, UUID.randomUUID());
+        """.formatted(eventId, eventType, Instant.now(), eventId, eventId, eventId, UUID.randomUUID());
   }
 
   private static void await(Supplier<Boolean> condition) throws InterruptedException {
     Instant until = Instant.now().plus(WAIT);
+
     while (!condition.get()) {
       assertThat(Instant.now()).as("기다린 조건이 시간 안에 맞지 않았어요").isBefore(until);
       Thread.sleep(100);

@@ -1,12 +1,10 @@
 package kr.mujuthaek.notification.support;
 
-import java.time.Clock;
-import java.time.ZoneId;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
+import java.time.*;
+import org.springframework.context.annotation.*;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/** 시각 계산(조용한 시간·묶음 시각)은 모두 한국 시간이에요. 테스트에서 시각을 고정할 수 있게 Clock을 빈으로 둬요. */
+// 시각 계산(조용한 시간·묶음 시각)은 모두 한국 시간이에요. 테스트에서 시각을 고정할 수 있게 Clock을 빈으로 둬요
 @Configuration
 @EnableScheduling
 public class TimeConfig {

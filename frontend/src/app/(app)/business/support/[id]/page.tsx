@@ -13,7 +13,7 @@ export function generateStaticParams() {
   return supportList.items.map((s) => ({ id: s.id }));
 }
 
-/** 사업 지원 하나: 상세 API가 없어서 판정 응답으로 보여줘요 (화면은 공간 상세와 같아요) */
+// 사업 지원 하나: 상세 API가 없어서 판정 응답으로 보여줘요 (화면은 공간 상세와 같아요)
 async function SupportDetail({ params }: Params) {
   const { id } = await params;
   return <Responsive web={<WebSupportDetail id={id} />} mobile={<MSupportDetail id={id} />} />;

@@ -38,9 +38,12 @@ _SECRET_NAMES = (
 def redact_secrets(text: str) -> str:
     for name in _SECRET_NAMES:
         secret = os.getenv(name) or ""
+
         if len(secret) < 8:
             continue
+
         decoded = unquote(secret)
+
         for value in {
             secret,
             decoded,
@@ -50,6 +53,7 @@ def redact_secrets(text: str) -> str:
             quote_plus(decoded),
         }:
             text = text.replace(value, "[REDACTED]")
+
     return text
 
 
@@ -68,8 +72,10 @@ class JsonFormatter(logging.Formatter):
             "message": record.getMessage(),
         }
         data.update({k: v for k, v in vars(record).items() if k not in _STANDARD and not k.startswith("_")})
+
         if record.exc_info:
             data["exception"] = self.formatException(record.exc_info)
+
         return redact_secrets(json.dumps(data, ensure_ascii=False, default=str))
 
 
@@ -80,5 +86,6 @@ def setup(service: str, level: int | str = logging.INFO) -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
+
     for noisy in ("pika", "httpx", "httpcore", "botocore", "boto3", "urllib3", "apscheduler"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

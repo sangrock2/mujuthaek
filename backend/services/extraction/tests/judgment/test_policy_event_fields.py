@@ -36,6 +36,7 @@ def criterion(in_review, **more):
 
 def test_detail_url_is_the_collected_original_link_unless_private_or_not_a_uri():
     assert policy_detail_url(tour() | {"detailUrl": "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/R1"}).endswith("/R1")
+
     for bad in (
         None,
         "",
@@ -51,26 +52,32 @@ def test_detail_url_is_the_collected_original_link_unless_private_or_not_a_uri()
 def test_apply_period_reads_youth_and_bizinfo_period_text_only_when_it_is_one_range():
     assert policy_apply_period(youth(aplyYmd="20261012 ~ 20261130")) == ("2026-10-12", "2026-11-30")
     assert policy_apply_period(youth(reqstBeginEndDe="2026-10-16 ~ 2026-11-03")) == ("2026-10-16", "2026-11-03")
+
     # K-Startup 날짜 칸이 있으면 그것
     assert policy_apply_period(youth(pbanc_rcpt_bgng_dt="20261019", pbanc_rcpt_end_dt="20261102", aplyYmd="20260101 ~ 20260102")) == (
         "2026-10-19",
         "2026-11-02",
     )
+
     # 여러 구간·날짜 아닌 글·없는 날짜·거꾸로 된 기간은 모름(틀린 날짜보다 모름)
     for text in ("20260101 ~ 20260131\n20260301 ~ 20260331", "예산 소진 시까지", "20261340 ~ 20261401", "20261130 ~ 20261001", "상시"):
         assert policy_apply_period(youth(aplyYmd=text)) == (None, None), text
+
     assert policy_apply_period(youth()) == (None, None)
 
 
 def test_apply_always_only_when_the_source_says_so_in_its_period_fields():
     assert policy_apply_always(youth(aplyPrdSeCd="0057002"))
+
     for text in ("상시", "상시 접수", "연중 수시 모집", "(상시모집)"):
         assert policy_apply_always(youth(aplyYmd=text)), text
+
     assert policy_apply_always(youth(reqstBeginEndDe="수시 접수"))
     assert not policy_apply_always(youth(aplyPrdSeCd="0057001", aplyYmd="20261012 ~ 20261130"))
     assert not policy_apply_always(youth(aplyPrdSeCd="0057003"))  # 기간 칸 없음(계속·별도 안내)은 상시가 아님
     assert not policy_apply_always(youth(aplyYmd="예산 소진 시까지"))
     assert not policy_apply_always(youth(aplyYmd="상시 모집 후 20261130 마감"))
+
     # 제목의 「상시 모집」은 쓰지 않음(일부 모집·지난 안내일 수 있음)
     assert not policy_apply_always(youth() | {"title": "2026년 공유형 공간 신규 입주기업 상시 모집"})
 
@@ -79,10 +86,13 @@ def test_apply_note_only_when_the_whole_period_field_says_until_budget_runs_out(
     # 실측(2026-10-28 기업마당 연천군 중소기업 육성자금): 신청 기간 칸이 「예산 소진시까지」라 마감일이 없고 상시도 아니어서 목록에서 빠졌음
     for text in ("예산 소진시까지", "예산 소진 시까지", "(자금 소진 시 마감)", "예산 소진 시까지 접수"):
         assert policy_apply_note(youth(reqstBeginEndDe=text)) == "예산 소진 시까지", text
+
     assert policy_apply_note(youth(aplyYmd="예산 소진 시까지")) == "예산 소진 시까지"
     assert not policy_apply_always(youth(aplyYmd="예산 소진 시까지"))  # 상시 모집은 아님(언제든 끝날 수 있음)
+
     for text in ("20261012 ~ 20261130", "상시", "예산 소진 시까지, 20261130 마감", ""):
         assert policy_apply_note(youth(aplyYmd=text)) is None, text
+
     assert policy_apply_note(youth(aplyPrdSeCd="0057002", aplyYmd="예산 소진 시까지")) is None  # 상시면 상시로
 
 

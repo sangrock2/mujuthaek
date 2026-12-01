@@ -29,27 +29,36 @@ SPACE = Profile(_criterion, {}, None, {"closedWithinYears": None})
 
 def posted_on(text: str, agency: str | None) -> str | None:
     """원문 화면 본문의 게시일: 「2026년 10월 07일」 줄 바로 다음 줄이 주관기관 이름일 때만. 하나가 아니면 None."""
+
     if not agency:
         return None
+
     pattern = r"(?:^|\n)\s*(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일\s*\n\s*" + re.escape(agency.strip()) + r"\s*(?:\n|$)"
     found = set()
+
     for year, month, day in re.findall(pattern, text):
         try:
             found.add(date(int(year), int(month), int(day)).isoformat())
         except ValueError:
             return None
+
     return found.pop() if len(found) == 1 else None
 
 
 def build_space(payload: dict[str, Any]) -> dict[str, Any] | None:
     """raw.policy.collected payload → 사업공간 판정 틀. K-Startup 사업공간 모집이 아니거나, 게시일을 찾지 못하거나, 모르는 구간 값이 있으면 None."""
+
     if payload.get("field") != "SPACE_RECRUITMENT" or payload.get("provider") != "KSTARTUP":
         return None
+
     reference = posted_on(payload.get("text") or "", payload.get("agency"))
     parts = kstartup_parts(payload.get("record") or {}, SPACE)
+
     if reference is None or parts is None:
         return None
+
     common, notes = parts
+
     return {
         "schema": SCHEMA,
         "rawPostId": payload["rawPolicyId"],

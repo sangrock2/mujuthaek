@@ -43,6 +43,7 @@ const reasonLabels: Record<string, string> = {
 function ScheduleRow({ s, from }: { s: Schedule; from?: string }) {
   // 수집·AI가 넘긴 기관 주소라 http·https일 때만 링크로 써요 (2026-11-16 보안 감사 L-4)
   const applicationUrl = safeExternalUrl(s.applicationUrl);
+
   return (
     <li className="border-line-soft border-b border-solid py-[12px]">
       <strong>{s.label}</strong>

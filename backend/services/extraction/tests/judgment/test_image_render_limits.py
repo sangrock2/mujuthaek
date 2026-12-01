@@ -22,14 +22,19 @@ def image_page_pdf(width: int, height: int) -> bytes:
     out = io.BytesIO()
     out.write(b"%PDF-1.4\n")
     offsets = []
+
     for number, body in enumerate(objects, 1):
         offsets.append(out.tell())
         out.write(f"{number} 0 obj\n".encode() + body + b"\nendobj\n")
+
     xref = out.tell()
     out.write(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode())
+
     for offset in offsets:
         out.write(f"{offset:010d} 00000 n \n".encode())
+
     out.write(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+
     return out.getvalue()
 
 
@@ -41,6 +46,7 @@ def test_a4_page_keeps_the_requested_resolution():
 def test_huge_page_is_drawn_within_the_pixel_budget():
     data = image_page_pdf(9000, 9000)
     assert len(data) < 1000
+
     for resolution in (image_reading.RESOLUTION, image_reading.TILE_RESOLUTION, image_reading.THIRD_RESOLUTION):
         picture = image_reading._picture(data, 1, resolution)
         assert picture.size[0] * picture.size[1] <= image_reading.MAX_RENDER_PIXELS

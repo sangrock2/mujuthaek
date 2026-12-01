@@ -11,20 +11,25 @@ from mujuthaek_collector.core.documents import text
 
 def hwpx(entries, compression=zipfile.ZIP_DEFLATED):
     out = io.BytesIO()
+
     with zipfile.ZipFile(out, "w", compression=compression) as archive:
         for name, value in entries:
             archive.writestr(name, value)
+
     return out.getvalue()
 
 
 def declare_size(payload: bytes, size: int) -> bytes:
     """zip의 지역 헤더·중앙 디렉터리에 적힌 압축 해제 크기를 바꿔요. 파일을 만든 사람은 이 값을 마음대로 적을 수 있어요."""
     data = bytearray(payload)
+
     for signature, offset in ((b"PK\x03\x04", 22), (b"PK\x01\x02", 24)):
         start = data.find(signature)
+
         while start >= 0:
             struct.pack_into("<I", data, start + offset, size)
             start = data.find(signature, start + 4)
+
     return bytes(data)
 
 
@@ -46,6 +51,7 @@ def test_actual_decompressed_bytes_are_counted(monkeypatch):
     archive = zipfile.ZipFile(io.BytesIO(hwpx([("Contents/section0.xml", "a" * 10_000)])))
     entry = archive.infolist()[0]
     assert len(text._read_member(archive, entry, 10_000)) == 10_000
+
     with pytest.raises(ValueError, match="limit exceeded"):
         text._read_member(archive, entry, 9_999)
 

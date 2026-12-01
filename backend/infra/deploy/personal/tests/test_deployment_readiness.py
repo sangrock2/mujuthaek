@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / '.github/scripts'))
 import backend_release as backend
 
 # Variables the live host's .env already has. It gets no new ones before the next deploy, so anything else the
-# manifest reads must have a default.
+# manifest reads must have a default
 LIVE_REQUIRED = {
     'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'S3_BUCKET', 'POSTGRES_PASSWORD', 'API_DB_PASSWORD',
     'NOTIFICATION_DB_PASSWORD', 'COLLECTOR_DB_PASSWORD', 'EXTRACTION_DB_PASSWORD', 'RABBITMQ_PASSWORD', 'RELEASE',
@@ -61,17 +61,21 @@ class Readiness(unittest.TestCase):
         self.assertEqual(installer.runtime_manifest(result), result)
         options = [line for line in result.splitlines() if line.startswith('      JAVA_TOOL_OPTIONS:')]
         self.assertEqual(len(options), 2)  # api, notification
+
         for line in options:
             self.assertIn('-XX:ActiveProcessorCount=1', line)
             self.assertEqual(line.count('-Djdk.virtualThreadScheduler.parallelism=4'), 1)
+
         self.assertEqual(installer.runtime_manifest((BASE / 'compose.prod.yml').read_text()), installer.runtime_manifest(result))
 
     def test_four_minute_startup_succeeds_within_the_deadline(self):
         obj = host.Host.__new__(host.Host)
         clock = Clock()
         obj.probe = Mock(side_effect=lambda service: 'UP' if clock.now >= 275 else 'unreachable')
+
         with patch.object(host.time, 'monotonic', clock.monotonic), patch.object(host.time, 'sleep', clock.sleep):
             obj.healthy(('api',), timeout=600)
+
         self.assertGreaterEqual(clock.now, 275)
         self.assertLess(clock.now, 600)
 
@@ -79,18 +83,23 @@ class Readiness(unittest.TestCase):
         obj = host.Host.__new__(host.Host)
         obj.probe = Mock(return_value='unreachable')
         clock = Clock()
+
         with patch.object(host.time, 'monotonic', clock.monotonic), patch.object(host.time, 'sleep', clock.sleep):
             with self.assertRaisesRegex(RuntimeError, 'notification=unreachable'):
                 obj.healthy(('notification',), timeout=12)
+
         self.assertEqual(clock.now, 12)
 
     def test_malformed_or_hung_health_response_is_not_ready(self):
         obj = host.Host.__new__(host.Host)
+
         with patch.object(host.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout='<html>bad gateway</html>')) as command:
             self.assertEqual(obj.probe('api'), 'unreachable')
             self.assertEqual(command.call_args.kwargs['timeout'], 5)
+
         with patch.object(host.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout='[]')):
             self.assertEqual(obj.probe('api'), 'not-ready')
+
         obj.compose = Mock(side_effect=subprocess.TimeoutExpired('probe', 6))
         self.assertEqual(obj.probe('notification'), 'unreachable')
         self.assertEqual(obj.compose.call_args.kwargs['timeout'], 6)
@@ -103,8 +112,10 @@ class Readiness(unittest.TestCase):
             obj.healthy = lambda services=None, **kwargs: events.append(('healthy', services))
             obj.reload_nginx = lambda: events.append(('reload',))
             (Path(folder) / 'versions.env').write_text('RELEASE=release-old\n')
+
             with patch.object(host, 'BASE', Path(folder)):
                 obj.select('release-new')
+
             self.assertEqual(events[:5], [('up','api'), ('healthy',('api',)), ('reload',), ('up','notification'), ('healthy',('notification',))])
 
     def test_worker_cpu_limits_are_restored_even_after_a_failed_deployment(self):
@@ -116,13 +127,18 @@ class Readiness(unittest.TestCase):
                 if args[:2] == ['docker','inspect']:
                     service = 'collector' if 'collector' in args[-1] else 'extraction'
                     data = {'Id': service + '-id', 'State': {'Running': True}, 'Config': {'Labels': {'com.docker.compose.project':'mujuthaek-personal'}}, 'HostConfig': {'NanoCpus':100_000_000 if service == 'collector' else 150_000_000}}
+
                     return SimpleNamespace(returncode=0, stdout=json.dumps([data]))
+
                 updates.append(args[-2:])
+
                 return SimpleNamespace(returncode=0)
+
             with patch.object(host.subprocess,'run',side_effect=command):
                 with self.assertRaisesRegex(RuntimeError, 'candidate failed'):
                     with obj.worker_cpu_budget():
                         raise RuntimeError('candidate failed')
+
             self.assertEqual(updates,[['0.03','collector-id'],['0.03','extraction-id'],['0.1','collector-id'],['0.15','extraction-id']])
 
     def test_candidate_is_stopped_before_schema_check_and_never_rolled_back_after_migration(self):
@@ -134,9 +150,11 @@ class Readiness(unittest.TestCase):
         def schema(): events.append('schema'); return 'schema-new'
         obj.schema = schema
         images = {s: {'tag':s + ':release-new'} for s in host.SERVICES}
+
         with patch.object(host.subprocess,'run'):
             with self.assertRaisesRegex(RuntimeError,'automatic app rollback blocked'):
                 obj.prepare_and_activate('release-new',{'format':2,'images':images},{'release':'release-old'},images,list(host.SERVICES),'schema-old')
+
         self.assertEqual(events,['stop','schema','up'])
         obj.select.assert_called_once_with('release-new',images,list(host.SERVICES))
 
@@ -155,10 +173,12 @@ class Readiness(unittest.TestCase):
     def test_busy_timer_defers_without_failing_or_reading_stale_environment(self):
         with tempfile.TemporaryDirectory() as folder:
             fake = SimpleNamespace(LOCK_EX=1, LOCK_NB=2, flock=Mock(side_effect=BlockingIOError()))
+
             with patch.dict(sys.modules,{'fcntl':fake}), patch.object(host,'BASE',Path(folder)), \
                     patch.object(host,'__file__',str(Path(folder)/'release_host.py')), \
                     patch.object(host,'os',SimpleNamespace(name='posix',geteuid=lambda:0)), patch.object(host,'Host') as construct:
                 host.main()
+
             construct.assert_not_called()
 
 
@@ -168,12 +188,15 @@ class ResultProtocol(unittest.TestCase):
             old = Path.cwd()
             import os
             os.chdir(folder)
+
             try:
                 progress = {'status':'running','request':'request-123','release':'release-new','phase':'starting-api'}
                 final = {'ok':True,'request':'request-123','release':'release-new'}
+
                 with patch.object(backend,'get',side_effect=[{'release':'release-new'},progress,final]), \
                         patch.object(backend,'put') as put, patch.object(backend.time,'sleep'):
                     backend.request('release-new','deploy','request-123')
+
                 request = json.loads(Path('desired.json').read_text())
                 self.assertEqual(request['progress_protocol'],1)
                 put.assert_called_once_with('desired.json','desired.json')
@@ -185,12 +208,15 @@ class ResultProtocol(unittest.TestCase):
             old = Path.cwd()
             import os
             os.chdir(folder)
+
             try:
                 failure = subprocess.CalledProcessError(1,['aws'],stderr='AccessDenied')
+
                 with patch.object(backend,'get',side_effect=[{'release':'release-new'},failure,failure,failure]), \
                         patch.object(backend,'put') as put, patch.object(backend.time,'sleep'):
                     with self.assertRaisesRegex(TimeoutError,'inspect server status'):
                         backend.request('release-new','deploy','request-123')
+
                     self.assertEqual(put.call_count,1)
             finally:
                 os.chdir(old)
@@ -198,23 +224,25 @@ class ResultProtocol(unittest.TestCase):
 
 class ProductionManifest(unittest.TestCase):
     def setUp(self):
-        # Other checks read this file with the Windows locale code page, so it must stay ASCII.
+        # Other checks read this file with the Windows locale code page, so it must stay ASCII
         self.source = (BASE / 'compose.prod.yml').read_text(encoding='ascii')
 
     def test_an_existing_host_env_still_satisfies_every_required_variable(self):
         self.assertEqual(set(re.findall(r'\$\{(\w+):\?', self.source)), LIVE_REQUIRED)
 
     def test_api_gets_private_hash_salt_unsubscribe_key_and_ops_alerts_as_optional_values(self):
-        # Security audit L-1/L-15 (empty: the API derives its own fallback) and L-24 (empty: alerts stay off).
+        # Security audit L-1/L-15 (empty: the API derives its own fallback) and L-24 (empty: alerts stay off)
         api = service(self.source, 'api')
+
         for line in ('TRAFFIC_IP_SALT: ${TRAFFIC_IP_SALT:-}', 'EMAIL_UNSUBSCRIBE_KEY: ${EMAIL_UNSUBSCRIBE_KEY:-}',
                      'SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-${EXTRACTION_SLACK_WEBHOOK_URL:-}}', 'MUJUTHAEK_ENV: prod'):
             self.assertIn('\n      ' + line + '\n', api)
-        # A separately passed empty EXTRACTION_SLACK_WEBHOOK_URL would never be reached by Spring's fallback.
+
+        # A separately passed empty EXTRACTION_SLACK_WEBHOOK_URL would never be reached by Spring's fallback
         self.assertNotIn('      EXTRACTION_SLACK_WEBHOOK_URL:', api)
 
     def test_no_stale_server_side_frontend_container(self):
-        # Security audit L-20: Vercel serves the site; nothing on the host routes to an old Next.js container.
+        # Security audit L-20: Vercel serves the site; nothing on the host routes to an old Next.js container
         self.assertEqual(service(self.source, 'frontend'), '')
         self.assertNotIn('mujuthaek-personal-frontend', self.source)
         self.assertIn('\n    depends_on: [api]\n', service(self.source, 'nginx'))
@@ -235,11 +263,12 @@ class GatewayLimits(unittest.TestCase):
     def test_every_proxied_location_has_per_address_and_server_wide_limits(self):
         self.assertEqual(gateway.limit_gaps(self.config), [])
         names = [name for name, _ in gateway.locations(self.config)]
+
         for name in ('= /actuator/health', '/oauth2/', '/login/oauth2/', '/api/'):
             self.assertIn(name, names)
 
     def test_checker_reports_the_audited_gaps(self):
-        # Security audit L-16: health had no limit at all and OAuth start only a per-address one.
+        # Security audit L-16: health had no limit at all and OAuth start only a per-address one
         old = re.sub(r'(?ms)^    location = /actuator/health \{.*?^    \}\n',
                      '    location = /actuator/health { proxy_pass http://api:8080; }\n', self.config)
         old = old.replace('        limit_req zone=login_total burst=20 nodelay;\n', '')
@@ -248,16 +277,18 @@ class GatewayLimits(unittest.TestCase):
 
 class BrokerRetention(unittest.TestCase):
     def test_personal_data_dead_letter_queues_get_a_seven_day_cap_without_touching_others(self):
-        # Security audit L-14: failed notification messages carry recipients' emails and push keys.
+        # Security audit L-14: failed notification messages carry recipients' emails and push keys
         command = host.dlq_retention_command()
         self.assertEqual(command[:9], ('exec', '-T', 'rabbitmq', 'rabbitmqctl', 'set_operator_policy',
                                        '--priority', '0', '--apply-to', 'queues'))
         name, pattern, definition = command[9:]
         self.assertEqual(name, 'mujuthaek-dlq-retention')
         self.assertEqual(definition, '{"message-ttl":604800000,"max-length":10000}')
+
         for queue in ('mujuthaek.notification.dlq', 'mujuthaek.api.push-subscription-expired.dlq'):
             self.assertRegex(queue, pattern)
-        # Pipeline DLQs may still need reprocessing; a TTL policy would delete their old messages at once.
+
+        # Pipeline DLQs may still need reprocessing; a TTL policy would delete their old messages at once
         for queue in ('mujuthaek.raw.collected.dlq', 'mujuthaek.raw.policy.dlq', 'mujuthaek.policy.extracted.dlq',
                       'mujuthaek.area.source-ready.dlq', 'mujuthaek.notification', 'mujuthaek.raw.collected',
                       'mujuthaek.dlx', 'other.notification.dlq', 'mujuthaek.notification.dlq.archive'):

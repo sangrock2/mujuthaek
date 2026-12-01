@@ -57,25 +57,32 @@ def escape_text(text: str) -> str:
     - &·<·>는 슬랙 규칙대로 &amp;·&lt;·&gt;로 바꿔요. <!channel>·<@U…>·<주소|글자> 같은 호출·링크가 안 생겨요
     - 백틱은 BACKTICK_STANDIN으로 바꿔요. 코드 블록(```)을 닫고 밖으로 나가거나 새 코드 표시를 열지 못해요"""
     text = redact_secrets(text)
+
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("`", BACKTICK_STANDIN)
 
 
 def read_env_value(names: str | Sequence[str], env_file: Path | str | None = None) -> str | None:
     """이름마다 환경 변수 → env_file 순서로 찾아 처음 나온 값을 돌려줘요. 빈 값은 없는 것으로 봐요. 출력하지 않아요."""
+
     for name in (names,) if isinstance(names, str) else tuple(names):
         value = os.getenv(name) or _read_env_file(env_file, name)
+
         if value:
             return value
+
     return None
 
 
 def _read_env_file(env_file: Path | str | None, name: str) -> str | None:
     if env_file is None or not Path(env_file).is_file():
         return None
+
     for line in Path(env_file).read_text(encoding="utf-8-sig").splitlines():
         match = re.match(rf"^\s*(?:export\s+)?{re.escape(name)}\s*=\s*(.*?)\s*$", line)
+
         if match:
             return match.group(1).strip().strip("\"'") or None
+
     return None
 
 
@@ -98,6 +105,7 @@ class SlackNotifier:
     ) -> SlackNotifier:
         """환경 변수(없으면 env_file)에서 주소를 읽어 만들어요. 이름을 여러 개 주면 앞에서부터 찾아요."""
         names = (name,) if isinstance(name, str) else tuple(name)
+
         return cls(read_env_value(names, env_file), timeout=timeout, env_name=" 또는 ".join(names))
 
     @property
@@ -110,29 +118,37 @@ class SlackNotifier:
     def send(self, text: str) -> bool:
         """글 하나를 보내고 True. 주소가 없으면 보내지 않고 False(경고 로그는 처음 한 번만). 실패하면 SlackError.
         text는 서식 글 그대로 보내요. 바깥에서 온 글은 escape_text로 감싸서 넣으세요."""
+
         if self._url is None:
             self._warn_once()
+
             return False
+
         request = urllib.request.Request(
             self._url,
             data=json.dumps({"text": text}, ensure_ascii=False).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310 - 운영자가 설정한 슬랙 주소만 써요
                 status = response.status
         except OSError as error:  # 연결 실패·시간 초과·HTTP 오류(HTTPError도 OSError)
             raise SlackError(f"슬랙 전송 실패: {type(error).__name__}") from None
+
         if status >= 300:
             raise SlackError(f"슬랙 응답 {status}")
+
         return True
 
     def _warn_once(self) -> None:
         with self._lock:
             if self._warned:
                 return
+
             self._warned = True
+
         log.warning("슬랙 웹훅 주소(%s)가 없어 슬랙 알림을 보내지 않아요", self.env_name or "설정 안 됨")
 
 
@@ -165,28 +181,39 @@ class QuietAlerts:
     def take(self, kind: str, title: str, detail: str | None = None) -> str | None:
         """보낼 차례면 글을, 아직 조용히 할 때면 None을 돌려줘요(횟수만 세요)."""
         now = self._clock()
+
         with self._lock:
             sent_at, suppressed = self._windows.get(kind, (None, 0))
+
             if sent_at is not None and now - sent_at < self.quiet_seconds:
                 self._windows[kind] = (sent_at, suppressed + 1)
+
                 return None
+
             self._windows[kind] = (now, 0)
+
         text = f"{escape_text(self.prefix)} {escape_text(title)}"
+
         if suppressed:
             text += f" (지난 알림 뒤 같은 일 {suppressed}번 더)"
+
         if detail:
             # 가린 뒤 자르기(자른 뒤 가리면 잘린 비밀 값이 남아요). 이스케이프는 맨 끝(자르다 &amp;가 깨지지 않게)
             body = redact_secrets(detail).strip()[:DETAIL_CHARS]
             text += f"\n```{escape_text(body)}```"
+
         return text
 
     def send(self, kind: str, title: str, detail: str | None = None) -> bool:
         """보냈으면 True. 조용히 할 때·주소가 없을 때·실패했을 때는 False."""
         text = self.take(kind, title, detail)
+
         if text is None:
             return False
+
         try:
             return self.notifier.send(text)
         except SlackError as error:
             log.warning("슬랙 알림을 보내지 못했어요: %s", error)
+
             return False

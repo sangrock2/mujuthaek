@@ -44,10 +44,13 @@ def space(text=SPACE_TEXT, **fields):
 
 def frame_of(conditions, extra="", *, startup=False, record=None, **fields):
     payload = tour() | {"text": TOUR_TEXT + extra, "record": record or {}}
+
     if startup:
         payload["field"] = "STARTUP_SUPPORT"
+
     made = (startup_frame if startup else space_frame)(payload, reading(answer(conditions, **fields)), REGIONS)
     assert frame_errors(made) == []
+
     return made
 
 
@@ -58,6 +61,7 @@ def test_space_region_codes_are_where_the_space_is_even_when_the_collector_says_
     read = reading(answer([], spaceLocation=LOCATION))
     nationwide = space(regionScope="NATIONWIDE", regionNames=[], regionCodes=[])
     assert policy_region_codes(nationwide, REGIONS, read) == ["41590"]
+
     # 수집기가 다른 시도(기관 소재지)를 줘도 확인한 공간 위치를 씀
     assert policy_region_codes(space(regionScope="SIDO", regionNames=["서울"], regionCodes=[]), REGIONS, read) == ["41590"]
 
@@ -69,6 +73,7 @@ def test_space_location_must_be_quoted_and_named_otherwise_the_collector_value_s
     other_name = reading(answer([], spaceLocation={"names": ["충청북도"], "quote": LOCATION["quote"]}))
     assert policy_region_codes(collector, REGIONS, other_name) == ["11000"]
     assert policy_region_codes(space(regionScope="NATIONWIDE", regionNames=[], regionCodes=[]), REGIONS, reading(answer([]))) == []
+
     # 「전국」은 공간 위치가 아님
     nationwide = reading(answer([], spaceLocation={"names": ["전국"], "quote": "2027년도 관광기업지원센터(서울)"}))
     assert policy_region_codes(collector, REGIONS, nationwide) == ["11000"]
@@ -93,6 +98,7 @@ def test_applicant_region_restriction_is_a_frame_condition_while_the_payload_car
 def test_reading_accepts_answers_with_and_without_the_new_space_location():
     old = answer([])
     assert "spaceLocation" not in old
+
     for made in (old, answer([], spaceLocation=LOCATION)):
         model = RecordedModel({CALL_NAME: [json.dumps(made)]})
         assert read_policy(space(), model).answer == made
@@ -122,6 +128,7 @@ def test_common_condition_that_presumes_an_existing_business_is_held_when_a_pre_
     forms, tax = made["common"]
     assert forms["kind"] == "ANY_OF" and forms["inReview"] and PLACEMENT in forms["reviewReason"]
     assert not tax["inReview"]  # 제외 조건은 예비창업자도 갖출 수 있음
+
     # 예비창업자 길이 없으면 같은 공통 조건을 그대로 둠
     alone = frame_of(conditions[1:], GROUP_TEXT, groups=PRE_AND_EXISTING[1:])
     assert not alone["common"][0]["inReview"]
@@ -201,6 +208,7 @@ def test_values_only_in_list_metadata_are_held():
     assert age["inReview"] and META_ONLY in age["reviewReason"]
     kinds = frame_of([condition("STATUS", "일반기업,1인 창조기업", statusCodes=["ONE_PERSON_CREATIVE"])], META_TEXT, record=META_RECORD, startup=True)
     assert kinds["common"][0]["inReview"] and META_ONLY in kinds["common"][0]["reviewReason"]
+
     # 같은 값이 본문에도 있으면 목록 정보만의 값이 아님
     body = META_TEXT + "모집 대상 : 만 20세 이상 ~ 만 39세 이하 청년 창업자\n"
     assert not frame_of([condition("AGE", "만 20세 이상 ~ 만 39세 이하 청년 창업자", minAge=20, maxAge=39)], body, record=META_RECORD)["common"][0]["inReview"]
@@ -210,6 +218,7 @@ def test_body_age_that_differs_from_list_metadata_is_held():
     body = META_TEXT + "모집 대상 : 공고일 기준 만 17세 이상 39세 이하 청년\n"
     age = frame_of([condition("AGE", "공고일 기준 만 17세 이상 39세 이하 청년", minAge=17, maxAge=39)], body, record=META_RECORD)["common"][0]
     assert age["inReview"] and META_CONFLICT in age["reviewReason"]
+
     # 목록 정보가 세 구간 모두(제한 없음 기본값)면 비교하지 않음
     every = META_RECORD | {"biz_trgt_age": "만 20세 미만,만 20세 이상 ~ 만 39세 이하,만 40세 이상"}
     plain = "[항목]\n대상 연령: 만 20세 미만,만 20세 이상 ~ 만 39세 이하,만 40세 이상\n모집 대상 : 공고일 기준 만 17세 이상 39세 이하 청년\n"
@@ -218,9 +227,11 @@ def test_body_age_that_differs_from_list_metadata_is_held():
 
 def test_year_count_wording_is_not_taken_as_within_years():
     quote = "사업 개시일부터 5년차 이하인 중소기업"
+
     for startup in (False, True):
         made = frame_of([condition("BUSINESS_AGE", quote, years=5, yearsRule="WITHIN")], quote + "\n", startup=startup)["common"][0]
         assert made["inReview"] and YEAR_COUNT in made["reviewReason"]
+
     within = "사업 개시일부터 5년 이내인 중소기업"
     assert not frame_of([condition("BUSINESS_AGE", within, years=5, yearsRule="WITHIN")], within + "\n", startup=True)["common"][0]["inReview"]
 
@@ -235,6 +246,7 @@ def test_path_labels_never_show_internal_codes():
         condition("NO_RECENT_CLOSURE", "최근 2년 안에 폐업한 적이 없는 자", anyOf="who", option="1", closedYears=2),
         condition("BUSINESS_AGE", "창업 3년 이내 기업", anyOf="who", option="2", years=3, yearsRule="WITHIN"),
     ]
+
     for startup in (False, True):
         [either] = frame_of(conditions, text, startup=startup)["common"]
         labels = [o["label"] for o in either["options"]]
@@ -262,6 +274,7 @@ def test_whole_sentence_question_is_not_added_next_to_conditions_split_from_the_
     ]
     made = frame_of(conditions, quote + "\n", startup=True)["common"]
     assert [c["kind"] for c in made] == ["BUSINESS_AGE", "BUSINESS_REGISTRATION"]
+
     # 다른 문장의 질문 없는 조건은 남김
     other = frame_of(
         [*conditions[:2], condition("OTHER", "본 센터 운영 규정을 지킬 수 있는 자")], quote + "\n본 센터 운영 규정을 지킬 수 있는 자\n", startup=True
@@ -282,5 +295,6 @@ def test_age_review_reason_names_the_real_cause():
 
 def test_prompt_version_and_rules_for_quotes_regions_and_preferences():
     assert PROMPT_VERSION == "policy/v8"
+
     for rule in ("spaceLocation", "이어진 한 구간", "입주 뒤 이전 의무", "예비창업자(사업자 등록 전)", "preferences에 넣습니다"):
         assert rule in SYSTEM

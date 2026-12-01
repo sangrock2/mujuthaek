@@ -33,13 +33,18 @@ class DudcSource(Source):
 
     def parse_list(self, board: Board, body: str, page_url: str) -> list[ListItem]:
         doc = soup(body)
+
         if doc.find("table") is None:
             raise ParseError("대구 목록 표를 찾지 못했어요")
+
         items = []
+
         for tr in doc.find_all("tr"):
             anchor = tr.find("a", href=re.compile(r"board_idx=\d+"))
+
             if anchor is None:
                 continue
+
             idx = query_of(anchor["href"])["board_idx"]
             items.append(
                 ListItem(
@@ -52,6 +57,7 @@ class DudcSource(Source):
                     meta={"구분": text_of(tr.select_one("td.bgbar"))},
                 )
             )
+
         return items
 
     def pre_classify(self, item: ListItem) -> str | None:
@@ -60,11 +66,14 @@ class DudcSource(Source):
     def parse_detail(self, item: ListItem, body: str) -> Detail:
         doc = soup(body)
         content = doc.select_one("div#bbs_content")
+
         if content is None:
             raise ParseError(f"대구 상세 본문(div#bbs_content)을 찾지 못했어요: {item.post_key}")
+
         view = doc.select_one("div.boardView") or doc
         meta = {text_of(dt): text_of(dt.find_next_sibling("dd")) for dt in view.find_all("dt")}
         files = [FileRef(text_of(a), abs_url(BASE, a["href"]), i) for i, a in enumerate(view.select('a[href^="/dudc/boardDownload/"]'))]
+
         return Detail(
             title=text_of(view.find("h4")) or item.title, body_text=body_text(content), files=files, meta=meta, posted_on=parse_date(meta.get("등록일"))
         )

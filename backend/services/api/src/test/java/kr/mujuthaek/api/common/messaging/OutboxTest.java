@@ -1,14 +1,11 @@
 package kr.mujuthaek.api.common.messaging;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.TestcontainersConfiguration;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Message;
@@ -16,11 +13,9 @@ import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.*;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,7 +24,7 @@ import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 아웃박스에 적기(같은 트랜잭션) → RabbitMQ로 보내기 → 보낸 줄 정리. */
+// 아웃박스에 적기(같은 트랜잭션) → RabbitMQ로 보내기 → 보낸 줄 정리
 @SpringBootTest(properties = "app.outbox.scheduling-enabled=false")
 @Import({TestcontainersConfiguration.class, OutboxTest.Rabbit.class})
 class OutboxTest {
@@ -51,26 +46,23 @@ class OutboxTest {
   void setUp() {
     jdbc.sql("delete from common.outbox").update();
     admin.declareQueue(new Queue(QUEUE, false));
-    admin.declareBinding(
-        BindingBuilder.bind(new Queue(QUEUE, false))
-            .to(new TopicExchange(RabbitTopology.EVENTS, true, false))
-            .with(ROUTED));
+
+    admin.declareBinding(BindingBuilder.bind(new Queue(QUEUE, false)).to(new TopicExchange(RabbitTopology.EVENTS, true, false)).with(ROUTED));
+
     admin.purgeQueue(QUEUE, false);
   }
 
   @Test
   void addNeedsTheCallersTransaction() {
-    assertThatThrownBy(() -> outbox.add(ROUTED, 1, Map.of("a", 1)))
-        .isInstanceOf(IllegalTransactionStateException.class);
+    assertThatThrownBy(() -> outbox.add(ROUTED, 1, Map.of("a", 1))).isInstanceOf(IllegalTransactionStateException.class);
   }
 
   @Test
   void rolledBackSaveLeavesNoEvent() {
-    tx.executeWithoutResult(
-        status -> {
-          outbox.add(ROUTED, 1, Map.of("a", 1));
-          status.setRollbackOnly(); // 저장이 실패한 것처럼
-        });
+    tx.executeWithoutResult(status -> {
+        outbox.add(ROUTED, 1, Map.of("a", 1));
+        status.setRollbackOnly(); // 저장이 실패한 것처럼
+    });
 
     assertThat(count("true")).isZero();
   }
@@ -84,6 +76,7 @@ class OutboxTest {
     Message message = rabbit.receive(QUEUE, 5_000);
     assertThat(message).isNotNull();
     assertThat(message.getMessageProperties().getMessageId()).isEqualTo(eventId.toString());
+
     JsonNode envelope = json.readTree(new String(message.getBody(), StandardCharsets.UTF_8));
     assertThat(envelope.path("eventId").asString()).isEqualTo(eventId.toString());
     assertThat(envelope.path("eventType").asString()).isEqualTo(ROUTED);
@@ -104,31 +97,26 @@ class OutboxTest {
     assertThat(relay.relayOnce()).isEqualTo(1);
 
     assertThat(rabbit.receive(QUEUE, 5_000)).isNotNull();
-    assertThat(
-            jdbc.sql(
-                    "select attempts from common.outbox where event_type = :t and published_at is null")
-                .param("t", UNROUTED)
-                .query(Integer.class)
-                .single())
-        .isEqualTo(1); // 남아서 다음 차례에 다시 보내요
+
+    assertThat(jdbc.sql("select attempts from common.outbox where event_type = :t and published_at is null").param("t", UNROUTED).query(Integer.class).single()).isEqualTo(1); // 남아서 다음 차례에 다시 보내요
   }
 
   @Test
   void cleanupDeletesOnlyEventsSentMoreThanADayAgo() {
-    tx.executeWithoutResult(
-        s -> {
-          outbox.add(ROUTED, 1, Map.of("old", true));
-          outbox.add(ROUTED, 1, Map.of("recent", true));
-          outbox.add(UNROUTED, 1, Map.of("unsent", true));
-        });
+    tx.executeWithoutResult(s -> {
+        outbox.add(ROUTED, 1, Map.of("old", true));
+        outbox.add(ROUTED, 1, Map.of("recent", true));
+        outbox.add(UNROUTED, 1, Map.of("unsent", true));
+    });
+
     jdbc.sql(
-            """
+        """
             update common.outbox set published_at = case
               when payload->'payload'->>'old' is not null then now() - interval '2 days'
               when payload->'payload'->>'recent' is not null then now() - interval '1 hour' end
              where event_type = :t
-            """)
-        .param("t", ROUTED)
+            """
+    ).param("t", ROUTED)
         .update();
 
     assertThat(cleanup.deletePublished()).isEqualTo(1);

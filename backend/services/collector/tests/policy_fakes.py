@@ -40,6 +40,7 @@ class PolicyMemoryStore:
     def start_run(self, source_code):
         run_id = uuid7()
         self.runs[run_id] = {"source": source_code}
+
         return run_id
 
     def finish_run(self, run_id, status, new_count, warnings):
@@ -67,6 +68,7 @@ class PolicyMemoryStore:
             for p in self.policies.values()
             if p.source_code == source_code and (p.status == "PENDING" or (p.status == "FAILED" and p.attempts < MAX_ATTEMPTS))
         ]
+
         return sorted(queued, key=lambda p: p.status != "PENDING")[:limit]
 
     def latest_hash(self, policy_id):

@@ -48,7 +48,7 @@ import type { NoticeSite, NoticeUnit, StandardNotice } from "@/features/notice/m
 
 const sectionTitle = "tracking-title m-0 text-[21px] font-extrabold";
 
-/** 지도 그림 위 블록 이름 */
+// 지도 그림 위 블록 이름
 const mapBlocks = [
   { label: "A-1블록", box: "left-[8%] top-[12%] w-[36%] h-[34%]", text: "left-[10%] top-[14%]" },
   { label: "A-2블록", box: "left-[54%] top-[16%] w-[34%] h-[30%]", text: "left-[56%] top-[18%]" },
@@ -57,15 +57,15 @@ const mapBlocks = [
 
 type BlockUnitsProps = {
   units: NoticeUnit[];
-  /** 실제 API: 그림 지도 대신 넣을 지도 (고른 집 · 고르기) */
+  // 실제 API: 그림 지도 대신 넣을 지도 (고른 집 · 고르기)
   map?: (selected: NoticeUnit | null, select: (id: string) => void) => React.ReactNode;
   /** 백엔드에 더 있으면 */
   more?: InfiniteScrollState;
   /** 원본 엑셀 버튼 (목업만) */
   excel?: boolean;
-  /** 고른 집 단지의 생활권 카드로 (실제 API) */
+  // 고른 집 단지의 생활권 카드로 (실제 API)
   onShowLife?: (siteId: string) => void;
-  /** 단지 좌표 (길찾기). 없으면 길찾기를 숨겨요 */
+  // 단지 좌표 (길찾기). 없으면 길찾기를 숨겨요
   sites?: NoticeSite[];
 };
 
@@ -351,7 +351,7 @@ function BlockUnits({ units, map, more, excel = true, onShowLife, sites }: Block
   );
 }
 
-/** 실제 API 주택목록: 호별 목록 + 단지 위치 지도 */
+// 실제 API 주택목록: 호별 목록 + 단지 위치 지도
 function ApiBlockUnits({
   notice,
   judgment,
@@ -397,10 +397,12 @@ export function WebDetail({ id }: { id: string }) {
   useDetailTitle(n?.title);
   const j = useNoticeJudgment(n);
   const pdf = usePdfViewer();
+
   // 채팅 패널이 열린 동안은 본문 기본 폭을 줄여서 오른쪽 칸(내 자격 · 이야기 닫기)이 본문 아래로 내려가지 않게 해요
   const chatOpen = useNoticeChatOpen(n?.id ?? id);
   useJudgmentViewed(id, n);
   const [lifeSite, setLifeSite] = useState<string>();
+
   if (!n) {
     return (
       <WebPage>
@@ -413,6 +415,7 @@ export function WebDetail({ id }: { id: string }) {
       </WebPage>
     );
   }
+
   const doc = withMine(n.doc, j.judgment?.mineTypes ?? []);
   const money = j.judgment?.money;
   const benefits = relatedBenefits.data ?? n.benefits ?? [];
@@ -425,7 +428,8 @@ export function WebDetail({ id }: { id: string }) {
   );
   const openOriginal = original.openOriginal;
   const pdfUrl = original.viewer?.src;
-  /** 주택목록에서 고른 집 단지의 생활권으로 */
+
+  // 주택목록에서 고른 집 단지의 생활권으로
   const showLife = (siteId: string) => {
     setLifeSite(siteId);
     document.getElementById("life")?.scrollIntoView({

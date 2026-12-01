@@ -2,7 +2,7 @@
 
 import { cn } from "@/shared/lib/cn";
 
-/** 혼인·예/아니요를 고르는 공통 선택 버튼. 비어 있으면 아무 값도 고르지 않아요. */
+// 혼인·예/아니요를 고르는 공통 선택 버튼. 비어 있으면 아무 값도 고르지 않아요
 export function Choice<T extends string | boolean>({
   name,
   value,
@@ -36,7 +36,7 @@ export function Choice<T extends string | boolean>({
   );
 }
 
-/** 나 포함 가구원 수와 자녀 수. 미입력과 0명을 구분해요. */
+// 나 포함 가구원 수와 자녀 수. 미입력과 0명을 구분해요
 export function CountSelect({
   name,
   value,

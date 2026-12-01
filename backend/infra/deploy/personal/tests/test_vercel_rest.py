@@ -25,10 +25,12 @@ class VercelRest(unittest.TestCase):
         with patch.dict(os.environ, {'ACTIONS_ID_TOKEN_REQUEST_TOKEN': 'synthetic'}), patch.object(rest.urllib.request, 'build_opener') as opened:
             with self.assertRaisesRegex(RuntimeError, 'separate job'):
                 rest.api('/v13/deployments')
+
             opened.assert_not_called()
 
     def test_redirects_and_external_resource_paths_are_rejected(self):
         self.assertIsNone(rest.NoRedirect().redirect_request(None, None, 302, '', {}, 'https://untrusted.test'))
+
         for path in ('https://untrusted.test', '//untrusted.test', '/v13/deployments/../users', '/v13/deployments?teamId=other'):
             with self.assertRaises(ValueError):
                 rest.api(path)
@@ -36,21 +38,25 @@ class VercelRest(unittest.TestCase):
     def test_api_pins_team_and_headers_and_bounds_response(self):
         opener = MagicMock()
         opener.open.return_value.__enter__.return_value.read.return_value = b'{}'
+
         with patch.object(rest.urllib.request, 'build_opener', return_value=opener):
             self.assertEqual(rest.api('/v13/deployments', {'synthetic': True}), {})
             request = opener.open.call_args.args[0]
             self.assertEqual(request.full_url, 'https://api.vercel.com/v13/deployments?teamId=' + rest.TEAM)
             self.assertEqual(request.get_header('Authorization'), 'Bearer synthetic-token')
             opener.open.return_value.__enter__.return_value.read.return_value = b'x' * (2 * 1024 * 1024 + 1)
+
             with self.assertRaisesRegex(RuntimeError, 'limit'):
                 rest.api('/v13/deployments')
 
     def test_provider_errors_never_expose_response_or_token(self):
         opener = Mock()
         opener.open.side_effect = urllib.error.HTTPError('https://api.vercel.com', 403, 'synthetic-token', {}, None)
+
         with patch.object(rest.urllib.request, 'build_opener', return_value=opener):
             with self.assertRaises(RuntimeError) as error:
                 rest.api('/v13/deployments')
+
         self.assertNotIn('synthetic-token', str(error.exception))
 
     def test_candidate_pins_source_and_does_not_assign_domains(self):
@@ -65,14 +71,17 @@ class VercelRest(unittest.TestCase):
         for change in ({'projectId': 'other'}, {'ownerId': 'other'},
                        {'meta': {'githubCommitSha': 'b' * 40}}):
             value = dict(self.ready, **change)
+
             with patch.object(rest, 'project', return_value=self.project), patch.object(rest, 'api', side_effect=[{'id': value['id']}, value]):
                 with self.assertRaises(RuntimeError):
                     rest.candidate('a' * 40)
 
     def test_candidate_allows_unique_alias_but_rejects_production_target_change(self):
         value = dict(self.ready, aliasAssigned=True)
+
         with patch.object(rest, 'project', return_value=self.project), patch.object(rest, 'api', side_effect=[{'id': value['id']}, value]):
             self.assertEqual(rest.candidate('a' * 40), value)
+
         with patch.object(rest, 'project', side_effect=[self.project, {'targets': {'production': value}}]), patch.object(rest, 'api', side_effect=[{'id': value['id']}, value]):
             with self.assertRaisesRegex(RuntimeError, 'Production changed'):
                 rest.candidate('a' * 40)
@@ -81,7 +90,9 @@ class VercelRest(unittest.TestCase):
         with patch.object(rest, 'api', return_value=dict(self.ready, target=None)) as call:
             with self.assertRaises(RuntimeError):
                 rest.promote(self.ready['id'])
+
             self.assertEqual(call.call_count, 1)
+
         with patch.object(rest, 'api', side_effect=[self.ready, {}, {}]) as call, patch.object(rest, 'project', side_effect=[{}, {'targets': {'production': self.ready}}]):
             rest.promote(self.ready['id'])
             self.assertEqual(call.call_args_list[1].args[0], '/v10/projects/' + rest.PROJECT + '/promote/' + self.ready['id'])
@@ -91,6 +102,7 @@ class VercelRest(unittest.TestCase):
         with patch.object(rest, 'api', return_value={'id': rest.PROJECT, 'rootDirectory': 'other'}):
             with self.assertRaises(RuntimeError):
                 rest.project()
+
         workflow = (ROOT / '.github/workflows/production.yml').read_text(encoding='utf-8')
         self.assertNotIn('npm ', workflow)
         self.assertNotIn('actions/setup-node', workflow)

@@ -39,6 +39,7 @@ def test_error_output_keeps_only_the_tail(tmp_path):
 def test_large_output_file_stops_converter(tmp_path):
     out = tmp_path / "source.hwp.html"
     code = f"import time\nwith open({str(out)!r}, 'wb') as f:\n    f.write(b'x' * 2_000_000)\n    f.flush()\n    time.sleep(10)"
+
     with pytest.raises(hwp.OutputTooLarge):
         hwp.run_converter(python(code), tmp_path, watch=out, max_watch_bytes=1_000_000, timeout=8)
 

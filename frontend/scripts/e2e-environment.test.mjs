@@ -28,7 +28,11 @@ test("provider secrets and production URLs never enter E2E child processes", () 
     false,
     "synthetic-key",
   );
-  for (const key of Object.keys(input)) assert.equal(output[key], undefined, key);
+
+  for (const key of Object.keys(input)) {
+    assert.equal(output[key], undefined, key);
+  }
+
   assert.equal(output.Path, "local-path");
   assert.equal(output.JAVA_HOME, "local-jdk");
   assert.equal(output.API_ORIGIN, "http://127.0.0.1:18080");
@@ -39,6 +43,8 @@ test("provider secrets and production URLs never enter E2E child processes", () 
 test("only local daemon transports are accepted", () => {
   assert.equal(localDockerEndpoint("unix:///var/run/docker.sock"), true);
   assert.equal(localDockerEndpoint("npipe:////./pipe/dockerDesktopLinuxEngine"), true);
-  for (const value of ["ssh://production", "tcp://production:2376", "https://remote", "", null])
+
+  for (const value of ["ssh://production", "tcp://production:2376", "https://remote", "", null]) {
     assert.equal(localDockerEndpoint(value), false);
+  }
 });

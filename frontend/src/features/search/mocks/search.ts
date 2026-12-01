@@ -1,29 +1,29 @@
-// 화면용 예시 데이터 (디자인 WebSearch · MSearch). 실제 값은 API에서 받아요.
+// 화면용 예시 데이터 (디자인 WebSearch · MSearch). 실제 값은 API에서 받아요
 
 export type SearchType = "공고" | "혜택" | "지역";
 
-/** ok/check는 판정 배지, none은 '지원 불가'(회색), score는 생활권 점수 */
+// ok/check는 판정 배지, none은 '지원 불가'(회색), score는 생활권 점수
 export type SearchBadge =
   { kind: "ok" } | { kind: "check" } | { kind: "none" } | { kind: "score"; score: number };
 
 export type SearchResult = {
-  /** 공고는 n*, 혜택은 b*, 지역은 동네 id */
+  // 공고는 n*, 혜택은 b*, 지역은 동네 id
   id: string;
   type: SearchType;
   title: string;
-  /** 모바일에서 줄여 쓰는 제목 */
+  // 모바일에서 줄여 쓰는 제목
   titleShort?: string;
   meta: string;
-  /** 모바일에서 줄여 쓰는 메타 */
+  // 모바일에서 줄여 쓰는 메타
   metaShort: string;
   badge: SearchBadge;
-  /** 상세 주소 (없으면 종류와 id로 정해요: 사업공간 · 사업 지원은 따로 줘요) */
+  // 상세 주소 (없으면 종류와 id로 정해요: 사업공간 · 사업 지원은 따로 줘요)
   href?: string;
 };
 
 export type SearchData = {
   query: string;
-  /** 결과 제목에서 강조할 검색어 */
+  // 결과 제목에서 강조할 검색어
   terms: string[];
   recent: string[];
   results: SearchResult[];

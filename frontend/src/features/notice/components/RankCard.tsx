@@ -38,7 +38,7 @@ function TierMark({ tier, mobile }: { tier: NoticeRankTier; mobile?: boolean }) 
 
 const dot = (mine: boolean) => (mine ? "bg-brand text-white" : "bg-check-off text-text-sub");
 
-/** PC '내 순위' 칸: 깊은 초록 박스 + 순위 목록 + 뽑는 방법 */
+// PC '내 순위' 칸: 깊은 초록 박스 + 순위 목록 + 뽑는 방법
 export function WebRankCard({
   ranking,
   className,
@@ -69,6 +69,7 @@ export function WebRankCard({
       <ol className="m-0 flex list-none flex-col gap-[6px] p-0">
         {ranking.tiers.map((t) => {
           const mine = t.state === "mine";
+
           return (
             <li
               key={t.rank}
@@ -101,7 +102,7 @@ export function WebRankCard({
   );
 }
 
-/** 모바일 '내 순위' 칸 */
+// 모바일 '내 순위' 칸
 export function MRankCard({ ranking }: { ranking: NoticeRanking }) {
   return (
     <section
@@ -123,6 +124,7 @@ export function MRankCard({ ranking }: { ranking: NoticeRanking }) {
       <ol className="m-0 flex list-none flex-col gap-[6px] p-0">
         {ranking.tiers.map((t) => {
           const mine = t.state === "mine";
+
           return (
             <li
               key={t.rank}

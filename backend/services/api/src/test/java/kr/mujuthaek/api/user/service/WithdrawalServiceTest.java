@@ -1,29 +1,21 @@
 package kr.mujuthaek.api.user.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.*;
 import kr.mujuthaek.api.TestcontainersConfiguration;
 import kr.mujuthaek.api.common.event.UserWithdrawn;
-import kr.mujuthaek.api.common.exception.CustomException;
-import kr.mujuthaek.api.common.exception.ErrorCode;
-import kr.mujuthaek.api.user.domain.SocialAccount;
-import kr.mujuthaek.api.user.domain.SocialProvider;
-import kr.mujuthaek.api.user.repository.RefreshTokenRepository;
-import kr.mujuthaek.api.user.repository.SocialAccountRepository;
-import kr.mujuthaek.api.user.repository.UserRepository;
-import kr.mujuthaek.api.user.repository.WithdrawalTicketRepository;
+import kr.mujuthaek.api.common.exception.*;
+import kr.mujuthaek.api.user.domain.*;
+import kr.mujuthaek.api.user.domain.enums.SocialProvider;
+import kr.mujuthaek.api.user.repository.*;
+import kr.mujuthaek.api.user.service.model.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.context.event.*;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -56,16 +48,15 @@ class WithdrawalServiceTest {
     assertThat(second.provider()).isEqualTo("NAVER");
     assertThat(second.ttl()).isEqualTo(Duration.ofMinutes(10));
     assertThat(tickets.findByTicketHash(AuthTokenService.hash(second.ticket()))).isPresent();
-    assertThat(tickets.findByTicketHash(AuthTokenService.hash(first.ticket())))
-        .isEmpty(); // 새로 시작하면 이전 티켓은 지워요
+    assertThat(tickets.findByTicketHash(AuthTokenService.hash(first.ticket()))).isEmpty(); // 새로 시작하면 이전 티켓은 지워요
     assertThat(tickets.findByTicketHash(second.ticket())).isEmpty(); // 원문은 저장하지 않아요
   }
 
   @Test
   void startTellsOtherLinkedProviders() {
     LoginUser user = login(SocialProvider.KAKAO, "w-7");
-    socialAccounts.save(
-        new SocialAccount(user.userId(), SocialProvider.NAVER, "w-7-naver", Instant.now()));
+
+    socialAccounts.save(new SocialAccount(user.userId(), SocialProvider.NAVER, "w-7-naver", Instant.now()));
 
     WithdrawalStart start = withdrawals.start(user.userId(), "kakao");
 
@@ -78,10 +69,9 @@ class WithdrawalServiceTest {
     LoginUser old = login(SocialProvider.KAKAO, "w-8");
     LoginUser live = login(SocialProvider.KAKAO, "w-9");
     Clock past = Clock.fixed(Instant.now().minus(Duration.ofMinutes(11)), ZoneOffset.UTC);
-    String oldTicket =
-        new WithdrawalService(users, socialAccounts, tickets, publisher, past)
-            .start(old.userId(), null)
-            .ticket();
+
+    String oldTicket = new WithdrawalService(users, socialAccounts, tickets, publisher, past).start(old.userId(), null).ticket();
+
     String liveTicket = withdrawals.start(live.userId(), null).ticket();
 
     assertThat(withdrawals.deleteExpiredTickets()).isPositive();
@@ -104,15 +94,12 @@ class WithdrawalServiceTest {
     LoginUser user = login(SocialProvider.GOOGLE, "w-3");
     String ticket = withdrawals.start(user.userId(), null).ticket();
 
-    assertThatThrownBy(() -> withdrawals.consume(ticket, SocialProvider.KAKAO))
-        .isInstanceOf(CustomException.class); // 다른 소셜로 로그인
-    assertThatThrownBy(() -> withdrawals.consume(ticket, SocialProvider.GOOGLE))
-        .isInstanceOf(CustomException.class); // 이미 지워짐
+    assertThatThrownBy(() -> withdrawals.consume(ticket, SocialProvider.KAKAO)).isInstanceOf(CustomException.class); // 다른 소셜로 로그인
+    assertThatThrownBy(() -> withdrawals.consume(ticket, SocialProvider.GOOGLE)).isInstanceOf(CustomException.class); // 이미 지워짐
 
     String again = withdrawals.start(user.userId(), null).ticket();
     assertThat(withdrawals.consume(again, SocialProvider.GOOGLE)).isEqualTo(user.userId());
-    assertThatThrownBy(() -> withdrawals.consume(again, SocialProvider.GOOGLE))
-        .isInstanceOf(CustomException.class); // 일회용
+    assertThatThrownBy(() -> withdrawals.consume(again, SocialProvider.GOOGLE)).isInstanceOf(CustomException.class); // 일회용
   }
 
   @Test
@@ -138,11 +125,9 @@ class WithdrawalServiceTest {
 
     assertThat(users.findById(user.userId())).isEmpty();
     assertThat(socialAccounts.findByUserIdOrderByCreatedAt(user.userId())).isEmpty(); // cascade
-    assertThat(refreshTokens.findByTokenHash(AuthTokenService.hash(phone)))
-        .isEmpty(); // 모든 기기 로그아웃 (cascade)
+    assertThat(refreshTokens.findByTokenHash(AuthTokenService.hash(phone))).isEmpty(); // 모든 기기 로그아웃 (cascade)
     assertThat(refreshTokens.findByTokenHash(AuthTokenService.hash(laptop))).isEmpty();
-    assertThat(events.stream(UserWithdrawn.class))
-        .containsExactly(new UserWithdrawn(user.userId()));
+    assertThat(events.stream(UserWithdrawn.class)).containsExactly(new UserWithdrawn(user.userId()));
   }
 
   @Test
@@ -150,11 +135,11 @@ class WithdrawalServiceTest {
     LoginUser user = login(SocialProvider.NAVER, "w-6");
     login(SocialProvider.NAVER, "someone-else");
 
-    assertThatThrownBy(
-            () -> withdrawals.withdraw(user.userId(), SocialProvider.NAVER, "someone-else"))
+    assertThatThrownBy(() -> withdrawals.withdraw(user.userId(), SocialProvider.NAVER, "someone-else"))
         .isInstanceOf(CustomException.class)
         .extracting(e -> ((CustomException) e).errorCode())
         .isEqualTo(ErrorCode.WITHDRAWAL_ACCOUNT_MISMATCH);
+
     assertThat(users.findById(user.userId())).isPresent();
     assertThat(events.stream(UserWithdrawn.class)).isEmpty();
   }

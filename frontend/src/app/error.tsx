@@ -12,6 +12,7 @@ const formatAt = (d: Date) =>
 export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
   // 오류가 난 시각을 한 번만 정해요
   const [at] = useState(() => formatAt(new Date()));
+
   const code =
     error instanceof Error && "digest" in error && typeof error.digest === "string"
       ? error.digest
@@ -22,6 +23,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
   }, [error]);
 
   const props = { onRetry: retry, code, at };
+
   return (
     <StateFrame web={<WebLoadErrorState {...props} />} mobile={<MLoadErrorState {...props} />} />
   );

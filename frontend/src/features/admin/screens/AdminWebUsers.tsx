@@ -20,7 +20,7 @@ import {
   PERMISSION_INFO,
   PERMISSION_PRESETS,
   type AdminPermission,
-} from "@/features/admin/permissions";
+} from "@/features/admin/constants/permissions";
 import { useAdminChanges, useAdminUsers } from "@/features/admin/queries";
 import { ApiError, type Problem } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
@@ -79,9 +79,12 @@ const ROLE_LABEL: Record<AdminUser["role"], string> = {
   SUPER_ADMIN: "최상위 관리자",
 };
 
-/** 백엔드 오류 문구 (Problem Details의 detail) */
+// 백엔드 오류 문구 (Problem Details의 detail)
 function message(e: unknown) {
-  if (e instanceof ApiError) return (e.body as Problem | null)?.detail ?? e.message;
+  if (e instanceof ApiError) {
+    return (e.body as Problem | null)?.detail ?? e.message;
+  }
+
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -89,15 +92,19 @@ const has = (me: AdminMe | undefined, p: AdminPermission) => !!me?.permissions.i
 const isSuper = (me: AdminMe | undefined) => me?.role === "SUPER_ADMIN";
 const labels = (ps: AdminPermission[]) => ps.map((p) => PERMISSION_INFO[p].label).join(", ");
 
-/**
- * 그 관리자의 권한을 모두 멈추는 일(해제·정지)을 내가 할 수 있는지. 안 되면 이유. 서버와 같은 규칙이에요:
- * 「권한 부여」·「권한 박탈」을 가진 관리자는 최상위만, 그 사람의 권한을 내가 모두 가져야 해요.
- */
+// 그 관리자의 권한을 모두 멈추는 일(해제·정지)을 내가 할 수 있는지. 안 되면 이유. 서버와 같은 규칙이에요:
+// 「권한 부여」·「권한 박탈」을 가진 관리자는 최상위만, 그 사람의 권한을 내가 모두 가져야 해요
 function wholeBlock(me: AdminMe | undefined, u: AdminUser, what: string) {
-  if (isSuper(me) || u.role !== "ADMIN") return null;
-  if (u.permissions.some((p) => MANAGING.includes(p)))
+  if (isSuper(me) || u.role !== "ADMIN") {
+    return null;
+  }
+
+  if (u.permissions.some((p) => MANAGING.includes(p))) {
     return `「권한 부여」·「권한 박탈」을 가진 관리자는 최상위 관리자만 ${what}할 수 있어요`;
+  }
+
   const missing = u.permissions.filter((p) => !me?.permissions.includes(p));
+
   return missing.length ? `내가 가지지 않은 권한(${labels(missing)})을 가진 관리자예요` : null;
 }
 
@@ -120,13 +127,20 @@ export function AdminWebUsers() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  /** 확인을 받고 실행한 뒤 목록·기록·내 권한을 다시 받아요 */
+  // 확인을 받고 실행한 뒤 목록·기록·내 권한을 다시 받아요
   const run = async (ask: string | null, done: string, action: () => Promise<unknown>) => {
-    if (ask && !window.confirm(ask)) return;
+    if (ask && !window.confirm(ask)) {
+      return;
+    }
+
     setBusy(true);
     setNotice(null);
+
     try {
-      if (!USE_MOCKS) await action();
+      if (!USE_MOCKS) {
+        await action();
+      }
+
       setNotice({ ok: true, text: done });
       void queryClient.invalidateQueries({ queryKey: ["admin"] });
     } catch (e) {
@@ -381,9 +395,10 @@ export function AdminWebUsers() {
 
 type Run = (ask: string | null, done: string, action: () => Promise<unknown>) => Promise<void>;
 
-/** 최상위 관리자만: 관리자 긴급 정지 */
+// 최상위 관리자만: 관리자 긴급 정지
 function SuperTools({ me, busy, run }: { me: AdminMe; busy: boolean; run: Run }) {
   const [reason, setReason] = useState("");
+
   return (
     <section className="rounded-card bg-surface flex flex-col gap-[10px] px-[24px] py-[18px]">
       <div className="flex flex-col gap-[2px]">
@@ -440,7 +455,7 @@ function SuperTools({ me, busy, run }: { me: AdminMe; busy: boolean; run: Run })
   );
 }
 
-/** 회원 한 명 관리: 관리자 지정·해제, 권한, 이용 정지, 최상위 넘기기 */
+// 회원 한 명 관리: 관리자 지정·해제, 권한, 이용 정지, 최상위 넘기기
 function UserPanel({
   u,
   me,
@@ -465,6 +480,7 @@ function UserPanel({
       </p>
     );
   }
+
   if (u.role === "SUPER_ADMIN") {
     return (
       <p className="text-text-sub m-0 text-[14px]">
@@ -481,6 +497,7 @@ function UserPanel({
       : !isSuper(me) && u.permissions.some((p) => MANAGING.includes(p))
         ? "「권한 부여」·「권한 박탈」을 가진 관리자의 권한은 최상위 관리자만 바꿀 수 있어요"
         : null;
+
   const lockOf = (p: AdminPermission) =>
     grantLock ??
     (MANAGING.includes(p) && !isSuper(me)
@@ -496,11 +513,13 @@ function UserPanel({
     picked.length !== u.permissions.length || picked.some((p) => !u.permissions.includes(p));
   const toggle = (p: AdminPermission) =>
     setPicked(picked.includes(p) ? picked.filter((x) => x !== p) : [...picked, p]);
-  /** 묶음에서 내가 바꿀 수 있는 권한이 이미 다 골라져 있으면 (다시 누르면 빼요) */
+
+  // 묶음에서 내가 바꿀 수 있는 권한이 이미 다 골라져 있으면 (다시 누르면 빼요)
   const presetOn = (items: AdminPermission[]) => {
     const free = items.filter((p) => !lockOf(p));
     return free.length > 0 && free.every((p) => picked.includes(p));
   };
+
   // 누르면 그 묶음 권한을 더해요(여러 묶음을 같이 고를 수 있어요). 이미 다 골라져 있으면 그 묶음 권한을 빼요
   const preset = (items: AdminPermission[]) =>
     setPicked(
@@ -510,9 +529,11 @@ function UserPanel({
     );
 
   const dismissBlock = wholeBlock(me, u, "해제");
+
   const suspendBlock = !has(me, "USERS_SUSPEND")
     ? "「이용 정지」 권한이 없어요"
     : wholeBlock(me, u, "정지");
+
   const appointBlock = !has(me, "ADMIN_APPOINT") ? "「관리자 지정」 권한이 없어요" : null;
 
   const added = picked.filter((p) => !u.permissions.includes(p));
@@ -607,6 +628,7 @@ function UserPanel({
               <span className="text-text-sub mr-[4px] text-[13px] font-bold">빠른 선택</span>
               {PERMISSION_PRESETS.map((p) => {
                 const on = presetOn(p.items);
+
                 return (
                   <button
                     key={p.label}
@@ -636,12 +658,14 @@ function UserPanel({
                 {g.items.map((p) => {
                   const lock = lockOf(p);
                   const on = picked.includes(p);
+
                   const mark =
                     on && !u.permissions.includes(p)
                       ? "add"
                       : !on && u.permissions.includes(p)
                         ? "remove"
                         : null;
+
                   return (
                     <label
                       key={p}
@@ -807,7 +831,7 @@ function UserPanel({
   );
 }
 
-/** 회원 관리 패널의 한 칸 (흰 카드 + 제목) */
+// 회원 관리 패널의 한 칸 (흰 카드 + 제목)
 function PanelSection({
   title,
   aside,
@@ -828,7 +852,7 @@ function PanelSection({
   );
 }
 
-/** 할 수 없는 이유 안내 */
+// 할 수 없는 이유 안내
 function Hint({ children }: { children: React.ReactNode }) {
   return (
     <span className="rounded-control bg-check-bg text-check-text flex items-center gap-[6px] self-start px-[12px] py-[8px] text-[13px] font-bold">
@@ -847,12 +871,13 @@ function ActionButton({
 }: {
   label: string;
   tone: "brand" | "plain" | "danger" | "warn";
-  /** 누를 수 없는 이유 (있으면 버튼을 막고 아래에 보여 줘요, 빈 문자열이면 막기만) */
+  // 누를 수 없는 이유 (있으면 버튼을 막고 아래에 보여 줘요, 빈 문자열이면 막기만)
   block: string | null;
   busy: boolean;
   onClick: () => void;
 }) {
   const off = block != null || busy;
+
   return (
     <span className="flex flex-col items-start gap-[4px]">
       <button

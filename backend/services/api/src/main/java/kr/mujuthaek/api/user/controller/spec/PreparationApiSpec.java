@@ -1,7 +1,6 @@
 package kr.mujuthaek.api.user.controller.spec;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.*;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
@@ -11,7 +10,7 @@ import kr.mujuthaek.api.user.controller.PreparationController.AddTaskRequest;
 import kr.mujuthaek.api.user.controller.PreparationController.DocumentRequest;
 import kr.mujuthaek.api.user.controller.PreparationController.StatusRequest;
 import kr.mujuthaek.api.user.controller.PreparationController.UpdateTaskRequest;
-import kr.mujuthaek.api.user.service.LoginUser;
+import kr.mujuthaek.api.user.service.model.LoginUser;
 import kr.mujuthaek.api.user.service.PreparationService.Response;
 import org.springframework.http.ResponseEntity;
 
@@ -21,8 +20,7 @@ public interface PreparationApiSpec {
   @ApiResponse(
       responseCode = "400",
       description = "INVALID_CURSOR — 잘못된 커서예요. 크기·상태 오류는 VALIDATION_FAILED예요")
-  CursorPageResponse<Response> list(
-      @Parameter(hidden = true) LoginUser user, String status, String cursor, Integer size);
+  CursorPageResponse<Response> list(@Parameter(hidden = true) LoginUser user, String status, String cursor, Integer size);
 
   @Operation(
       summary = "공고의 신청 준비 시작",
@@ -49,16 +47,11 @@ public interface PreparationApiSpec {
       summary = "서류 준비 상태 변경",
       description = "sourceRevision과 expectedRevision이 최신일 때만 저장합니다.")
   @ApiResponse(responseCode = "409", description = "PREPARATION_CONFLICT — 공고·서류·준비 기록이 바뀌었어요")
-  Response document(
-      @Parameter(hidden = true) LoginUser user,
-      UUID id,
-      String documentId,
-      DocumentRequest request);
+  Response document(@Parameter(hidden = true) LoginUser user, UUID id, String documentId, DocumentRequest request);
 
   @Operation(summary = "변경된 공고 확인", description = "서류를 준비 완료로 바꾸지 않고 공고 변경 확인만 기록합니다.")
   @ApiResponse(responseCode = "409", description = "PREPARATION_CONFLICT — 확인 중 공고나 기록이 바뀌었어요")
-  Response acknowledge(
-      @Parameter(hidden = true) LoginUser user, UUID id, AcknowledgementRequest request);
+  Response acknowledge(@Parameter(hidden = true) LoginUser user, UUID id, AcknowledgementRequest request);
 
   @Operation(
       summary = "신청 준비 기록 삭제",
@@ -79,12 +72,10 @@ public interface PreparationApiSpec {
       description = "제목·기한·완료 상태를 바꾸고 expectedRevision으로 동시 수정을 확인합니다.")
   @ApiResponse(responseCode = "404", description = "PREPARATION_TASK_NOT_FOUND — 본인 준비함의 할 일이 없어요")
   @ApiResponse(responseCode = "409", description = "PREPARATION_CONFLICT — 최신 준비 기록을 다시 확인하세요")
-  Response updateTask(
-      @Parameter(hidden = true) LoginUser user, UUID id, UUID taskId, UpdateTaskRequest request);
+  Response updateTask(@Parameter(hidden = true) LoginUser user, UUID id, UUID taskId, UpdateTaskRequest request);
 
   @Operation(summary = "신청 준비 할 일 삭제", description = "선택한 할 일만 삭제합니다. 공식 제출 서류와 준비함은 유지합니다.")
   @ApiResponse(responseCode = "404", description = "PREPARATION_TASK_NOT_FOUND — 본인 준비함의 할 일이 없어요")
   @ApiResponse(responseCode = "409", description = "PREPARATION_CONFLICT — 최신 준비 기록을 다시 확인하세요")
-  Response deleteTask(
-      @Parameter(hidden = true) LoginUser user, UUID id, UUID taskId, long expectedRevision);
+  Response deleteTask(@Parameter(hidden = true) LoginUser user, UUID id, UUID taskId, long expectedRevision);
 }

@@ -88,6 +88,7 @@ APPLY_METHODS = {
 def unescaped(value: Any) -> Any:
     """'기술개발(R&amp;D)'처럼 HTML 문자 참조가 섞여 와요."""
     value = clean(value)
+
     return html.unescape(value) if isinstance(value, str) else value
 
 
@@ -103,10 +104,13 @@ def how_to_apply(record: dict[str, Any]) -> str | None:
 
 def apply_url(record: dict[str, Any]) -> str | None:
     """공고 상세 주소, 없으면 온라인 접수 설명이 주소일 때 그 주소."""
+
     for key in ("biz_aply_url", "aply_mthd_onli_rcpt_istc"):
         value = str(record.get(key) or "").strip()
+
         if value.startswith("http"):
             return value
+
     return None
 
 
@@ -116,6 +120,7 @@ def target(record: dict[str, Any]) -> str | None:
         record.get("aply_trgt_ctnt"),
         *(f"{LABELS[k]}: {record[k]}" for k in ("aply_trgt", "biz_enyy", "biz_trgt_age") if record.get(k)),
     ]
+
     return "\n".join(p for p in parts if p) or None
 
 
@@ -127,10 +132,13 @@ def criteria(record: dict[str, Any]) -> str | None:
 def region_of(value: Any) -> tuple[str, list[str]]:
     """supt_regin '전국' 또는 시도 이름('서울', '경기'). 여러 개면 쉼표로 와요."""
     names = split_names(value)
+
     if not names:
         return UNKNOWN, []
+
     if "전국" in names:
         return NATIONWIDE, []
+
     return SIDO, names
 
 
@@ -157,12 +165,16 @@ class KStartupSource(PolicySource):
     def parse_list(self, body: str) -> PolicyPage:
         data = read_data(body, "K-Startup 공고 목록")  # 보조금24와 같은 odcloud 모양·오류
         items = []
+
         for row in data.get("data") or []:
             record = {k: unescaped(v) for k, v in row.items() if k != "id"}  # id는 응답 안의 순번이라 매번 바뀌어요
             policy_id = record.get("pbanc_sn")
+
             if policy_id in (None, ""):
                 continue
+
             items.append(PolicyItem(str(policy_id), record.get("biz_pbanc_nm") or str(policy_id), self.record_marker(record), record))
+
         return PolicyPage(items, data.get("totalCount"), len(data.get("data") or []))
 
     def wanted(self, item: PolicyItem) -> bool:
@@ -171,6 +183,7 @@ class KStartupSource(PolicySource):
     def body_text(self, record: dict[str, Any]) -> str:
         """응답의 항목 순서가 뒤섞여 와서 LABELS 순서(공고명 → 대상 → 내용 → 신청 방법)로 맞춰요."""
         order = {key: i for i, key in enumerate(LABELS)}
+
         return super().body_text(dict(sorted(record.items(), key=lambda kv: order.get(kv[0], len(order)))))
 
     def parse_detail(self, item: PolicyItem, bodies: list[str]) -> PolicyDetail:
@@ -178,6 +191,7 @@ class KStartupSource(PolicySource):
         scope, names = region_of(record.get("supt_regin"))
         detail_url = record.get("detl_pg_url")
         space = self.classify(item.title, record) == SPACE_RECRUITMENT and str(detail_url or "").startswith("http")
+
         return PolicyDetail(
             record=record,
             origin_urls=[detail_url] if space else [],  # 사업공간 모집만 상세 화면 본문을 읽어요

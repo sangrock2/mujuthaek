@@ -2,15 +2,14 @@ package kr.mujuthaek.api.notice.controller;
 
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.UUID;
 import kr.mujuthaek.api.notice.NoticeApiFixture;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** 계약 예시(contracts/examples/extraction.completed.json)를 저장하고 상세 묶음을 확인해요. */
+// 계약 예시(contracts/examples/extraction.completed.json)를 저장하고 상세 묶음을 확인해요
 class NoticeDetailApiTest {
 
   private final NoticeApiFixture f = new NoticeApiFixture();
@@ -55,17 +54,14 @@ class NoticeDetailApiTest {
         .andExpect(jsonPath("$.unitTypes[0].depositWon").value(1000000))
         .andExpect(jsonPath("$.unitTypes[0].rentWon").value(100000))
         .andExpect(jsonPath("$.unitTypes[0].supplyCount").value(1))
-        .andExpect(
-            jsonPath("$.unitTypes[0].evidence[0].documentName").value("housing.synthetic.txt"))
+        .andExpect(jsonPath("$.unitTypes[0].evidence[0].documentName").value("housing.synthetic.txt"))
         .andExpect(jsonPath("$.schedules[0].evidence[0].quote").value(startsWith("테스트 전용 가상 공고")))
         .andExpect(jsonPath("$.schedules[0].evidence[0].page").doesNotExist())
         .andExpect(jsonPath("$.conditions[0].evidence.length()").value(1))
         .andExpect(jsonPath("$.conditions.length()").value(3))
         .andExpect(jsonPath("$.conditions[0].category").value("AGE"))
-        .andExpect(
-            jsonPath("$.conditions[0].originalText").value("공고일 만 19세 이상 39세 이하이며 무주택 가구여야 합니다."))
-        .andExpect(
-            jsonPath("$.files[0].url").value("https://example.org/documents/housing.synthetic.txt"))
+        .andExpect(jsonPath("$.conditions[0].originalText").value("공고일 만 19세 이상 39세 이하이며 무주택 가구여야 합니다."))
+        .andExpect(jsonPath("$.files[0].url").value("https://example.org/documents/housing.synthetic.txt"))
         .andExpect(jsonPath("$.hasUnits").value(true))
         .andExpect(jsonPath("$.version").value(1))
         .andExpect(jsonPath("$.reviewed").value(false))
@@ -76,15 +72,13 @@ class NoticeDetailApiTest {
   void hiddenUnpublishedAndUnknownNoticesAreNotFound() throws Exception {
     UUID hidden = f.notice(p -> {});
     f.jdbc.update("update notice.notices set hidden = true where id = ?", hidden);
+
     UUID inReview = f.notice(p -> p.put("reviewStatus", "IN_REVIEW"));
 
     for (UUID id : new UUID[] {hidden, inReview, UUID.randomUUID()}) {
-      mvc.perform(get("/api/v1/notices/{id}", id))
-          .andExpect(status().isNotFound())
-          .andExpect(jsonPath("$.code").value("NOTICE_NOT_FOUND"));
+      mvc.perform(get("/api/v1/notices/{id}", id)).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOTICE_NOT_FOUND"));
     }
-    mvc.perform(get("/api/v1/notices/not-a-uuid"))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+    mvc.perform(get("/api/v1/notices/not-a-uuid")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
   }
 }

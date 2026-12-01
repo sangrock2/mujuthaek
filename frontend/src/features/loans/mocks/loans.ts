@@ -1,9 +1,9 @@
-// 화면용 예시 데이터 (목업 모드). 실제 결과는 API(POST /eligibility/loans/evaluate)에서 받아요.
+// 화면용 예시 데이터 (목업 모드). 실제 결과는 API(POST /eligibility/loans/evaluate)에서 받아요
 // 예시 결과는 「만 29세 미혼 · 1인 세대 · 세대원 모두 무주택 · 연소득 5천만 원 이하 · 순자산 기준 이하」로 판정한 모양이고,
 // 상품 이름 · 한도 · 금리 · 원문 주소는 백엔드 loan_rules 마이그레이션 값을 옮겼어요. 목업에서는 넣은 값과 상관없이 이 결과를 보여 줘요
 import type { LoanForm, LoanItem, LoanResult } from "@/features/loans/loan";
 
-/** 저장한 조건이 없을 때 목업 모드에서 미리 채우는 예시 (금액은 채우지 않아요) */
+// 저장한 조건이 없을 때 목업 모드에서 미리 채우는 예시 (금액은 채우지 않아요)
 export const loanExample: LoanForm = {
   birthDate: "1997-03-15",
   marital: "SINGLE",
@@ -125,7 +125,7 @@ const items: LoanItem[] = [
   }),
 ];
 
-/** 예시 결과. asOf는 부를 때 오늘로 바꿔요 */
+// 예시 결과. asOf는 부를 때 오늘로 바꿔요
 export const loanResultExample = (asOf: string): LoanResult => ({
   asOf,
   counts: { eligible: 4, needsInput: 1, ineligible: 5 },

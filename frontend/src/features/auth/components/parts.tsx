@@ -13,7 +13,7 @@ import {
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
 
-/** PC 인증 화면 헤더: 로고 + 오른쪽 */
+// PC 인증 화면 헤더: 로고 + 오른쪽
 export function AuthWebHeader({ right }: { right?: React.ReactNode }) {
   return (
     <header className="border-line bg-surface border-b border-solid">
@@ -32,13 +32,13 @@ export function AuthWebHeader({ right }: { right?: React.ReactNode }) {
   );
 }
 
-/** 간편 로그인 버튼 (로고 없이 색만). 누르면 백엔드 로그인 시작 주소로 가요 */
+// 간편 로그인 버튼 (로고 없이 색만). 누르면 백엔드 로그인 시작 주소로 가요
 export function SocialButtons({
   suffix = "",
   className,
   buttonClassName,
 }: {
-  /** 버튼 이름 뒤에 붙일 말 (예: "로 계속하기") */
+  // 버튼 이름 뒤에 붙일 말 (예: "로 계속하기")
   suffix?: string;
   className?: string;
   buttonClassName?: string;
@@ -48,6 +48,7 @@ export function SocialButtons({
     naver: "bg-naver-bg text-naver-text hover:text-naver-text",
     google: "border border-solid border-line bg-surface text-text hover:text-text",
   };
+
   return (
     <div className={className}>
       {socialProviders.map((p) => (
@@ -68,10 +69,14 @@ export function SocialButtons({
   );
 }
 
-/** 로그인 실패 안내 (백엔드가 /login?error=social&reason=…로 돌려보내요) */
+// 로그인 실패 안내 (백엔드가 /login?error=social&reason=…로 돌려보내요)
 export function LoginError() {
   const params = useSearchParams();
-  if (params.get("error") !== "social") return null;
+
+  if (params.get("error") !== "social") {
+    return null;
+  }
+
   return (
     <p
       role="alert"
@@ -82,7 +87,7 @@ export function LoginError() {
   );
 }
 
-/** 체크 상자 모양 (24px, 둥글기 7) */
+// 체크 상자 모양 (24px, 둥글기 7)
 export function CheckBox({ checked }: { checked: boolean }) {
   return (
     <span
@@ -96,7 +101,7 @@ export function CheckBox({ checked }: { checked: boolean }) {
   );
 }
 
-/** 라디오 점 (22px) */
+// 라디오 점 (22px)
 export function RadioDot({ checked }: { checked: boolean }) {
   return (
     <span
@@ -108,7 +113,7 @@ export function RadioDot({ checked }: { checked: boolean }) {
   );
 }
 
-/** 단계 표시 막대 */
+// 단계 표시 막대
 export function StepDots({
   step,
   labels,
@@ -141,7 +146,7 @@ export function StepDots({
   );
 }
 
-/** 약관 링크 안내 (로그인 아래) */
+// 약관 링크 안내 (로그인 아래)
 export function LegalNote() {
   return (
     <span className="text-text-tertiary text-center text-[13px] leading-[1.6]">

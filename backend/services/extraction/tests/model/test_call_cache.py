@@ -104,8 +104,10 @@ def test_incomplete_or_invalid_answers_are_not_stored(answer):
 
 def test_errors_are_not_stored_and_propagate():
     inner, model = cached({"structure": [ModelError("HTTP 500", transient=True), '{"a": "x"}']})
+
     with pytest.raises(ModelError):
         model.complete(REQUEST)
+
     assert model.complete(REQUEST).cache_hit is False and len(inner.requests) == 2
 
 
@@ -211,8 +213,10 @@ def test_budget_counts_spend_of_earlier_attempts():
     exhausted = Budget("gpt-6-luna", 0.5, prior_usd=0.5 - worst / 2)
     assert not exhausted.allow(request)
     inner = RecordedModel({"structure": ['{"a": "x"}']})
+
     with pytest.raises(ModelError, match="비용 상한") as error:
         BudgetedModel(inner, exhausted).complete(request)
+
     assert error.value.code == "BUDGET" and inner.requests == []
 
 

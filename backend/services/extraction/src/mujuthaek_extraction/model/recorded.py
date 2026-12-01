@@ -25,11 +25,16 @@ class RecordedModel:
         with self._lock:
             self.requests.append(request)
             queue = self._script[request.call_name]
+
             if not queue:
                 raise AssertionError(f"녹화된 응답이 없는 호출입니다: {request.call_name}")
+
             item = queue.popleft()
+
         if isinstance(item, ModelError):
             raise item
+
         if isinstance(item, str):
             return ModelResponse(raw_text=item, model_id=self.model_id, stop_reason=StopReason.END)
+
         return item

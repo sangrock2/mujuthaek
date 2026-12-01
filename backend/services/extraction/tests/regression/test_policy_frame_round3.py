@@ -46,6 +46,7 @@ def undated(conditions, extra="", **fields):
     payload = tour() | {"text": SPACE_TEXT + extra, "record": {}}
     made = space_frame(payload, reading(answer(conditions, **(NO_DATE | LOCATED | fields))), REGIONS, today=TODAY)
     assert made is not None and frame_errors(made) == []
+
     return payload, made
 
 
@@ -72,11 +73,14 @@ def test_space_notice_without_any_date_uses_the_judging_date_and_holds_date_depe
     [note] = [n for n in made["notes"] if n["text"].startswith(JUDGING_DATE_NOTE)]
     assert note["kind"] == "OTHER" and "2026-11-05" in note["text"] and uses_judging_date(made)
     age, years, closed, arrears = made["common"]
+
     for held in (age, years, closed):
         assert held["inReview"] and NO_REFERENCE_DATE in held["reviewReason"]
+
     assert closed["kind"] == "BUSINESS_REGISTRATION" and closed["closedWithinYears"] == 2
     assert not arrears["inReview"]  # 기준일과 상관없는 조건은 그대로
     completed = policy_completed_payload(payload, made, REGIONS, reading(answer(conditions, **(NO_DATE | LOCATED))))
+
     # 일부 조건만 확인 필요: 틀은 쓰고(PARTIALLY_PASSED) 그 조건만 판정에서 확인 필요로(사용자 결정 2026-10-23)
     assert completed["reviewStatus"] == "PARTIALLY_PASSED" and completed["regionCodes"] == ["41590"]
 
@@ -86,6 +90,7 @@ def test_judging_date_frame_is_partially_passed_even_without_date_conditions():
     payload, made = undated([arrears], "- 국세 체납자는 신청 불가\n")
     assert not any(c["inReview"] for c in everything(made))
     assert policy_completed_payload(payload, made, REGIONS, reading(answer([arrears], **(NO_DATE | LOCATED))))["reviewStatus"] == "PARTIALLY_PASSED"
+
     # 기준일이 있는 같은 공고는 자동 통과
     dated = space_frame(payload, reading(answer([arrears], **LOCATED)), REGIONS, today=TODAY)
     assert dated["referenceDate"] == "2026-10-07" and not uses_judging_date(dated)
@@ -100,10 +105,12 @@ def test_judging_date_defaults_to_the_korean_date_now():
 def test_dates_the_ai_claimed_but_could_not_be_verified_still_send_nothing_with_a_precise_reason():
     claimed = answer([], announcedOn={"date": "2026-10-09", "quote": "2026년 10월 07일"}, referenceRule="NONE")
     explicit = answer([], referenceRule="EXPLICIT", referenceDate={"date": None, "quote": None}, announcedOn={"date": None, "quote": None})
+
     for made in (claimed, explicit):
         # 온통청년처럼 구간 칸 규칙이 없는 출처(K-Startup이면 게시일 줄로 규칙 틀을 만듦)
         frame, reason = policy_frame_with_reason(tour() | {"text": SPACE_TEXT, "provider": "YOUTHCENTER"}, reading(made), REGIONS, today=TODAY)
         assert frame is None and reason.startswith(DATE_UNVERIFIED)
+
     # 틀은 만들었는데 지역(공간 위치)을 정하지 못함
     lost = tour() | {"text": SPACE_TEXT, "regionScope": "UNKNOWN", "regionNames": [], "regionCodes": []}
     frame = policy_frame(lost, reading(answer([], **NO_DATE)), REGIONS, today=TODAY)
@@ -114,8 +121,10 @@ def test_dates_the_ai_claimed_but_could_not_be_verified_still_send_nothing_with_
 def test_worker_logs_why_a_policy_was_not_sent(caplog):
     lost = tour() | {"text": SPACE_TEXT, "regionScope": "UNKNOWN", "regionNames": [], "regionCodes": []}
     model = RecordedModel({CALL_NAME: [json.dumps(answer([], **NO_DATE))]})
+
     with caplog.at_level(logging.INFO, logger="mujuthaek_extraction.worker"):
         assert judge_policy(FakeStore(), {"eventId": "01a16146-b9b3-704f-8da4-54c2dcfa1003", "payload": lost}, model, REGIONS) is None
+
     assert [r.reason for r in caplog.records if hasattr(r, "reason")] == [REGION_UNDECIDED]
 
 
@@ -124,6 +133,7 @@ def test_worker_logs_why_a_policy_was_not_sent(caplog):
 
 def test_prompt_v7_reads_criteria_sentences_and_target_cases_as_conditions_and_groups():
     assert PROMPT_VERSION == "policy/v8"
+
     for rule in ("소득·자산 기준 적용", "「예비창업자의 경우 …」「법인인 경우 …」", "두고자 하는", "질문만 읽고 답할 수 있게", "대상군을 이름으로 지목할 때만"):
         assert rule in SYSTEM
 
@@ -137,6 +147,7 @@ def test_place_the_applicant_intends_to_use_becomes_an_obligation_note_not_a_reg
     assert not [c for c in everything(made) if c["kind"] == "REGION"]
     [note] = [n for n in made["notes"] if quote in n["text"]]
     assert note["kind"] == "OBLIGATION" and note["quote"] == quote and "입주 뒤 의무일 수 있어" in note["text"]
+
     # 「입주 후 전입」도 같음
     after = "입주 후 화성시로 전입하는 자"
     assert not [
@@ -158,6 +169,7 @@ def test_region_with_only_move_words_or_inside_a_path_is_held_with_the_real_reas
     [either] = frame_of(paths, f"- {intent}\n")["common"]
     region = either["options"][0]["criteria"][0]
     assert region["inReview"] and INTENT_REGION in region["reviewReason"]
+
     # 지금 있는 곳 요건은 그대로 확정, 상위 지역 이름이 근거 문장에 없으면 그 이름을 사유에 적음
     now = "화성시에 사업장이 있는 기업"
     [kept] = frame_of([condition("REGION", now, regionNames=["화성시"], regionBasis="BUSINESS_SITE")], f"- {now}\n")["common"]
@@ -206,16 +218,20 @@ def test_exclusion_side_example_lists_stay_confirmed_consistently():
         "- 별난 업종\n- 기타 부적합하다고 인정되는 경우\n"
     )
     noise = condition("OTHER", "소음, 진동, 매연 등 공해를 일으키는 업종", question="공해를 일으키는 업종인가요?", metWhen="NO")
+
     for defined in (True, False, None):
         assert not frame_of([noise | {"defined": defined}], text)["common"][0]["inReview"]
+
     law = condition("OTHER", "「가상법 시행령」 제4조에 따른 제외 업종(숙박업, 주점업 등)", question="지원 제외 업종에 해당하나요?", metWhen="NO")
     [listed] = frame_of([law], text)["common"]
     assert not listed["inReview"] and listed["question"] == "지원 제외 업종에 해당하나요? (원문 목록: 숙박업, 주점업 등)"
+
     # 예시 없는 제외 쪽은 AI의 정의 없음을 따름, 법령만 있으면 확인 필요
     odd = condition("OTHER", "별난 업종", question="별난 업종인가요?", metWhen="NO", defined=False)
     assert UNDEFINED in frame_of([odd], text)["common"][0]["reviewReason"]
     bare = condition("OTHER", "「가상법 시행령」 제4조에 따른 제외 업종", question="제외 업종인가요?", metWhen="NO")
     assert LAW_SCOPE in frame_of([bare], text + "- 「가상법 시행령」 제4조에 따른 제외 업종\n")["common"][0]["reviewReason"]
+
     # 「부적합」은 제외 쪽 문장이라 심사 판단 규칙으로 잡지 않음
     unfit = condition("OTHER", "기타 부적합하다고 인정되는 경우", question="부적합하다고 인정되는 경우인가요?", metWhen="NO")
     assert not frame_of([unfit], text)["common"][0]["inReview"]
@@ -259,13 +275,16 @@ def test_list_only_age_is_handled_one_way_from_the_list_information():
     record = {"biz_trgt_age": "만 20세 이상 ~ 만 39세 이하"}
     line = "대상 연령: 만 20세 이상 ~ 만 39세 이하\n"
     meta_age = condition("AGE", "만 20세 이상 ~ 만 39세 이하", minAge=20)
+
     for conditions in ([meta_age], []):  # AI가 목록 칸으로 나이를 만들었든 안 만들었든 같은 결과
         [age] = frame_of(conditions, line, record=record)["common"]
         assert (age["minAge"], age["maxAge"], age["inReview"]) == (20, 39, True) and META_ONLY in age["reviewReason"]
         assert age["quote"] == line.strip()
+
     # 세 구간 모두(제한 없음)면 나이 조건 없음
     every = {"biz_trgt_age": "만 20세 미만, 만 20세 이상 ~ 만 39세 이하, 만 40세 이상"}
     assert frame_of([meta_age], "대상 연령: " + every["biz_trgt_age"] + "\n", record=every)["common"] == []
+
     # 본문 나이가 있으면 목록 정보로 나이를 더하지 않음
     body = "- 만 19세 이상 만 34세 이하인 자\n"
     [own] = frame_of([condition("AGE", "만 19세 이상 만 34세 이하인 자", minAge=19, maxAge=34)], line + body, record=record)["common"]
@@ -279,6 +298,7 @@ def test_youth_center_age_fields_make_one_held_age_and_no_limit_makes_none():
     [age] = frame_of(ai_ages, lines + "- 15일 이내 사업자 등록\n", record=record)["common"]
     assert (age["minAge"], age["maxAge"], age["inReview"]) == (15, 39, True) and META_ONLY in age["reviewReason"]
     assert age["quote"] == lines.strip()  # 최소·최대 두 줄 그대로
+
     # 제한 여부가 「제한 없음」(N)인데 나이 값이 있으면 버리지 않고 확인 필요 나이로(사용자 결정 2026-10-23, 4차)
     [loose] = frame_of(ai_ages, lines, record=record | {"sprtTrgtAgeLmtYn": "N"})["common"]
     assert (loose["minAge"], loose["maxAge"], loose["inReview"]) == (15, 39, True) and AGE_FLAG_CONFLICT in loose["reviewReason"]
@@ -304,6 +324,7 @@ def test_list_on_the_next_bracket_line_counts_for_questions_and_examples():
     law = condition("OTHER", "￭ 가상법 시행령 제4조에서 정하는 지원 제외 업종", question="지원 제외 업종에 해당하나요?", metWhen="NO")
     [asked] = frame_of([law], text)["common"]
     assert not asked["inReview"] and asked["question"].endswith("(원문 목록: 숙박업, 주점업, 부동산업 등)")
+
     # 글머리표(「·」)는 예시 목록이 아님: 법령만 있으면 확인 필요
     bare = condition("OTHER", "· 가상법 시행령 제4조의 지원에서 제외되는 업종 불가", question="제외 업종인가요?", metWhen="NO")
     held = frame_of([bare], "신청자격 제한\n· 가상법 시행령 제4조의 지원에서 제외되는 업종 불가\n")["common"][0]
@@ -317,6 +338,7 @@ def test_income_criteria_written_only_as_a_note_become_a_held_question():
     [asked] = made["common"]
     assert asked["question"] == "공고에 적힌 소득·자산 기준을 충족하나요?" and asked["inReview"] and asked["quote"] == quote
     assert [n["text"] for n in made["notes"]] == [note["text"]]  # 안내는 그대로
+
     # 기준이 없다는 안내, 이미 소득 조건이 있으면 더하지 않음
     none = note | {"text": "소득 기준 없음", "quote": "소득 기준 없음"}
     assert frame_of([], "- 소득 기준 없음\n", notes=[none])["common"] == []

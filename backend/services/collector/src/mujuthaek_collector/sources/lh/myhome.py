@@ -25,17 +25,22 @@ class MyHomeApiError(Exception):
 
 def _body(data: Any) -> dict[str, Any]:
     response = data.get("response") if isinstance(data, dict) else None
+
     if not isinstance(response, dict):
         raise MyHomeApiError(f"마이홈 API 응답 형식이 다름: {str(data)[:300]}")
+
     header = response.get("header") or {}
+
     if header.get("resultCode") != "00":
         raise MyHomeApiError(f"마이홈 API 오류 응답: {header}")
+
     return response.get("body") or {}
 
 
 def items(data: Any) -> list[dict[str, Any]]:
     """응답의 공고 줄. 한 줄뿐이면 목록이 아니라 객체로 올 수 있다."""
     found = _body(data).get("item") or []
+
     return found if isinstance(found, list) else [found]
 
 
@@ -45,8 +50,10 @@ def total_count(data: Any) -> int:
 
 def lh_notice_id(item: dict[str, Any]) -> str | None:
     """LH 공고 줄이면 LH 공고 ID(PAN_ID). 마이홈 url의 panId가 LH 공고 ID다."""
+
     if item.get("suplyInsttNm") != config.MYHOME_LH_ORG:
         return None
+
     return (parse_qs(urlsplit(item.get("url") or "").query).get("panId") or [None])[0]
 
 
@@ -65,14 +72,18 @@ class MyHomeApi:
         url = f"{config.MYHOME_URL}/{config.MYHOME_LISTS[kind]}"
         pages: list[RawResponse] = []
         seen = 0
+
         for page in range(1, config.MAX_LIST_PAGES + 1):
             try:
                 raw = fetch_json(self.client, f"myhome-{kind}", url, self._key, {"numOfRows": config.MYHOME_PAGE_SIZE, "pageNo": page})
             except NotJson as error:
                 raise MyHomeApiError(str(error)) from None
+
             rows = items(raw.body)
             pages.append(raw)
             seen += len(rows)
+
             if not rows or seen >= total_count(raw.body):
                 break
+
         return pages

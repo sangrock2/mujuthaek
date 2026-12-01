@@ -1,26 +1,19 @@
 package kr.mujuthaek.api.area.repository;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.common.event.NoticeLocationsChanged;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.*;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 공고 공개와 같은 트랜잭션으로 기록하는 위치 대기열. */
+// 공고 공개와 같은 트랜잭션으로 기록하는 위치 대기열
+@RequiredArgsConstructor
 @Repository
 public class NoticeLocationJobs {
   private final JdbcTemplate jdbc;
   private final JsonMapper json;
-
-  public NoticeLocationJobs(JdbcTemplate jdbc, JsonMapper json) {
-    this.jdbc = jdbc;
-    this.json = json;
-  }
 
   public record Job(NoticeLocationsChanged event, UUID token) {}
 
@@ -39,14 +32,15 @@ public class NoticeLocationJobs {
         """,
         event.noticeId(),
         event.noticeVersion(),
-        json.writeValueAsString(event.locations()));
+        json.writeValueAsString(event.locations())
+    );
   }
 
   public Optional<Job> claim() {
     UUID token = UUID.randomUUID();
-    return jdbc
-        .query(
-            """
+
+    return jdbc.query(
+        """
             with due as (
               select notice_id from area.notice_location_jobs
               where finished_at is null and failures < 5 and run_at <= now()
@@ -57,51 +51,51 @@ public class NoticeLocationJobs {
               from due where job.notice_id = due.notice_id
             returning job.notice_id, notice_version, locations::text
             """,
-            (rs, index) ->
-                new Job(
-                    new NoticeLocationsChanged(
-                        rs.getObject("notice_id", UUID.class),
-                        rs.getInt("notice_version"),
-                        List.copyOf(
-                            Arrays.asList(
-                                json.readValue(
-                                    rs.getString("locations"),
-                                    NoticeLocationsChanged.Location[].class)))),
-                    token),
-            token)
-        .stream()
+        (rs, index) -> new Job(
+            new NoticeLocationsChanged(
+                rs.getObject("notice_id", UUID.class),
+                rs.getInt("notice_version"),
+                List.copyOf(Arrays.asList(json.readValue(rs.getString("locations"), NoticeLocationsChanged.Location[].class)))
+            ),
+            token
+        ),
+        token
+    ).stream()
         .findFirst();
   }
 
-  /** 외부 조회 사이에 소유권을 연장합니다. 새 공고 버전이 등록되면 이전 작업은 멈춥니다. */
+  // 외부 조회 사이에 소유권을 연장합니다. 새 공고 버전이 등록되면 이전 작업은 멈춥니다
   public boolean renew(Job job) {
     return jdbc.update(
-            "update area.notice_location_jobs set run_at = now() + interval '5 minutes'"
-                + " where notice_id = ? and claim_token = ?",
-            job.event().noticeId(),
-            job.token())
+        "update area.notice_location_jobs set run_at = now() + interval '5 minutes'"
+            + " where notice_id = ? and claim_token = ?",
+        job.event().noticeId(),
+        job.token()
+    )
         == 1;
   }
 
-  /** 공고 갱신과 순서가 같도록 공고 행을 먼저 잠급니다. 외부 호출이 없는 저장 단계에서만 부릅니다. */
+  // 공고 갱신과 순서가 같도록 공고 행을 먼저 잠급니다. 외부 호출이 없는 저장 단계에서만 부릅니다
   @Transactional(propagation = Propagation.MANDATORY)
   public boolean lockCurrent(Job job) {
-    boolean current =
-        jdbc.query(
-            """
+    boolean current = jdbc.query(
+        """
         select 1 from notice.notices
         where id = ? and current_version = ? and not hidden and merged_into is null
         for update
         """,
-            rs -> (Boolean) rs.next(),
-            job.event().noticeId(),
-            job.event().noticeVersion());
+        rs -> (Boolean) rs.next(),
+        job.event().noticeId(),
+        job.event().noticeVersion()
+    );
+
     return current
         && jdbc.query(
             "select 1 from area.notice_location_jobs where notice_id = ? and claim_token = ? for update",
             rs -> (Boolean) rs.next(),
             job.event().noticeId(),
-            job.token());
+            job.token()
+        );
   }
 
   public void finish(Job job) {
@@ -109,7 +103,8 @@ public class NoticeLocationJobs {
         "update area.notice_location_jobs set finished_at = now(), claim_token = null, last_error = null"
             + " where notice_id = ? and claim_token = ?",
         job.event().noticeId(),
-        job.token());
+        job.token()
+    );
   }
 
   public int retry(Job job, String error) {
@@ -124,6 +119,7 @@ public class NoticeLocationJobs {
         rs -> rs.next() ? rs.getInt(1) : 0,
         error,
         job.event().noticeId(),
-        job.token());
+        job.token()
+    );
   }
 }

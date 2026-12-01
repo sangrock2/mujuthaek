@@ -1,4 +1,4 @@
-// 화면용 예시 데이터 (디자인 WebHome · MHome). 실제 값은 API에서 받아요.
+// 화면용 예시 데이터 (디자인 WebHome · MHome). 실제 값은 API에서 받아요
 import type { Verdict } from "@/shared/ui/Badge";
 
 export type HomeNewsKind = "notice" | "policy" | "correction";
@@ -16,7 +16,7 @@ export type HomeDeadline = { id: string; title: string; meta: string; dday: numb
 
 export type HomeSummary = {
   homes: { count: number; newThisWeek: number; closingSoon: number };
-  /** 혜택 요약. 받기 전이면 null */
+  // 혜택 요약. 받기 전이면 null
   benefits: { yearlyAmount: string; count: number; needCheck: number } | null;
   news: HomeNewsItem[];
   deadlines: HomeDeadline[];

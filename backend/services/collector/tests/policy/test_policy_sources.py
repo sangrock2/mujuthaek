@@ -81,6 +81,7 @@ def test_gov24_view_count_is_not_part_of_the_content():
 def test_gov24_key_error_blocks():
     with pytest.raises(BlockedError):
         Gov24Source("KEY").parse_list(s.GOV24_KEY_ERROR)
+
     with pytest.raises(ParseError):
         Gov24Source("KEY").parse_list("<html>점검 중</html>")
 
@@ -100,6 +101,7 @@ def test_bokjiro_central_reads_forms_from_api():
     assert detail.detail_url.endswith("wlfareInfoId=WLF00001188&wlfareInfoReldBztpCd=01")
     assert "선정 기준: 소득·자산 기준 충족" in source.body_text(detail.record)
     assert "4021" not in source.body_text(detail.record)  # 조회수
+
     # 상세 링크가 http(s) 공개 주소가 아니면 복지로 화면 주소를 만들어 써요(2026-11-16 보안 감사 L-4)
     scripted = s.BOKJIRO_CENTRAL_DETAIL.replace("https://www.bokjiro.go.kr/ssis-tbu/", "javascript:alert(1)//")
     fallback = source.parse_detail(page.items[0], [scripted])
@@ -166,6 +168,7 @@ def test_youth_list_by_category():
 def test_youth_error_code():
     with pytest.raises(BlockedError):
         YouthSource("KEY").parse_list('{"resultCode": 401, "resultMessage": "인증키가 유효하지 않습니다"}')
+
     with pytest.raises(ParseError):
         YouthSource("KEY").parse_list('{"resultCode": 500, "resultMessage": "서버 오류"}')
 
@@ -324,6 +327,7 @@ def test_bizinfo_region(title, agency, expected):
 def test_bizinfo_error_response():
     with pytest.raises(BlockedError):
         BizinfoSource("KEY").parse_list('{"reqErr": "등록되지 않은 인증키입니다"}')
+
     with pytest.raises(ParseError):
         BizinfoSource("KEY").parse_list('{"result": "점검 중"}')
 
@@ -457,10 +461,12 @@ def test_origin_page_reading_stays_fast_on_hostile_pages():
         "nested cells": "".join(f'<div><a href="/board/download.do?fileId={i}" title="받기"></a>' for i in range(4000)) + "</div>" * 4000,
         "links under a deep chain": "<b>" * 4000 + "".join(f'<a href="/board/download.do?fileId={i}" title="받기"></a>' for i in range(4000)) + "</b>" * 4000,
     }
+
     for name, html in hostile.items():
         started = time.perf_counter()
         assert file_links(html, page) == [], name
         assert time.perf_counter() - started < 1, name
+
     for depth in (400, 2000):
         html = "<html><body>" + ("<div>" + "가" * 210) * depth + "</div>" * depth + "</body></html>"
         started = time.perf_counter()

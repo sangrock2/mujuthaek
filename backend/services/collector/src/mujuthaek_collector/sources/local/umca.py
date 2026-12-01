@@ -35,13 +35,18 @@ class UmcaSource(Source):
 
     def parse_list(self, board: Board, body: str, page_url: str) -> list[ListItem]:
         doc = soup(body)
+
         if doc.find("table") is None:
             raise ParseError("울산 목록 표를 찾지 못했어요")
+
         items = []
+
         for tr in doc.find_all("tr"):
             anchor = tr.find("a", href=re.compile(r"view\.do\?.*dataId=\d+"))
+
             if anchor is None:
                 continue
+
             data_id = query_of(anchor["href"])["dataId"]
             found = re.search(r"\d{4}-\d{2}-\d{2}", text_of(tr))
             items.append(
@@ -56,29 +61,40 @@ class UmcaSource(Source):
                     meta={"첨부": [img["alt"] for img in tr.select("img[alt]") if re.search(r"\.[A-Za-z0-9]{2,5}$", img["alt"])]},
                 )
             )
+
         return items
 
     def parse_detail(self, item: ListItem, body: str) -> Detail:
         doc = soup(body)
         table = doc.select_one('table[class*="tbl_bd_view"]')
+
         if table is None:
             raise ParseError(f"울산 상세 표(table.tbl_bd_view)를 찾지 못했어요: {item.post_key}")
+
         meta = {}
+
         for th in table.select('th[scope="row"]'):
             label = text_of(th)
+
             if label not in ("첨부파일", "조회수"):
                 meta[label] = text_of(th.find_next_sibling("td"))
+
         files = []
+
         for node in table.find_all(["a", "button"]):
             script = (node.get("onclick") or "") + " " + (node.get("href") or "")
             args = js_args(script, "HHBbs.DownFile")
+
             if not args or len(args) < 4:
                 continue
+
             context, bbs_id, file_id, sn = args[:4]
             name = SIZE_SUFFIX.sub("", text_of(node)).strip()
             url = f"{BASE}{context}/bbs/FileDown.do?" + urllib.parse.urlencode({"bbsId": bbs_id, "atchFileId": file_id, "fileSn": sn})
             files.append(FileRef(name, url, len(files)))
+
         bodies = table.select('td[colspan="2"]')
+
         return Detail(
             title=meta.get("제목") or item.title,
             body_text=body_text(bodies[-1]) if bodies else "",

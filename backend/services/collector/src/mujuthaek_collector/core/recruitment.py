@@ -31,16 +31,20 @@ def is_closed(status: str | None, deadline: date | None, today: date) -> bool:
 def confirmed(title: str, status: str | None, deadline: date | None, today: date) -> bool:
     if is_closed(status, deadline, today) or _STOPPED_TITLE.search(title):
         return False
+
     return deadline is not None or normalize_status(status) in _OPEN or bool(_ROLLING.search(title))
 
 
 def _date(match: re.Match[str], year: int | None) -> date | None:
     if match["year"]:
         year = int(match["year"])
+
         if year < 100:
             year += 2000
+
     if year is None:
         return None
+
     try:
         return date(year, int(match["month"]), int(match["day"]))
     except ValueError:
@@ -50,27 +54,39 @@ def _date(match: re.Match[str], year: int | None) -> date | None:
 def application_deadline(*texts: str | None) -> date | None:
     """Read dates next to application headings, excluding unrelated dates elsewhere in a document."""
     deadlines = []
+
     for text in texts:
         lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+
         for idx, line in enumerate(lines):
             label = _LABEL.match(line.lstrip("■□▪•- *"))
+
             if label is None:
                 continue
+
             suffix = label.string[label.end() :].lstrip(" :：|")
+
             if not suffix and idx + 1 < len(lines):
                 suffix = lines[idx + 1]
+
             if not (start_match := _DATE.match(suffix)) or (start := _date(start_match, None)) is None:
                 continue
+
             if not (separator := _RANGE.search(suffix, start_match.end())):
-                # A second date with no clear range delimiter is ambiguous.
+                # A second date with no clear range delimiter is ambiguous
                 if not _DATE.search(suffix, start_match.end()):
                     deadlines.append(start)
+
                 continue
+
             stop_match = _DATE.search(suffix, separator.end())
+
             if stop_match is None or (stop := _date(stop_match, start.year)) is None:
                 continue
+
             if stop >= start:
                 deadlines.append(stop)
             elif stop_match["year"] is None and start.month == 12 and stop.month == 1:
                 deadlines.append(stop.replace(year=start.year + 1))
+
     return max(deadlines, default=None)

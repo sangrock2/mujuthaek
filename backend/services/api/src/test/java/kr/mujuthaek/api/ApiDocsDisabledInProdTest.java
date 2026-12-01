@@ -14,8 +14,8 @@ import org.springframework.test.web.servlet.MockMvc;
 // 운영(prod 프로필)은 API 문서(스웨거)를 꺼요. 관리자 API 구조까지 밖에 보이지 않게요. 개발 서버는 API_DOCS_ENABLED=true로 켜요
 @SpringBootTest(
     properties = {
-      "spring.rabbitmq.listener.simple.auto-startup=false",
-      "app.jwt.secret=test-only-jwt-secret-0123456789-abcdefghij" // 운영 설정은 JWT_SECRET이 꼭 있어야 해요
+        "spring.rabbitmq.listener.simple.auto-startup=false",
+        "app.jwt.secret=test-only-jwt-secret-0123456789-abcdefghij" // 운영 설정은 JWT_SECRET이 꼭 있어야 해요
     })
 @ActiveProfiles("prod")
 @AutoConfigureMockMvc

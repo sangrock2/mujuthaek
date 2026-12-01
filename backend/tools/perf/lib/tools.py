@@ -23,16 +23,20 @@ API = 'job="api",uri!~"/actuator.*"'
 TYPES = ["lookup", "search", "judge"]
 TYPE_KO = {"lookup": "조회", "search": "검색", "judge": "판정"}
 STAGE_SECONDS = {"stress": 180, "breakpoint": 120}
+
 # config.js의 p95 기준(초)
 P95_LIMIT = {"lookup": 0.2, "search": 0.5, "judge": 1.0}
 
 
 def prom(path, **params):
     url = f"{PROM}/api/v1/{path}?{urllib.parse.urlencode(params)}"
+
     with urllib.request.urlopen(url, timeout=60) as r:
         body = json.load(r)
+
     if body.get("status") != "success":
         raise RuntimeError(body)
+
     return body["data"]["result"]
 
 
@@ -50,6 +54,7 @@ def num(v):
         f = float(v)
     except (TypeError, ValueError):
         return None
+
     return None if f != f else f  # NaN → None
 
 
@@ -73,9 +78,11 @@ def export_prom(out, start, end):
     )
 
     rows = []
+
     for key, n in count.items():
         if not n:
             continue
+
         rows.append(
             {
                 "method": key[0],
@@ -87,6 +94,7 @@ def export_prom(out, start, end):
                 "errors_5xx": round(errors.get(key) or 0),
             }
         )
+
     rows.sort(key=lambda r: r["p95_ms"] or 0, reverse=True)
     write_csv(out / "server_by_uri.csv", rows, ["method", "uri", "count", "avg_ms", "p95_ms", "p99_ms", "errors_5xx"])
 
@@ -122,29 +130,38 @@ def export_prom(out, start, end):
             for r in instant(f'max_over_time(container_memory_working_set_bytes{{name=~"mujuthaek-.+"}}[{w}])', end)
         },
     }
+
     for r in instant(
         f'max_over_time(sum by (name) (rate(container_cpu_usage_seconds_total{{name=~"mujuthaek-.+"}}[1m])){sub})', end
     ):
         summary["containers"].setdefault(r["metric"].get("name"), {})["cpu_max_cores"] = num(r["value"][1])
+
     if summary["server_rps"] is not None:
         summary["server_rps"] = round(summary["server_rps"] / (end - start), 2)
+
     (out / "server_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
 
     # 대시보드 패널과 같은 쿼리를 15초 간격 CSV로: 이미지 없이도 숫자로 다시 그릴 수 있어요
     ts = out / "timeseries"
     ts.mkdir(exist_ok=True)
+
     for i, (title, _unit, targets) in enumerate(PANELS, start=1):
         rows = []
+
         for expr, legend in targets:
             for r in prom("query_range", query=expr, start=start, end=end, step=15):
                 label = legend
+
                 for k, v in r["metric"].items():
                     label = label.replace("{{" + k + "}}", v)
+
                 for t, v in r["values"]:
                     rows.append({"time": kst(float(t)), "series": label, "value": v})
+
         write_csv(ts / f"{i:02d}.csv", rows, ["time", "series", "value"], title)
 
     meta = json.loads((out / "meta.json").read_text()) if (out / "meta.json").exists() else {}
+
     if meta.get("test") in STAGE_SECONDS:
         export_stages(out, start, end, STAGE_SECONDS[meta["test"]])
 
@@ -153,6 +170,7 @@ def export_stages(out, start, end, step):
     """스트레스·한계 찾기: 단계(3분·2분)마다 RPS·에러율·p95를 한 줄씩. 기준을 처음 넘은 단계가 한계예요."""
     rows = []
     t = start + step
+
     while t <= end + 1:
         w = f"{step}s"
         row = {
@@ -174,16 +192,21 @@ def export_stages(out, start, end, step):
             ),
         }
         over = []
+
         for ty in TYPES:
             v = num(scalar(f'avg_over_time(max(k6_http_req_duration_p95{{type="{ty}"}})[{w}:5s])', t))
             row[f"k6_p95_{ty}_ms"] = ms(v)
+
             if v is not None and v > P95_LIMIT[ty]:
                 over.append(TYPE_KO[ty])
+
         if (row["error_rate"] or 0) >= 0.01:
             over.append("에러율")
+
         row["over"] = "·".join(over)
         rows.append(row)
         t += step
+
     cols = ["stage_end", "vus_max", "rps", "error_rate", "k6_p95_lookup_ms", "k6_p95_search_ms", "k6_p95_judge_ms", "server_p95_ms", "over"]
     write_csv(Path(out) / "stages.csv", rows, cols)
 
@@ -198,11 +221,14 @@ def pgdiff(before, after, out):
 
     b, a = load(before), load(after)
     rows = []
+
     for qid, r in a.items():
         prev = b.get(qid, {})
         calls = int(r["calls"]) - int(prev.get("calls", 0))
+
         if calls <= 0:
             continue
+
         total = float(r["total_ms"]) - float(prev.get("total_ms", 0))
         rows.append(
             {
@@ -215,6 +241,7 @@ def pgdiff(before, after, out):
                 "query": r["query"],
             }
         )
+
     rows.sort(key=lambda r: r["total_ms"], reverse=True)
     write_csv(out, rows[:50], ["total_ms", "calls", "mean_ms", "rows", "blks_read", "queryid", "query"])
 
@@ -230,13 +257,16 @@ def load_result(d):
     uris = read_csv(d / "server_by_uri.csv")
     slow = read_csv(d / "slow_queries.csv")
     stages = read_csv(d / "stages.csv")
+
     return meta, k6, srv, uris, slow, stages
 
 
 def k6v(k6, metric, stat):
     m = k6.get(metric)
+
     if not m:
         return None
+
     return (m.get("values") or m).get(stat)
 
 
@@ -249,6 +279,7 @@ def limit_stage(stages):
     for s in stages:
         if s.get("over"):
             return s
+
     return None
 
 
@@ -260,11 +291,13 @@ def row(d):
     err = k6v(k6, "http_req_failed", "rate")
     bottleneck = ""
     lim = limit_stage(stages)
+
     if meta["test"] == "stress":
         bottleneck = f"한계 VU: {lim['vus_max'] if lim else '넘지 않음'}"
     elif meta["test"] == "breakpoint":
         prev = stages[stages.index(lim) - 1] if lim and stages.index(lim) > 0 else None
         bottleneck = f"최대 RPS: {prev['rps'] if prev else ('-' if lim else '넘지 않음')}"
+
     cells = [
         meta["started_at"][:16].replace("T", " "),
         TEST_KO.get(meta["test"], meta["test"]),
@@ -287,14 +320,18 @@ def compare(da, db):
     ma, ka, sa, ua, qa, sta = load_result(da)
     mb, kb, sb, ub, qb, stb = load_result(db)
     print(f"## {TEST_KO.get(ma['test'], ma['test'])}: {ma.get('api_tag')} → {mb.get('api_tag')}\n")
+
     if mb.get("note"):
         print(f"고친 것: {mb['note']}\n")
+
     print("| 지표 | 전 | 후 | 변화 |\n|---|---|---|---|")
     lines = [("초당 요청(k6)", k6v(ka, "http_reqs", "rate"), k6v(kb, "http_reqs", "rate"), 1)]
+
     for t in TYPES:
         a95, a99 = k6_type(ka, t)
         b95, b99 = k6_type(kb, t)
         lines += [(f"k6 {TYPE_KO[t]} p95 (ms)", a95, b95, 0), (f"k6 {TYPE_KO[t]} p99 (ms)", a99, b99, 0)]
+
     lines += [
         ("에러율 (%)", pct(k6v(ka, "http_req_failed", "rate")), pct(k6v(kb, "http_req_failed", "rate")), 2),
         ("서버 p95 (ms)", sa.get("server_p95_ms"), sb.get("server_p95_ms"), 0),
@@ -307,19 +344,23 @@ def compare(da, db):
         ("DB 커넥션 대기 최대", sa.get("hikari_pending_max"), sb.get("hikari_pending_max"), 0),
     ]
     la, lb = limit_stage(sta), limit_stage(stb)
+
     if ma["test"] == "stress":
         lines.append(("한계 VU", num(la and la["vus_max"]), num(lb and lb["vus_max"]), 0))
+
     for name, a, b, nd in lines:
         print(f"| {name} | {fmt(a, nd)} | {fmt(b, nd)} | {change(a, b)} |")
 
     print("\n### API별 서버 p95 (전 기준 느린 10개)\n\n| API | 전 p95 | 후 p95 | 변화 |\n|---|---|---|---|")
     after = {(u["method"], u["uri"]): u for u in ub}
+
     for u in ua[:10]:
         v = after.get((u["method"], u["uri"]), {})
         print(f"| {u['method']} {u['uri']} | {u['p95_ms']} | {v.get('p95_ms', '-')} | {change(num(u['p95_ms']), num(v.get('p95_ms')))} |")
 
     print("\n### 느린 쿼리 (전 기준 총 시간 상위 5개)\n\n| 쿼리 | 전 평균 ms | 후 평균 ms | 전 호출 | 후 호출 |\n|---|---|---|---|---|")
     after_q = {q["queryid"]: q for q in qb}
+
     for q in qa[:5]:
         v = after_q.get(q["queryid"], {})
         text = q["query"][:80].replace("|", "\\|")
@@ -341,15 +382,19 @@ def pct(v):
 
 def fmt(v, nd=0):
     v = num(v)
+
     if v is None:
         return "-"
+
     return f"{v:.{nd}f}" if nd else f"{round(v)}"
 
 
 def change(a, b):
     a, b = num(a), num(b)
+
     if a is None or b is None or a == 0:
         return "-"
+
     return f"{(b - a) / a * 100:+.0f}%"
 
 
@@ -361,6 +406,7 @@ def write_csv(path, rows, cols, title=None):
     with open(path, "w", newline="") as f:
         if title:
             f.write(f"# {title}\n")
+
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
         w.writerows(rows)
@@ -369,12 +415,14 @@ def write_csv(path, rows, cols, title=None):
 def read_csv(path):
     if not Path(path).exists():
         return []
+
     with open(path, newline="") as f:
         return list(csv.DictReader(f))
 
 
 if __name__ == "__main__":
     cmd, *args = sys.argv[1:] or ["help"]
+
     if cmd == "prom":
         export_prom(args[0], float(args[1]), float(args[2]))
     elif cmd == "pgdiff":

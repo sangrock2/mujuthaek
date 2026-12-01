@@ -27,10 +27,13 @@ def assembled(schedule=None, documents=None, extra=VISIT + "\n" + MAIL):
         {"ref": "visit", "documentId": "text1", "text": VISIT},
         {"ref": "mail", "documentId": "text1", "text": MAIL},
     ]
+
     if schedule is not None:
         part["schedules"].append(schedule)
+
     if documents is not None:
         part["requiredDocuments"] += documents
+
     return assemble([part], dataclasses.replace(source, material=material)), material
 
 
@@ -66,6 +69,7 @@ def visit_schedule(**changes):
         "quoteRefs": ["visit"],
     }
     schedule.update(changes)
+
     return schedule
 
 
@@ -91,6 +95,7 @@ def document(**changes):
         "quoteRefs": ["mail"],
     }
     item.update(changes)
+
     return item
 
 
@@ -106,6 +111,7 @@ def test_verified_place_time_days_and_channels_are_kept():
     assert schedule["dailyHours"] == [{"start": "10:00", "end": "18:00"}] and schedule["breaks"] == [{"start": "12:00", "end": "13:00"}]
     assert schedule["excludedDays"] == ["SAT", "SUN", "HOLIDAY"] and schedule["timeNote"] == "마지막 날은 오후 6시까지예요."
     assert schedule["endsAt"] == {"precision": "MINUTE", "value": "2026-10-06T18:00:00+09:00"}  # 「오후 6시」
+
     # 공고 전체 신청 방법은 신청 일정들의 방법을 정해진 순서로 합칩니다(예시 일정 ONLINE + 현장 ONSITE)
     assert result.candidate["notice"]["applicationChannels"] == ["ONLINE", "ONSITE"]
 
@@ -127,9 +133,11 @@ def test_unverified_values_are_cleared_not_guessed():
     assert kept["dailyHours"] == [] and kept["breaks"] == [{"start": "12:00", "end": "13:00"}]
     assert kept["excludedDays"] == [] and kept["timeNote"] is None
     assert kept["endsAt"] == {"precision": "DAY", "value": "2026-10-06"}  # 근거에 없는 시각은 날짜만 남깁니다
+
     # 층·호만 남은 장소를 뺀 것도 검수 표시를 남겨요(2026-10-26 공통 검사: 예전엔 메모 없이 빠졌음)
     assert len(cleared(result)) == 7
     assert any("층·호(101호)만 남은 접수 장소" in c for c in cleared(result))
+
     # 일정 항목이 아니라 섹션을 가리켜 이 일정이 접수 기간에서 빠지지 않습니다
     assert {i["target"] for i in result.issues if i["code"] == "DETAIL_UNVERIFIED_CLEARED"} == {"/schedules"}
 
@@ -155,6 +163,7 @@ def test_place_with_nothing_verified_is_removed_and_email_checked():
     result, _ = assembled(schedule)
     kept = result.candidate["schedules"][-1]
     assert kept["places"] == [] and kept["applicationEmail"] == email
+
     # AI가 비운 신청 방법은 서류 제출 일정의 근거 낱말로 정합니다: 이메일·등기우편(「등기부등본」은 우편이 아님)
     assert kept["channels"] == ["EMAIL", "MAIL"]
     wrong, _ = assembled({**schedule, "applicationEmail": {"address": "other@example.org", "subjectFormat": None}})
@@ -227,13 +236,17 @@ def test_coerced_schedule_is_published_as_held_item():
 def test_old_stored_candidate_is_upgraded_for_approval():
     data = example("housing")
     old = copy.deepcopy(data)
+
     for schedule in old["schedules"]:
         for key in ("places", "applicationEmail", "dailyHours", "breaks", "excludedDays", "timeNote"):
             schedule.pop(key)
+
         schedule["channels"] = ["인터넷 청약", "서초구"]
+
     for item in old["requiredDocuments"]:
         for key in ("group", "copies", "issuer"):
             item.pop(key)
+
     old["notice"].pop("applicationChannels")
     assert tools().validate(old, "schemas/extracted-notice.v1.json")
     upgraded = upgrade_stored(old)
@@ -263,6 +276,7 @@ def assembled_with(schedules=(), documents=()):
     ]
     part["schedules"] += list(schedules)
     part["requiredDocuments"] += list(documents)
+
     return assemble([part], dataclasses.replace(source, material=material))
 
 
@@ -291,8 +305,10 @@ def test_place_address_matches_full_and_short_province_names_and_table_row():
         visit_schedule(id="mail-place", places=places, quoteRefs=["place"], dailyHours=[], breaks=[], excludedDays=[], timeNote=None),
         visit_schedule(id="row-place", places=row_place, quoteRefs=["place-cell"], dailyHours=[], breaks=[], excludedDays=[], timeNote=None),
     ]
+
     for schedule in schedules:
         schedule.update(startsAt={"precision": "DAY", "value": "2026-10-05"}, endsAt={"precision": "DAY", "value": "2026-10-06"})
+
     result = assembled_with(schedules=schedules)
     by_id = {s["id"]: s for s in result.candidate["schedules"]}
     assert by_id["mail-place"]["places"] == [places[0]]

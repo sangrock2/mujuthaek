@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -26,6 +25,7 @@ class SelectionTests(unittest.TestCase):
             'frontend/tests/ui.test.ts': {'frontend'},
             'frontend/e2e/login.spec.ts': {'e2e'},
         }
+
         for path, expected in cases.items():
             with self.subTest(path=path):
                 self.assertEqual(self.selected([path]), expected)
@@ -54,14 +54,17 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(all(deployment_selection({'paths': [], 'components': ['api']}).values()))
         api = deployment_selection({'paths': ['backend/services/api/src/main/java/A.java'], 'components': ['api']})
         self.assertEqual({k for k, v in api.items() if v}, {'api', 'e2e'})
+
         for value in ({}, {'paths': [], 'components': ['unknown']}):
             with self.assertRaises(ValueError):
                 deployment_selection(value)
 
     def test_filenames_are_data_not_workflow_or_shell_commands(self):
         path = 'frontend/src/a\n::warning::synthetic.ts'
+
         with patch('plan.subprocess.check_output', side_effect=['a' * 40, (path + '\0').encode()]):
             paths, _ = changed('a' * 40, 'b' * 40)
+
         self.assertEqual(paths, [path])
         self.assertEqual(self.selected(paths), {'frontend', 'e2e'})
 
@@ -72,9 +75,11 @@ class SelectionTests(unittest.TestCase):
 
     def test_union_and_invalid_input(self):
         self.assertEqual(self.selected(['backend/services/collector/a.py', 'backend/services/notification/a.java']), {'collector', 'notification'})
+
         for value in (['../outside'], ['/absolute'], [''], [None]):
             with self.assertRaises(ValueError):
                 affected(value)
+
         for value in ({}, dict.fromkeys(FLAGS, 'false'), {**dict.fromkeys(FLAGS, False), 'unknown': False}):
             with self.assertRaises(ValueError):
                 validate(value)
@@ -101,10 +106,13 @@ class SelectionTests(unittest.TestCase):
             real = subprocess.check_output
             def inside(command, **kwargs):
                 return real(['git', '-C', folder, *command[1:]], **kwargs)
+
             with patch('plan.subprocess.check_output', side_effect=inside):
                 paths, actual_base = changed(base, head)
+
             self.assertEqual(actual_base, base)
             self.assertEqual(self.selected(paths), {'collector', 'extraction'})
+
         with self.assertRaises(ValueError):
             changed('--all', 'a' * 40)
 
@@ -116,6 +124,7 @@ class GateTests(unittest.TestCase):
              'backend-check': {'result': 'success'}, 'contracts-check': {'result': 'skipped'},
              'e2e-check': {'result': 'success'}}
         verify(s, r, production=True)
+
         with self.assertRaises(ValueError):
             verify(s, {**r, 'backend-check': {'result': 'skipped'}}, production=True)
 
@@ -124,6 +133,7 @@ class GateTests(unittest.TestCase):
         r = {name: {'result': 'skipped'} for name in ('dependencies', 'web', 'backend', 'contracts', 'e2e', 'workflows')}
         r.update(plan={'result': 'success'}, secrets={'result': 'success'})
         verify(s, r)
+
         for status in ('skipped', 'failure', 'cancelled', None):
             with self.assertRaises(ValueError):
                 verify(s, {**r, 'secrets': {'result': status}})
@@ -133,11 +143,14 @@ class GateTests(unittest.TestCase):
         r = {name: {'result': 'skipped'} for name in ('java', 'extraction', 'platform', 'infra', 'gateway', 'broker')}
         r.update(plan={'result': 'success'}, collector={'result': 'success'})
         verify(s, r, backend=True)
+
         for status in ('skipped', 'failure', 'cancelled'):
             with self.assertRaises(ValueError):
                 verify(s, {**r, 'collector': {'result': status}}, backend=True)
+
         with self.assertRaises(ValueError):
             verify(s, {**r, 'plan': {'result': 'failure'}}, backend=True)
+
         with self.assertRaises(ValueError):
             verify(s, {**r, 'java': {'result': 'success'}}, backend=True)
 

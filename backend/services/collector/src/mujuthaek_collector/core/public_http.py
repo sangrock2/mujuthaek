@@ -16,7 +16,7 @@ import httpx
 
 from mujuthaek_collector.errors import BlockedError
 
-# A hostile DNS answer can list dozens of black-holed addresses; each try waits for the connect timeout.
+# A hostile DNS answer can list dozens of black-holed addresses; each try waits for the connect timeout
 MAX_CONNECT_ADDRESSES = 4
 
 _deadline = threading.local()
@@ -26,9 +26,11 @@ _deadline = threading.local()
 def request_deadline(seconds: float):
     """Bound everything this thread sends/receives inside the block. Nested deadlines never extend an outer one."""
     outer = getattr(_deadline, "at", None)
-    # 큰 uptime 값에 소수 초를 더하면 첫 timeout이 원래 예산보다 커질 수 있어요.
+
+    # 큰 uptime 값에 소수 초를 더하면 첫 timeout이 원래 예산보다 커질 수 있어요
     at = time.monotonic_ns() + int(seconds * 1_000_000_000)
     _deadline.at = at if outer is None else min(outer, at)
+
     try:
         yield
     finally:
@@ -43,12 +45,17 @@ def deadline_passed() -> bool:
 def remaining(timeout: float | None) -> float | None:
     """The per-operation timeout shortened to what is left of the request deadline."""
     at = getattr(_deadline, "at", None)
+
     if at is None:
         return timeout
+
     left_ns = at - time.monotonic_ns()
+
     if left_ns <= 0:
         raise httpcore.ReadTimeout("request deadline exceeded")
+
     left = left_ns / 1_000_000_000
+
     return left if timeout is None else min(timeout, left)
 
 
@@ -76,26 +83,33 @@ class DeadlineStream(httpcore.NetworkStream):
 
 def public_ip(value: str) -> bool:
     address = ipaddress.ip_address(value)
+
     if not address.is_global or address.is_multicast or address.is_reserved:
         return False
+
     if isinstance(address, ipaddress.IPv6Address):
-        # Deprecated site-local fec0::/10 is not treated as private by ipaddress (security audit, 2026-11-16).
+        # Deprecated site-local fec0::/10 is not treated as private by ipaddress (security audit, 2026-11-16)
         if address.is_site_local:
             return False
-        # Do not let IPv4-in-IPv6 transition mechanisms reach a private IPv4 target.
+
+        # Do not let IPv4-in-IPv6 transition mechanisms reach a private IPv4 target
         if address.ipv4_mapped or address.sixtofour or address.teredo:
             return False
+
         if address in ipaddress.ip_network("64:ff9b::/96") or address in ipaddress.ip_network("64:ff9b:1::/48"):
             return False
+
     return True
 
 
 def validate_public_url(url: str) -> None:
     try:
         parsed = httpx.URL(url)
+
         if parsed.scheme not in ("http", "https") or not parsed.host or parsed.userinfo:
             raise ValueError
-        # Numeric and noncanonical IP spellings still go through DNS validation at connect time.
+
+        # Numeric and noncanonical IP spellings still go through DNS validation at connect time
         try:
             ipaddress.ip_address(parsed.host)
         except ValueError:
@@ -105,7 +119,7 @@ def validate_public_url(url: str) -> None:
             if not public_ip(parsed.host):
                 raise ValueError
     except (ValueError, httpx.InvalidURL) as error:
-        # Never echo URL queries (institution API keys) into errors/logs.
+        # Never echo URL queries (institution API keys) into errors/logs
         raise BlockedError("공개 HTTP(S) 주소가 아니어서 요청하지 않아요") from error
 
 
@@ -119,14 +133,18 @@ class PublicNetworkBackend(httpcore.NetworkBackend):
             answers = self.resolver(host, port, type=socket.SOCK_STREAM)
         except OSError as error:
             raise httpcore.ConnectError("기관 주소를 해석하지 못했어요") from error
+
         addresses = list(dict.fromkeys(answer[4][0] for answer in answers))
+
         if not addresses or any(not public_ip(address) for address in addresses):
             raise BlockedError("공개 IP가 아닌 목적지라 요청하지 않아요")
+
         last_error = None
+
         for address in addresses[:MAX_CONNECT_ADDRESSES]:
             try:
-                # Connect to the checked numeric IP, never re-resolve the original hostname.
-                # httpcore retains the original hostname for TLS SNI/certificate validation and pooling.
+                # Connect to the checked numeric IP, never re-resolve the original hostname
+                # httpcore retains the original hostname for TLS SNI/certificate validation and pooling
                 stream = self.backend.connect_tcp(
                     str(ipaddress.ip_address(address)),
                     port,
@@ -134,9 +152,11 @@ class PublicNetworkBackend(httpcore.NetworkBackend):
                     local_address=local_address,
                     socket_options=socket_options,
                 )
+
                 return DeadlineStream(stream)
             except (httpcore.ConnectError, httpcore.ConnectTimeout) as error:
                 last_error = error
+
         raise last_error
 
 
@@ -178,8 +198,10 @@ class PublicHTTPTransport(httpx.BaseTransport):
             content=request.stream,
             extensions=request.extensions,
         )
+
         with map_errors():
             response = self.pool.handle_request(core_request)
+
         return httpx.Response(response.status, headers=response.headers, stream=PublicResponseStream(response.stream), extensions=response.extensions)
 
     def close(self):

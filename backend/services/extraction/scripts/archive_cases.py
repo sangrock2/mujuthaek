@@ -31,6 +31,7 @@ class Case:
 def file_fields(name: str, key: str) -> dict:
     """이벤트 첨부의 계약 칸: 파일 형식·역할·S3 경로."""
     file_type = name.rsplit(".", 1)[-1].lower()
+
     return {"fileType": file_type, "role": "UNIT_LIST" if file_type.startswith("xls") else "NOTICE_DOC", "s3Key": key}
 
 
@@ -64,14 +65,17 @@ def _event(raw_post_id: str, source: str, provider: str, title: str, posted_on: 
 
 def _quotes(value: Any) -> list[str]:
     found: list[str] = []
+
     if isinstance(value, dict):
         if isinstance(value.get("quote"), str):
             found.append(value["quote"])
+
         for child in value.values():
             found += _quotes(child)
     elif isinstance(value, list):
         for child in value:
             found += _quotes(child)
+
     return found
 
 
@@ -97,6 +101,7 @@ def lh_case(archive: Path, notice_id: str) -> Case:
     reference = ApiReference("lh", notice_id, raw_post_id, 1, hashlib.sha256(api_bytes).hexdigest(), api_bytes)
     legacy_path = archive / "lh_extraction_test" / notice_id / "extraction.json"
     legacy = _quotes(json.loads(legacy_path.read_text(encoding="utf-8"))) if legacy_path.exists() else None
+
     return Case(f"lh-{notice_id}", event, reference, None, legacy, {key: pdf.read_bytes()})
 
 
@@ -121,26 +126,34 @@ def board_case(root: Path, source: str, notice_id: str) -> Case:
     수집 글자 자리에는 제목만 넣고(PDF를 읽으면 PDF 글자로 추출), 제목·날짜는 원본 참조 표시에만 씁니다.
     """
     pdfs = sorted((root / f"{source}_files").glob(f"{notice_id}_*.pdf"), key=lambda p: p.stem)
+
     if not pdfs:
         raise FileNotFoundError(f"{source}_files/{notice_id}_*.pdf")
+
     listing: dict[str, Any] = {}
     meta = root / f"{source}_notices.json"
+
     if meta.exists():
         listing = (json.loads(meta.read_text(encoding="utf-8")) or {}).get(notice_id) or {}
+
     title = (listing.get("title") or "").strip() or pdfs[0].stem
     posted = listing.get("date") if isinstance(listing.get("date"), str) and len(listing["date"]) == 10 else None
     url = listing.get("url") or "https://example.invalid/"
     digest = hashlib.sha256(f"{source}/{notice_id}".encode()).hexdigest()
     raw_post_id = f"00000000-0000-7000-8000-{digest[:12]}"  # 가상
+
     # 기관 원본 첨부 엑셀(공급주택목록)도 함께 넘깁니다(사용자 결정 2026-10-16: 엑셀이 있으면 바로 읽음)
     sheets = sorted((root / f"{source}_files").glob(f"{notice_id}_*.xlsx"), key=lambda p: p.stem)
     files, contents = [], {}
+
     for path in sorted([*pdfs, *sheets], key=lambda p: p.stem):
         key = f"raw/{source}/{notice_id}/{path.name}"
         data = path.read_bytes()
         files.append({"name": path.name, "downloadUrl": url, "sha256": hashlib.sha256(data).hexdigest(), **file_fields(path.name, key)})
         contents[key] = data
+
     event = _event(raw_post_id, source, BOARD_PROVIDERS.get(source, source), title, posted, listing.get("url"), title, files)
+
     return Case(f"{source}-{notice_id}", event, None, None, None, contents)
 
 
@@ -169,6 +182,7 @@ def sh_youth_case(archive: Path) -> Case:
     )
     source = Path(pdf["path"])
     files = {"raw/sh/youth-2026-01/공고문.pdf": source.read_bytes()} if source.exists() else {}
+
     return Case("sh-youth-2026-01", event, None, "서울특별시", _quotes(legacy), files)
 
 

@@ -1,7 +1,6 @@
 package kr.mujuthaek.api.user.security;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -18,36 +17,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import kr.mujuthaek.api.TestcontainersConfiguration;
 import kr.mujuthaek.api.user.TermsFixture;
-import kr.mujuthaek.api.user.domain.SocialProvider;
-import kr.mujuthaek.api.user.service.AuthTokenService;
-import kr.mujuthaek.api.user.service.LoginUser;
-import kr.mujuthaek.api.user.service.SocialLoginService;
-import kr.mujuthaek.api.user.service.SocialProfile;
-import kr.mujuthaek.api.user.service.TermsAgreementService;
+import kr.mujuthaek.api.user.domain.enums.SocialProvider;
+import kr.mujuthaek.api.user.security.config.LoginProperties;
+import kr.mujuthaek.api.user.security.model.WithdrawalPrincipal;
+import kr.mujuthaek.api.user.service.*;
+import kr.mujuthaek.api.user.service.model.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.*;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.security.oauth2.jwt.*;
+import org.springframework.test.web.servlet.*;
+import org.springframework.web.context.request.*;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -69,9 +60,7 @@ class SecurityIntegrationTest {
   @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
   private LoginUser login(String kakaoId) {
-    return TermsFixture.agreed(
-        terms,
-        socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, kakaoId, "회원" + kakaoId)));
+    return TermsFixture.agreed(terms, socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, kakaoId, "회원" + kakaoId)));
   }
 
   private String bearer(LoginUser user) {
@@ -94,6 +83,7 @@ class SecurityIntegrationTest {
   @Test
   void meWithAccessToken() throws Exception {
     LoginUser user = login("2001");
+
     mvc.perform(get("/api/users/me").header("Authorization", bearer(user)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(user.userId().toString()))
@@ -148,63 +138,52 @@ class SecurityIntegrationTest {
   @Test
   void brokenOrExpiredTokenIs401() throws Exception {
     LoginUser user = login("2002");
-    var expired =
-        JwtClaimsSet.builder()
-            .issuer("mujuthaek-api")
-            .subject(user.userId().toString())
-            .issuedAt(Instant.now().minusSeconds(3600))
-            .expiresAt(Instant.now().minusSeconds(60))
-            .claim(AuthTokenService.ROLE_CLAIM, "USER")
-            .build();
-    String expiredToken =
-        jwtEncoder
-            .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), expired))
-            .getTokenValue();
 
-    mvc.perform(get("/api/users/me").header("Authorization", "Bearer not-a-jwt"))
-        .andExpect(status().isUnauthorized())
-        .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
-    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + expiredToken))
-        .andExpect(status().isUnauthorized());
+    var expired = JwtClaimsSet.builder()
+        .issuer("mujuthaek-api")
+        .subject(user.userId().toString())
+        .issuedAt(Instant.now().minusSeconds(3600))
+        .expiresAt(Instant.now().minusSeconds(60))
+        .claim(AuthTokenService.ROLE_CLAIM, "USER")
+        .build();
+
+    String expiredToken = jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), expired)).getTokenValue();
+
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer not-a-jwt")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + expiredToken)).andExpect(status().isUnauthorized());
   }
 
   @Test
   void adminPathsCheckPermissionsInDatabaseNotToken() throws Exception {
     LoginUser user = login("2003");
+
     // 토큰에 ADMIN이라고 적혀 있어도 DB에서 관리자가 아니면 막아요 (해제된 관리자의 남은 토큰)
     var claimsAdmin = new LoginUser(user.userId(), user.nickname(), "ADMIN");
 
     mvc.perform(get("/api/admin/reviews")).andExpect(status().isUnauthorized());
-    mvc.perform(get("/api/admin/reviews").header("Authorization", bearer(user)))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value("FORBIDDEN"));
-    mvc.perform(get("/api/admin/reviews").header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/admin/reviews").header("Authorization", bearer(user))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    mvc.perform(get("/api/admin/reviews").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
 
     // 관리자로 지정만 하면 내 상태만 볼 수 있어요
     jdbc.update("update account.users set role = 'ADMIN' where id = ?", user.userId());
+
     mvc.perform(get("/api/admin/me").header("Authorization", bearer(claimsAdmin)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.active").value(true))
         .andExpect(jsonPath("$.permissions").isEmpty());
-    mvc.perform(get("/api/admin/reviews/counts").header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
+
+    mvc.perform(get("/api/admin/reviews/counts").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
 
     // 받은 권한의 경로만 열려요. 권한을 정하지 않은 관리자 경로는 최상위만
-    jdbc.update(
-        "insert into account.admin_permissions (user_id, permission) values (?, 'TRAFFIC')",
-        user.userId());
-    mvc.perform(get("/api/admin/traffic/anything").header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isNotFound());
-    mvc.perform(get("/api/admin/reviews/counts").header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
-    mvc.perform(get("/api/admin/anything").header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
+    jdbc.update("insert into account.admin_permissions (user_id, permission) values (?, 'TRAFFIC')", user.userId());
+
+    mvc.perform(get("/api/admin/traffic/anything").header("Authorization", bearer(claimsAdmin))).andExpect(status().isNotFound());
+    mvc.perform(get("/api/admin/reviews/counts").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
+    mvc.perform(get("/api/admin/anything").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
 
     // 권한을 빼면 같은 토큰으로도 바로 막혀요
     jdbc.update("delete from account.admin_permissions where user_id = ?", user.userId());
-    mvc.perform(get("/api/admin/traffic/anything").header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/admin/traffic/anything").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
     jdbc.update("update account.users set role = 'USER' where id = ?", user.userId());
   }
 
@@ -213,173 +192,124 @@ class SecurityIntegrationTest {
     LoginUser user = login("2099");
     var claimsAdmin = new LoginUser(user.userId(), user.nickname(), "ADMIN");
     jdbc.update("update account.users set role = 'ADMIN' where id = ?", user.userId());
-    jdbc.update(
-        "insert into account.admin_permissions (user_id, permission) values (?, 'BENEFIT_REVIEW')",
-        user.userId());
+
+    jdbc.update("insert into account.admin_permissions (user_id, permission) values (?, 'BENEFIT_REVIEW')", user.userId());
 
     // 혜택 검수 권한만 있으면 혜택만 볼 수 있어요 (권한을 지나면 검수 API 연결 결과라 403만 아니면 돼요)
-    mvc.perform(
-            get("/api/admin/reviews/queue")
-                .param("kinds", "BENEFIT")
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(403));
-    mvc.perform(
-            get("/api/admin/reviews/queue")
-                .param("kinds", "NOTICE,BENEFIT")
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
-    mvc.perform(get("/api/admin/reviews/queue").header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
-    mvc.perform(
-            get("/api/admin/reviews/queue")
-                .param("kinds", "ANY")
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/admin/reviews/queue").param("kinds", "BENEFIT").header("Authorization", bearer(claimsAdmin))).andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(403));
+
+    mvc.perform(get("/api/admin/reviews/queue").param("kinds", "NOTICE,BENEFIT").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
+
+    mvc.perform(get("/api/admin/reviews/queue").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
+
+    mvc.perform(get("/api/admin/reviews/queue").param("kinds", "ANY").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
+
     // 2026-11-10 코드 검토: kinds를 두 번 보내면 권한은 첫 값만 보고 컨트롤러는 둘 다 받아, 공고 검수 대기열까지 보였음
-    mvc.perform(
-            get("/api/admin/reviews/queue")
-                .param("kinds", "BENEFIT", "NOTICE")
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/admin/reviews/queue").param("kinds", "BENEFIT", "NOTICE").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
+
     // 재검토: 「kinds=,」는 빈 목록이라 권한 검사를 그냥 지나갔음(서비스가 400으로 막음)
-    mvc.perform(
-            get("/api/admin/reviews/queue")
-                .param("kinds", ",")
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/admin/reviews/queue").param("kinds", ",").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
 
     jdbc.update("delete from account.admin_permissions where user_id = ?", user.userId());
     jdbc.update("update account.users set role = 'USER' where id = ?", user.userId());
   }
 
-  /**
-   * HEAD도 GET 전용 규칙을 따라요. 예전에는 HEAD가 GET 규칙을 지나 /api/admin/reviews/** 규칙에 걸려, 공고 검수 권한만으로 혜택 검수
-   * 대기열이 실행됐어요(2026-11-16 보안 감사 4장).
-   */
+  // HEAD도 GET 전용 규칙을 따라요. 예전에는 HEAD가 GET 규칙을 지나 /api/admin/reviews/** 규칙에 걸려, 공고 검수 권한만으로 혜택 검수
+  // 대기열이 실행됐어요(2026-11-16 보안 감사 4장)
   @Test
   void headRequestsFollowTheGetOnlyAdminRules() throws Exception {
     LoginUser user = login("2098");
     var claimsAdmin = new LoginUser(user.userId(), user.nickname(), "ADMIN");
     jdbc.update("update account.users set role = 'ADMIN' where id = ?", user.userId());
-    jdbc.update(
-        "insert into account.admin_permissions (user_id, permission) values (?, 'NOTICE_REVIEW')",
-        user.userId());
 
-    mvc.perform(
-            head("/api/admin/reviews/queue")
-                .param("kinds", "BENEFIT")
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
-    mvc.perform(
-            head("/api/admin/reviews/queue")
-                .param("kinds", "NOTICE")
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(403));
+    jdbc.update("insert into account.admin_permissions (user_id, permission) values (?, 'NOTICE_REVIEW')", user.userId());
+
+    mvc.perform(head("/api/admin/reviews/queue").param("kinds", "BENEFIT").header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
+
+    mvc.perform(head("/api/admin/reviews/queue").param("kinds", "NOTICE").header("Authorization", bearer(claimsAdmin))).andExpect(result -> assertThat(result.getResponse().getStatus()).isNotEqualTo(403));
 
     jdbc.update("delete from account.admin_permissions where user_id = ?", user.userId());
     jdbc.update("update account.users set role = 'USER' where id = ?", user.userId());
   }
 
-  /** 회원 이름 조회는 처리 기록·회원 목록을 볼 수 있는 관리자만 (2026-11-16 보안 감사 4장). */
+  // 회원 이름 조회는 처리 기록·회원 목록을 볼 수 있는 관리자만 (2026-11-16 보안 감사 4장)
   @Test
   void userNamesNeedAnActivityOrUserListPermission() throws Exception {
     LoginUser user = login("2097");
     var claimsAdmin = new LoginUser(user.userId(), user.nickname(), "ADMIN");
     jdbc.update("update account.users set role = 'ADMIN' where id = ?", user.userId());
 
-    mvc.perform(
-            get("/api/admin/users/names")
-                .param("ids", user.userId().toString())
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isForbidden());
+    mvc.perform(get("/api/admin/users/names").param("ids", user.userId().toString()).header("Authorization", bearer(claimsAdmin))).andExpect(status().isForbidden());
 
-    jdbc.update(
-        "insert into account.admin_permissions (user_id, permission) values (?, 'ACTIVITY')",
-        user.userId());
-    mvc.perform(
-            get("/api/admin/users/names")
-                .param("ids", user.userId().toString())
-                .header("Authorization", bearer(claimsAdmin)))
-        .andExpect(status().isOk())
+    jdbc.update("insert into account.admin_permissions (user_id, permission) values (?, 'ACTIVITY')", user.userId());
+
+    mvc.perform(get("/api/admin/users/names").param("ids", user.userId().toString()).header("Authorization", bearer(claimsAdmin))).andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value(user.userId().toString()));
 
     jdbc.update("delete from account.admin_permissions where user_id = ?", user.userId());
     jdbc.update("update account.users set role = 'USER' where id = ?", user.userId());
   }
 
-  /** 가입 필수 동의 전에는 회원 기능이 403 TERMS_NOT_AGREED예요 (2026-11-16 보안 감사 L-2). */
+  // 가입 필수 동의 전에는 회원 기능이 403 TERMS_NOT_AGREED예요 (2026-11-16 보안 감사 L-2)
   @Test
   void memberFeaturesNeedTheRequiredAgreement() throws Exception {
-    LoginUser user =
-        socialLoginService.login(
-            new SocialProfile(
-                SocialProvider.KAKAO, "terms-" + java.util.UUID.randomUUID(), "동의 전 회원"));
+    LoginUser user = socialLoginService.login(new SocialProfile(SocialProvider.KAKAO, "terms-" + java.util.UUID.randomUUID(), "동의 전 회원"));
+
     String token = bearer(user);
-    mvc.perform(get("/api/users/me").header("Authorization", token))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.termsAgreed").value(false));
-    mvc.perform(get("/api/users/me/favorites").header("Authorization", token))
-        .andExpect(status().isForbidden())
+    mvc.perform(get("/api/users/me").header("Authorization", token)).andExpect(status().isOk()).andExpect(jsonPath("$.termsAgreed").value(false));
+    mvc.perform(get("/api/users/me/favorites").header("Authorization", token)).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("TERMS_NOT_AGREED"));
+
+    mvc.perform(
+        post("/api/v1/notices/{id}/chat/messages", java.util.UUID.randomUUID())
+            .header("Authorization", token)
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content("{\"content\":\"안녕하세요\"}")
+    ).andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("TERMS_NOT_AGREED"));
+
     mvc.perform(
-            post("/api/v1/notices/{id}/chat/messages", java.util.UUID.randomUUID())
-                .header("Authorization", token)
-                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .content("{\"content\":\"안녕하세요\"}"))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value("TERMS_NOT_AGREED"));
+        post("/api/users/me/terms")
+            .header("Authorization", token)
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content("{\"termsVersion\":\"1.0\",\"privacyVersion\":\"1.0\",\"ageOver14\":false}")
+    ).andExpect(status().isBadRequest());
+
     mvc.perform(
-            post("/api/users/me/terms")
-                .header("Authorization", token)
-                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"termsVersion\":\"1.0\",\"privacyVersion\":\"1.0\",\"ageOver14\":false}"))
-        .andExpect(status().isBadRequest());
-    mvc.perform(
-            post("/api/users/me/terms")
-                .header("Authorization", token)
-                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"termsVersion\":\"1.0\",\"privacyVersion\":\"1.0\",\"ageOver14\":true}"))
-        .andExpect(status().isNoContent());
-    mvc.perform(get("/api/users/me").header("Authorization", token))
-        .andExpect(jsonPath("$.termsAgreed").value(true));
-    mvc.perform(get("/api/users/me/favorites").header("Authorization", token))
-        .andExpect(status().isOk());
+        post("/api/users/me/terms")
+            .header("Authorization", token)
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content("{\"termsVersion\":\"1.0\",\"privacyVersion\":\"1.0\",\"ageOver14\":true}")
+    ).andExpect(status().isNoContent());
+
+    mvc.perform(get("/api/users/me").header("Authorization", token)).andExpect(jsonPath("$.termsAgreed").value(true));
+    mvc.perform(get("/api/users/me/favorites").header("Authorization", token)).andExpect(status().isOk());
+
     // 동의 전 로그인 없이 부르면 그대로 401이에요
-    mvc.perform(post("/api/v1/notices/{id}/chat/messages", java.util.UUID.randomUUID()))
-        .andExpect(status().isUnauthorized());
+    mvc.perform(post("/api/v1/notices/{id}/chat/messages", java.util.UUID.randomUUID())).andExpect(status().isUnauthorized());
   }
 
   @Test
   void suspendedUserCannotLoginOrWrite() throws Exception {
     LoginUser user = login("2004");
     String token = bearer(user);
-    jdbc.update(
-        "insert into account.suspensions (user_id, reason) values (?, '시험')", user.userId());
 
-    assertThatThrownBy(() -> tokens.issue(user))
-        .isInstanceOf(kr.mujuthaek.api.common.exception.CustomException.class)
-        .hasMessageContaining("이용이 정지된");
-    mvc.perform(post("/api/users/me/anything").header("Authorization", token))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
+    jdbc.update("insert into account.suspensions (user_id, reason) values (?, '시험')", user.userId());
+
+    assertThatThrownBy(() -> tokens.issue(user)).isInstanceOf(kr.mujuthaek.api.common.exception.CustomException.class).hasMessageContaining("이용이 정지된");
+    mvc.perform(post("/api/users/me/anything").header("Authorization", token)).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
     jdbc.update("delete from account.suspensions where user_id = ?", user.userId());
   }
 
   @Test
   void publicPathsNeedNoLogin() throws Exception {
     // 로그인 없이 열리는지만 봐요. 상태 코드는 DB·RabbitMQ 상태에 따라 200·503이 갈려서 비교하지 않아요
-    mvc.perform(get("/actuator/health"))
-        .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+    mvc.perform(get("/actuator/health")).andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
   }
 
   @Test
   void loginStartsAtKakao() throws Exception {
-    var result =
-        mvc.perform(get("/oauth2/authorization/kakao"))
-            .andExpect(status().is3xxRedirection())
-            .andReturn();
+    var result = mvc.perform(get("/oauth2/authorization/kakao")).andExpect(status().is3xxRedirection()).andReturn();
+
     assertThat(result.getResponse().getRedirectedUrl())
         .startsWith("https://kauth.kakao.com/oauth/authorize")
         .contains("scope=profile_nickname")
@@ -388,18 +318,11 @@ class SecurityIntegrationTest {
 
   @Test
   void loginStartsAtNaverAndGoogle() throws Exception {
-    var naver =
-        mvc.perform(get("/oauth2/authorization/naver"))
-            .andExpect(status().is3xxRedirection())
-            .andReturn();
-    assertThat(naver.getResponse().getRedirectedUrl())
-        .startsWith("https://nid.naver.com/oauth2.0/authorize")
-        .contains("redirect_uri=http://localhost/login/oauth2/code/naver");
+    var naver = mvc.perform(get("/oauth2/authorization/naver")).andExpect(status().is3xxRedirection()).andReturn();
+    assertThat(naver.getResponse().getRedirectedUrl()).startsWith("https://nid.naver.com/oauth2.0/authorize").contains("redirect_uri=http://localhost/login/oauth2/code/naver");
 
-    var google =
-        mvc.perform(get("/oauth2/authorization/google"))
-            .andExpect(status().is3xxRedirection())
-            .andReturn();
+    var google = mvc.perform(get("/oauth2/authorization/google")).andExpect(status().is3xxRedirection()).andReturn();
+
     assertThat(google.getResponse().getRedirectedUrl())
         .startsWith("https://accounts.google.com/o/oauth2/v2/auth")
         .contains("scope=profile")
@@ -409,11 +332,7 @@ class SecurityIntegrationTest {
 
   @Test
   void naverUserBecomesLoginUser() {
-    var naver =
-        new DefaultOAuth2User(
-            List.of(),
-            Map.of("resultcode", "00", "response", Map.of("id", "nv-1", "nickname", "네이버닉")),
-            "response");
+    var naver = new DefaultOAuth2User(List.of(), Map.of("resultcode", "00", "response", Map.of("id", "nv-1", "nickname", "네이버닉")), "response");
 
     var principal = (LoginUser) socialUserService.toLoginUser("naver", naver);
 
@@ -426,15 +345,13 @@ class SecurityIntegrationTest {
     LoginUser user = login("2004");
     var request = new MockHttpServletRequest();
     request.getSession(true); // 카카오 로그인 중간에 쓴 세션
+
     var response = new MockHttpServletResponse();
 
-    loginSuccessHandler.onAuthenticationSuccess(
-        request, response, new TestingAuthenticationToken(user, null));
+    loginSuccessHandler.onAuthenticationSuccess(request, response, new TestingAuthenticationToken(user, null));
 
     assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/auth/callback");
-    assertThat(response.getHeader("Set-Cookie"))
-        .startsWith(RefreshTokenCookies.NAME + "=")
-        .contains("Path=/api/auth", "HttpOnly", "SameSite=Lax", "Max-Age=1209600");
+    assertThat(response.getHeader("Set-Cookie")).startsWith(RefreshTokenCookies.NAME + "=").contains("Path=/api/auth", "HttpOnly", "SameSite=Lax", "Max-Age=1209600");
     assertThat(request.getSession(false)).isNull(); // 로그인이 끝나면 세션을 지워요
   }
 
@@ -443,24 +360,21 @@ class SecurityIntegrationTest {
     LoginUser user = login("2005");
     var first = new Cookie(RefreshTokenCookies.NAME, tokens.issue(user).refreshToken());
 
-    MvcResult refreshed =
-        mvc.perform(post("/api/auth/refresh").cookie(first))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.tokenType").value("Bearer"))
-            .andExpect(jsonPath("$.expiresIn").value(1800))
-            .andReturn();
-    String access =
-        com.jayway.jsonpath.JsonPath.read(
-            refreshed.getResponse().getContentAsString(), "$.accessToken");
+    MvcResult refreshed = mvc.perform(post("/api/auth/refresh").cookie(first))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tokenType").value("Bearer"))
+        .andExpect(jsonPath("$.expiresIn").value(1800))
+        .andReturn();
+
+    String access = com.jayway.jsonpath.JsonPath.read(refreshed.getResponse().getContentAsString(), "$.accessToken");
+
     Cookie second = refreshCookie(refreshed);
     assertThat(second.getValue()).isNotEqualTo(first.getValue());
 
-    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
-        .andExpect(status().isOk());
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
     mvc.perform(post("/api/auth/refresh").cookie(first)).andExpect(status().isUnauthorized());
     mvc.perform(post("/api/auth/refresh").cookie(second)).andExpect(status().isUnauthorized());
-    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
-        .andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access)).andExpect(status().isUnauthorized());
   }
 
   @Test
@@ -470,22 +384,31 @@ class SecurityIntegrationTest {
     var cookie = new Cookie(RefreshTokenCookies.NAME, tokens.issue(user).refreshToken());
     var start = new java.util.concurrent.CountDownLatch(1);
     var pool = java.util.concurrent.Executors.newFixedThreadPool(5);
+
     try {
       var results = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+
       for (int i = 0; i < 5; i++) {
         results.add(
-            pool.submit(
-                () -> {
-                  start.await();
-                  return mvc.perform(post("/api/auth/refresh").cookie(cookie))
-                      .andReturn()
-                      .getResponse()
-                      .getStatus();
-                }));
+            pool.submit(() -> {
+                start.await();
+
+                return mvc.perform(post("/api/auth/refresh").cookie(cookie))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+            })
+        );
       }
+
       start.countDown();
+
       var statuses = new java.util.ArrayList<Integer>();
-      for (var result : results) statuses.add(result.get());
+
+      for (var result : results) {
+        statuses.add(result.get());
+      }
+
       assertThat(statuses.stream().filter(status -> status == 200).count()).isEqualTo(1);
       assertThat(statuses.stream().filter(status -> status == 401).count()).isEqualTo(4);
     } finally {
@@ -495,9 +418,7 @@ class SecurityIntegrationTest {
 
   @Test
   void refreshWithoutCookieIs401() throws Exception {
-    mvc.perform(post("/api/auth/refresh"))
-        .andExpect(status().isUnauthorized())
-        .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+    mvc.perform(post("/api/auth/refresh")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
   }
 
   @Test
@@ -505,10 +426,7 @@ class SecurityIntegrationTest {
     LoginUser user = login("2006");
     var cookie = new Cookie(RefreshTokenCookies.NAME, tokens.issue(user).refreshToken());
 
-    MvcResult result =
-        mvc.perform(post("/api/auth/logout").cookie(cookie))
-            .andExpect(status().isNoContent())
-            .andReturn();
+    MvcResult result = mvc.perform(post("/api/auth/logout").cookie(cookie)).andExpect(status().isNoContent()).andReturn();
     assertThat(refreshCookie(result).getMaxAge()).isZero();
 
     mvc.perform(post("/api/auth/refresh").cookie(cookie)).andExpect(status().isUnauthorized());
@@ -520,16 +438,15 @@ class SecurityIntegrationTest {
     LoginUser user = login("security-family-logout");
     Cookie original = new Cookie(RefreshTokenCookies.NAME, tokens.issue(user).refreshToken());
     Cookie otherLogin = new Cookie(RefreshTokenCookies.NAME, tokens.issue(user).refreshToken());
-    Cookie current =
-        refreshCookie(
-            mvc.perform(post("/api/auth/refresh").cookie(original))
-                .andExpect(status().isOk())
-                .andReturn());
+
+    Cookie current = refreshCookie(mvc.perform(post("/api/auth/refresh").cookie(original)).andExpect(status().isOk()).andReturn());
 
     mvc.perform(post("/api/auth/logout").cookie(current)).andExpect(status().isNoContent());
+
     for (Cookie revoked : List.of(original, current)) {
       mvc.perform(post("/api/auth/refresh").cookie(revoked)).andExpect(status().isUnauthorized());
     }
+
     mvc.perform(post("/api/auth/refresh").cookie(otherLogin)).andExpect(status().isOk());
   }
 
@@ -537,35 +454,35 @@ class SecurityIntegrationTest {
   void racingLogoutAndRefreshCannotLeaveARefreshSessionAlive() throws Exception {
     LoginUser user = login("security-family-race");
     Cookie original = new Cookie(RefreshTokenCookies.NAME, tokens.issue(user).refreshToken());
-    Cookie current =
-        refreshCookie(
-            mvc.perform(post("/api/auth/refresh").cookie(original))
-                .andExpect(status().isOk())
-                .andReturn());
+
+    Cookie current = refreshCookie(mvc.perform(post("/api/auth/refresh").cookie(original)).andExpect(status().isOk()).andReturn());
+
     var start = new java.util.concurrent.CountDownLatch(1);
+
     try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-      var refresh =
-          pool.submit(
-              () -> {
-                start.await();
-                return mvc.perform(post("/api/auth/refresh").cookie(current)).andReturn();
-              });
-      var logout =
-          pool.submit(
-              () -> {
-                start.await();
-                return mvc.perform(post("/api/auth/logout").cookie(current)).andReturn();
-              });
+      var refresh = pool.submit(() -> {
+          start.await();
+
+          return mvc.perform(post("/api/auth/refresh").cookie(current)).andReturn();
+      });
+
+      var logout = pool.submit(() -> {
+          start.await();
+
+          return mvc.perform(post("/api/auth/logout").cookie(current)).andReturn();
+      });
+
       start.countDown();
+
       MvcResult raced = refresh.get(15, java.util.concurrent.TimeUnit.SECONDS);
-      assertThat(logout.get(15, java.util.concurrent.TimeUnit.SECONDS).getResponse().getStatus())
-          .isEqualTo(204);
+      assertThat(logout.get(15, java.util.concurrent.TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(204);
       assertThat(raced.getResponse().getStatus()).isIn(200, 401);
+
       if (raced.getResponse().getStatus() == 200) {
-        mvc.perform(post("/api/auth/refresh").cookie(refreshCookie(raced)))
-            .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(refreshCookie(raced))).andExpect(status().isUnauthorized());
       }
     }
+
     mvc.perform(post("/api/auth/refresh").cookie(original)).andExpect(status().isUnauthorized());
     mvc.perform(post("/api/auth/refresh").cookie(current)).andExpect(status().isUnauthorized());
   }
@@ -577,56 +494,43 @@ class SecurityIntegrationTest {
     var other = tokens.issue(user);
     String bearer = "Bearer " + current.accessToken();
     mvc.perform(get("/api/users/me").header("Authorization", bearer)).andExpect(status().isOk());
-    mvc.perform(
-            post("/api/auth/logout")
-                .cookie(new Cookie(RefreshTokenCookies.NAME, current.refreshToken())))
-        .andExpect(status().isNoContent());
-    mvc.perform(get("/api/users/me").header("Authorization", bearer))
-        .andExpect(status().isUnauthorized());
-    mvc.perform(
-            post("/api/v1/reports")
-                .header("Authorization", bearer)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"field\":\"ETC\",\"note\":\"차단 검사\"}"))
-        .andExpect(status().isUnauthorized());
-    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + other.accessToken()))
-        .andExpect(status().isOk());
+
+    mvc.perform(post("/api/auth/logout").cookie(new Cookie(RefreshTokenCookies.NAME, current.refreshToken()))).andExpect(status().isNoContent());
+
+    mvc.perform(get("/api/users/me").header("Authorization", bearer)).andExpect(status().isUnauthorized());
+
+    mvc.perform(post("/api/v1/reports").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON).content("{\"field\":\"ETC\",\"note\":\"차단 검사\"}")).andExpect(status().isUnauthorized());
+
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + other.accessToken())).andExpect(status().isOk());
     tokens.revokeAll(user.userId());
-    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + other.accessToken()))
-        .andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + other.accessToken())).andExpect(status().isUnauthorized());
   }
 
   @Test
   void legacyAccessTokenRequiresRefreshAndMalformedClaimsReturn401() throws Exception {
     LoginUser user = login("session-claim-check");
     var pair = tokens.issue(user);
+
     for (String subject : List.of(user.userId().toString(), "invalid-subject")) {
-      var claims =
-          JwtClaimsSet.builder()
-              .issuer("mujuthaek-api")
-              .subject(subject)
-              .issuedAt(Instant.now())
-              .expiresAt(Instant.now().plusSeconds(300))
-              .claim(AuthTokenService.ROLE_CLAIM, "USER")
-              .build();
-      String token =
-          jwtEncoder
-              .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
-              .getTokenValue();
-      mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
-          .andExpect(status().isUnauthorized());
+      var claims = JwtClaimsSet.builder()
+          .issuer("mujuthaek-api")
+          .subject(subject)
+          .issuedAt(Instant.now())
+          .expiresAt(Instant.now().plusSeconds(300))
+          .claim(AuthTokenService.ROLE_CLAIM, "USER")
+          .build();
+
+      String token = jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+
+      mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
     }
-    var renewed =
-        mvc.perform(
-                post("/api/auth/refresh")
-                    .cookie(new Cookie(RefreshTokenCookies.NAME, pair.refreshToken())))
-            .andExpect(status().isOk())
-            .andReturn();
-    String access =
-        com.jayway.jsonpath.JsonPath.read(
-            renewed.getResponse().getContentAsString(), "$.accessToken");
-    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access))
-        .andExpect(status().isOk());
+
+    var renewed = mvc.perform(post("/api/auth/refresh").cookie(new Cookie(RefreshTokenCookies.NAME, pair.refreshToken()))).andExpect(status().isOk())
+        .andReturn();
+
+    String access = com.jayway.jsonpath.JsonPath.read(renewed.getResponse().getContentAsString(), "$.accessToken");
+
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
   }
 
   @Test
@@ -634,42 +538,40 @@ class SecurityIntegrationTest {
     LoginUser user = login("session-origin-check");
     var pair = tokens.issue(user);
     var cookie = new Cookie(RefreshTokenCookies.NAME, pair.refreshToken());
+
     for (String origin : List.of("https://evil.example", "https://evil.localhost:3000", "null")) {
-      mvc.perform(post("/api/auth/refresh").cookie(cookie).header("Origin", origin))
-          .andExpect(status().isForbidden());
-      mvc.perform(post("/api/auth/logout").cookie(cookie).header("Origin", origin))
-          .andExpect(status().isForbidden());
+      mvc.perform(post("/api/auth/refresh").cookie(cookie).header("Origin", origin)).andExpect(status().isForbidden());
+      mvc.perform(post("/api/auth/logout").cookie(cookie).header("Origin", origin)).andExpect(status().isForbidden());
     }
-    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + pair.accessToken()))
-        .andExpect(status().isOk());
-    mvc.perform(
-            post("/api/auth/refresh")
-                .cookie(cookie)
-                .header("Origin", loginProperties.frontendUrl()))
-        .andExpect(status().isOk());
+
+    mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + pair.accessToken())).andExpect(status().isOk());
+
+    mvc.perform(post("/api/auth/refresh").cookie(cookie).header("Origin", loginProperties.frontendUrl())).andExpect(status().isOk());
   }
 
   @Test
   void firstLoginGoesToCallbackWithNewFlag() throws Exception {
-    var kakao =
-        new DefaultOAuth2User(
-            List.of(), Map.of("id", 778L, "properties", Map.of("nickname", "새회원")), "id");
+    var kakao = new DefaultOAuth2User(List.of(), Map.of("id", 778L, "properties", Map.of("nickname", "새회원")), "id");
+
     var callback = new MockHttpServletRequest();
     RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(callback));
+
     try {
       var first = (LoginUser) socialUserService.toLoginUser("kakao", kakao);
       var response = new MockHttpServletResponse();
-      loginSuccessHandler.onAuthenticationSuccess(
-          callback, response, new TestingAuthenticationToken(first, null));
-      assertThat(response.getRedirectedUrl())
-          .isEqualTo("http://localhost:3000/auth/callback?new=1");
+
+      loginSuccessHandler.onAuthenticationSuccess(callback, response, new TestingAuthenticationToken(first, null));
+
+      assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/auth/callback?new=1");
 
       var again = new MockHttpServletRequest();
       RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(again));
+
       var second = (LoginUser) socialUserService.toLoginUser("kakao", kakao);
       var response2 = new MockHttpServletResponse();
-      loginSuccessHandler.onAuthenticationSuccess(
-          again, response2, new TestingAuthenticationToken(second, null));
+
+      loginSuccessHandler.onAuthenticationSuccess(again, response2, new TestingAuthenticationToken(second, null));
+
       assertThat(response2.getRedirectedUrl()).isEqualTo("http://localhost:3000/auth/callback");
     } finally {
       RequestContextHolder.resetRequestAttributes();
@@ -678,9 +580,7 @@ class SecurityIntegrationTest {
 
   @Test
   void kakaoUserBecomesLoginUser() {
-    var kakao =
-        new DefaultOAuth2User(
-            List.of(), Map.of("id", 777L, "properties", Map.of("nickname", "카카오닉")), "id");
+    var kakao = new DefaultOAuth2User(List.of(), Map.of("id", 777L, "properties", Map.of("nickname", "카카오닉")), "id");
 
     var principal = (LoginUser) socialUserService.toLoginUser("kakao", kakao);
 
@@ -693,18 +593,12 @@ class SecurityIntegrationTest {
 
   @Test
   void unknownProviderIs404NotServerError() throws Exception {
-    mvc.perform(get("/oauth2/authorization/facebook"))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+    mvc.perform(get("/oauth2/authorization/facebook")).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("NOT_FOUND"));
   }
 
   @Test
   void unusableProviderResponseBecomesLoginFailure() {
-    var noId =
-        new DefaultOAuth2User(
-            List.of(),
-            Map.of("properties", Map.of("nickname", "닉"), "connected_at", "x"),
-            "connected_at");
+    var noId = new DefaultOAuth2User(List.of(), Map.of("properties", Map.of("nickname", "닉"), "connected_at", "x"), "connected_at");
 
     assertThatThrownBy(() -> socialUserService.toLoginUser("kakao", noId))
         .isInstanceOf(OAuth2AuthenticationException.class)
@@ -715,18 +609,15 @@ class SecurityIntegrationTest {
   @Test
   void loginFailureGoesToFrontendWithReason() throws Exception {
     var response = new MockHttpServletResponse();
-    var error =
-        new OAuth2AuthenticationException(
-            new org.springframework.security.oauth2.core.OAuth2Error(
-                SocialOAuth2UserService.SOCIAL_LOGIN_FAILED));
+
+    var error = new OAuth2AuthenticationException(new org.springframework.security.oauth2.core.OAuth2Error(SocialOAuth2UserService.SOCIAL_LOGIN_FAILED));
 
     var request = new MockHttpServletRequest();
     request.getSession(true); // 로그인 시작 때 만든 세션 (OAuth2 state)
 
     loginFailureHandler.onAuthenticationFailure(request, response, error);
 
-    assertThat(response.getRedirectedUrl())
-        .isEqualTo("http://localhost:3000/login?error=social&reason=social_login_failed");
+    assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/login?error=social&reason=social_login_failed");
     assertThat(request.getSession(false)).isNull(); // 실패해도 세션을 남기지 않아요
   }
 
@@ -735,11 +626,7 @@ class SecurityIntegrationTest {
     // 프론트가 모든 요청에 만료된 access token을 붙여도 재발급은 쿠키로만 확인해요
     String raw = tokens.issue(login("2101")).refreshToken();
 
-    mvc.perform(
-            post("/api/auth/refresh")
-                .cookie(new Cookie(RefreshTokenCookies.NAME, raw))
-                .header("Authorization", "Bearer not-a-jwt"))
-        .andExpect(status().isOk())
+    mvc.perform(post("/api/auth/refresh").cookie(new Cookie(RefreshTokenCookies.NAME, raw)).header("Authorization", "Bearer not-a-jwt")).andExpect(status().isOk())
         .andExpect(jsonPath("$.accessToken").isNotEmpty());
   }
 
@@ -750,12 +637,10 @@ class SecurityIntegrationTest {
     jdbc.update("delete from account.users where id = ?", user.userId());
 
     // 쓰기 요청은 회원이 남아 있는지 보고 401
-    mvc.perform(post("/api/users/me/withdrawal").header("Authorization", token))
-        .andExpect(status().isUnauthorized())
-        .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    mvc.perform(post("/api/users/me/withdrawal").header("Authorization", token)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
     // 읽기는 DB를 보지 않아요 (내 정보는 서비스가 401)
-    mvc.perform(get("/api/users/me").header("Authorization", token))
-        .andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/users/me").header("Authorization", token)).andExpect(status().isUnauthorized());
   }
 
   @Test
@@ -770,23 +655,21 @@ class SecurityIntegrationTest {
   void tokenIssueFailureGoesToFrontendInsteadOf500() throws Exception {
     AuthTokenService broken = mock(AuthTokenService.class);
     when(broken.issue(any())).thenThrow(new IllegalStateException("db down"));
-    var handler =
-        new LoginSuccessHandler(
-            broken,
-            refreshTokenCookies,
-            loginProperties,
-            loginFailureHandler,
-            withdrawalService,
-            mock(SocialUnlinker.class));
+
+    var handler = new LoginSuccessHandler(
+        broken,
+        refreshTokenCookies,
+        loginProperties,
+        loginFailureHandler,
+        withdrawalService,
+        mock(SocialUnlinker.class)
+    );
+
     var response = new MockHttpServletResponse();
 
-    handler.onAuthenticationSuccess(
-        new MockHttpServletRequest(),
-        response,
-        new TestingAuthenticationToken(login("2010"), null));
+    handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, new TestingAuthenticationToken(login("2010"), null));
 
-    assertThat(response.getRedirectedUrl())
-        .endsWith("/login?error=social&reason=" + LoginSuccessHandler.TOKEN_ISSUE_FAILED);
+    assertThat(response.getRedirectedUrl()).endsWith("/login?error=social&reason=" + LoginSuccessHandler.TOKEN_ISSUE_FAILED);
     assertThat(response.getHeader("Set-Cookie")).isNull(); // refresh token 쿠키를 주지 않아요
   }
 
@@ -799,14 +682,15 @@ class SecurityIntegrationTest {
         loginProperties,
         loginFailureHandler,
         withdrawalService,
-        unlinker);
+        unlinker
+    );
   }
 
-  private MockHttpServletResponse finishReauth(
-      LoginSuccessHandler handler, WithdrawalPrincipal principal) throws Exception {
+  private MockHttpServletResponse finishReauth(LoginSuccessHandler handler, WithdrawalPrincipal principal) throws Exception {
     var response = new MockHttpServletResponse();
-    handler.onAuthenticationSuccess(
-        new MockHttpServletRequest(), response, new TestingAuthenticationToken(principal, null));
+
+    handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, new TestingAuthenticationToken(principal, null));
+
     return response;
   }
 
@@ -818,21 +702,15 @@ class SecurityIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.provider").value("KAKAO"))
         .andExpect(jsonPath("$.expiresIn").value(600))
-        .andExpect(
-            jsonPath("$.reauthUrl")
-                .value(
-                    org.hamcrest.Matchers.startsWith(
-                        "http://localhost/oauth2/authorization/kakao?withdraw=")));
-    mvc.perform(
-            post("/api/users/me/withdrawal")
-                .header("Authorization", bearer(user))
-                .param("provider", "google"))
-        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.reauthUrl").value(org.hamcrest.Matchers.startsWith("http://localhost/oauth2/authorization/kakao?withdraw=")));
+
+    mvc.perform(post("/api/users/me/withdrawal").header("Authorization", bearer(user)).param("provider", "google")).andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("WITHDRAWAL_PROVIDER_NOT_LINKED"));
+
     mvc.perform(post("/api/users/me/withdrawal")).andExpect(status().isUnauthorized());
   }
 
-  /** 발급하는 티켓과 같은 모양(43자 URL Base64). */
+  // 발급하는 티켓과 같은 모양(43자 URL Base64)
   private static String ticketLike(char c) {
     return String.valueOf(c).repeat(43);
   }
@@ -840,22 +718,14 @@ class SecurityIntegrationTest {
   @Test
   void reauthStartForcesLoginAndMarksSession() throws Exception {
     String ticket1 = ticketLike('a');
-    var naver =
-        mvc.perform(get("/oauth2/authorization/naver").param("withdraw", ticket1))
-            .andExpect(status().is3xxRedirection())
-            .andReturn();
-    assertThat(naver.getResponse().getRedirectedUrl())
-        .contains("auth_type=reauthenticate")
-        .doesNotContain(ticket1);
+    var naver = mvc.perform(get("/oauth2/authorization/naver").param("withdraw", ticket1)).andExpect(status().is3xxRedirection()).andReturn();
+    assertThat(naver.getResponse().getRedirectedUrl()).contains("auth_type=reauthenticate").doesNotContain(ticket1);
     assertThat(WithdrawalSession.ticket(naver.getRequest())).contains(ticket1);
 
-    var kakao =
-        mvc.perform(get("/oauth2/authorization/kakao").param("withdraw", ticketLike('b')))
-            .andReturn();
+    var kakao = mvc.perform(get("/oauth2/authorization/kakao").param("withdraw", ticketLike('b'))).andReturn();
     assertThat(kakao.getResponse().getRedirectedUrl()).contains("prompt=login");
-    var google =
-        mvc.perform(get("/oauth2/authorization/google").param("withdraw", ticketLike('c')))
-            .andReturn();
+
+    var google = mvc.perform(get("/oauth2/authorization/google").param("withdraw", ticketLike('c'))).andReturn();
     assertThat(google.getResponse().getRedirectedUrl()).contains("prompt=select_account");
 
     var normal = mvc.perform(get("/oauth2/authorization/kakao")).andReturn(); // 일반 로그인은 그대로
@@ -868,19 +738,13 @@ class SecurityIntegrationTest {
     // 2026-11-10 코드 검토: 인증 없이 부르는 로그인 시작이 티켓을 길이 검사 없이 세션에 넣어, 큰 값(폼 본문 2MB까지)을 되풀이해 메모리를 채울 수 있었음
     for (String bad :
         new String[] {"x".repeat(100_000), "ticket-1", ticketLike('a') + "=", "가".repeat(43)}) {
-      var result =
-          mvc.perform(get("/oauth2/authorization/kakao").param("withdraw", bad))
-              .andExpect(status().isNotFound())
-              .andReturn();
+      var result = mvc.perform(get("/oauth2/authorization/kakao").param("withdraw", bad)).andExpect(status().isNotFound()).andReturn();
       assertThat(result.getRequest().getSession(false)).isNull();
     }
-    var posted =
-        mvc.perform(
-                post("/oauth2/authorization/kakao")
-                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                    .content("withdraw=" + "y".repeat(200_000)))
-            .andExpect(status().is4xxClientError()) // 로그인 시작이 아니라 없는 주소(POST라 404나 405)
-            .andReturn();
+
+    var posted = mvc.perform(post("/oauth2/authorization/kakao").contentType(MediaType.APPLICATION_FORM_URLENCODED).content("withdraw=" + "y".repeat(200_000))).andExpect(status().is4xxClientError()) // 로그인 시작이 아니라 없는 주소(POST라 404나 405)
+        .andReturn();
+
     assertThat(posted.getRequest().getSession(false)).isNull();
   }
 
@@ -892,20 +756,15 @@ class SecurityIntegrationTest {
     String ticket = withdrawalService.start(user.userId(), null).ticket();
     SocialUnlinker unlinker = mock(SocialUnlinker.class);
 
-    var response =
-        finishReauth(
-            handlerWith(unlinker),
-            new WithdrawalPrincipal(SocialProvider.KAKAO, "3102", ticket, "kakao-token"));
+    var response = finishReauth(handlerWith(unlinker), new WithdrawalPrincipal(SocialProvider.KAKAO, "3102", ticket, "kakao-token"));
 
     assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/withdrawn");
     assertThat(response.getHeader("Set-Cookie")).contains("Max-Age=0"); // refresh token 쿠키 삭제
     assertThat(users.findById(user.userId())).isEmpty();
     verify(unlinker).unlink(SocialProvider.KAKAO, "kakao-token");
-    mvc.perform(post("/api/auth/refresh").cookie(new Cookie(RefreshTokenCookies.NAME, refresh)))
-        .andExpect(status().isUnauthorized());
-    mvc.perform(
-            get("/api/users/me")
-                .header("Authorization", accessBeforeWithdrawal)) // 탈퇴 전에 받은 access token
+    mvc.perform(post("/api/auth/refresh").cookie(new Cookie(RefreshTokenCookies.NAME, refresh))).andExpect(status().isUnauthorized());
+
+    mvc.perform(get("/api/users/me").header("Authorization", accessBeforeWithdrawal)) // 탈퇴 전에 받은 access token
         .andExpect(status().isUnauthorized());
   }
 
@@ -916,10 +775,7 @@ class SecurityIntegrationTest {
     SocialUnlinker unlinker = mock(SocialUnlinker.class);
     doThrow(new IllegalStateException("provider down")).when(unlinker).unlink(any(), any());
 
-    var response =
-        finishReauth(
-            handlerWith(unlinker),
-            new WithdrawalPrincipal(SocialProvider.KAKAO, "3103", ticket, "t"));
+    var response = finishReauth(handlerWith(unlinker), new WithdrawalPrincipal(SocialProvider.KAKAO, "3103", ticket, "t"));
 
     assertThat(response.getRedirectedUrl()).endsWith("/withdrawn");
     assertThat(users.findById(user.userId())).isEmpty();
@@ -929,16 +785,13 @@ class SecurityIntegrationTest {
   void reauthWithOtherAccountDoesNotWithdraw() throws Exception {
     LoginUser user = login("3104");
     login("3105");
+
     String ticket = withdrawalService.start(user.userId(), null).ticket();
     SocialUnlinker unlinker = mock(SocialUnlinker.class);
 
-    var response =
-        finishReauth(
-            handlerWith(unlinker),
-            new WithdrawalPrincipal(SocialProvider.KAKAO, "3105", ticket, "t"));
+    var response = finishReauth(handlerWith(unlinker), new WithdrawalPrincipal(SocialProvider.KAKAO, "3105", ticket, "t"));
 
-    assertThat(response.getRedirectedUrl())
-        .isEqualTo("http://localhost:3000/mypage?withdraw=account_mismatch");
+    assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/mypage?withdraw=account_mismatch");
     assertThat(users.findById(user.userId())).isPresent();
     verify(unlinker, never()).unlink(any(), any());
   }
@@ -948,13 +801,9 @@ class SecurityIntegrationTest {
     LoginUser user = login("3106");
     SocialUnlinker unlinker = mock(SocialUnlinker.class);
 
-    var response =
-        finishReauth(
-            handlerWith(unlinker),
-            new WithdrawalPrincipal(SocialProvider.KAKAO, "3106", "made-up", "t"));
+    var response = finishReauth(handlerWith(unlinker), new WithdrawalPrincipal(SocialProvider.KAKAO, "3106", "made-up", "t"));
 
-    assertThat(response.getRedirectedUrl())
-        .isEqualTo("http://localhost:3000/mypage?withdraw=expired");
+    assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/mypage?withdraw=expired");
     assertThat(users.findById(user.userId())).isPresent();
     verify(unlinker, never()).unlink(any(), any());
   }
@@ -963,31 +812,25 @@ class SecurityIntegrationTest {
   void cancelDuringReauthGoesBackToMypage() throws Exception {
     var request = new MockHttpServletRequest();
     WithdrawalSession.start(request, "ticket");
+
     var response = new MockHttpServletResponse();
-    var denied =
-        new OAuth2AuthenticationException(
-            new org.springframework.security.oauth2.core.OAuth2Error("access_denied"));
+
+    var denied = new OAuth2AuthenticationException(new org.springframework.security.oauth2.core.OAuth2Error("access_denied"));
 
     loginFailureHandler.onAuthenticationFailure(request, response, denied);
 
-    assertThat(response.getRedirectedUrl())
-        .isEqualTo("http://localhost:3000/mypage?withdraw=cancelled");
+    assertThat(response.getRedirectedUrl()).isEqualTo("http://localhost:3000/mypage?withdraw=cancelled");
   }
 
   @Test
   void reauthCallbackBuildsWithdrawalPrincipalWithoutLogin() {
-    var naver =
-        new DefaultOAuth2User(
-            List.of(), Map.of("response", Map.of("id", "nv-reauth", "nickname", "닉")), "response");
+    var naver = new DefaultOAuth2User(List.of(), Map.of("response", Map.of("id", "nv-reauth", "nickname", "닉")), "response");
 
-    var principal =
-        (WithdrawalPrincipal)
+    var principal = (WithdrawalPrincipal)
             socialUserService.toWithdrawalPrincipal("naver", naver, "ticket", "naver-token");
 
     assertThat(principal.provider()).isEqualTo(SocialProvider.NAVER);
     assertThat(principal.providerUserId()).isEqualTo("nv-reauth");
-    assertThat(principal.toString())
-        .doesNotContain("naver-token")
-        .doesNotContain("ticket"); // 로그에 토큰·티켓이 안 남게
+    assertThat(principal.toString()).doesNotContain("naver-token").doesNotContain("ticket"); // 로그에 토큰·티켓이 안 남게
   }
 }

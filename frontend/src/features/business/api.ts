@@ -18,10 +18,10 @@ import { inputHrefOf } from "@/features/conditions/needs";
 import { useConditions } from "@/features/conditions/store";
 import type { DeviceConditions } from "@/features/conditions/types";
 import { formatPeriod } from "@/features/notice/format";
-import { providerName, tagLabel } from "@/features/notice/labels";
+import { providerName, tagLabel } from "@/features/notice/constants/labels";
 import { useNotice } from "@/features/notice/queries";
 import { api } from "@/shared/lib/api/client";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import { snapshotRegions } from "@/shared/lib/regions";
 import { safeExternalUrl } from "@/shared/lib/safeUrl";
 import {
@@ -39,30 +39,30 @@ import { routes } from "@/shared/lib/routes";
 type Overall = "ELIGIBLE" | "NEEDS_INPUT" | "INELIGIBLE";
 type ApiSpaceType = "STARTUP_SPACE" | "SHOP_RENTAL" | "MEETING_ROOM";
 
-/** POST /api/v1/spaces/search 한 줄 (백엔드 SpaceSearchResponse.Item) */
+// POST /api/v1/spaces/search 한 줄 (백엔드 SpaceSearchResponse.Item)
 type ApiSpaceItem = {
   id: string;
-  /** 사업공간 모집 정책(K-Startup·기업마당)이면 true: 공고 상세 대신 판정 응답으로 상세를 보여줘요 */
+  // 사업공간 모집 정책(K-Startup·기업마당)이면 true: 공고 상세 대신 판정 응답으로 상세를 보여줘요
   policy: boolean;
   source: PolicySource | null;
   spaceType: ApiSpaceType;
   title: string;
   provider: string | null;
   regionName: string | null;
-  /** 모집 정책의 운영 기관 (출처 칸) */
+  // 모집 정책의 운영 기관 (출처 칸)
   organization: string | null;
-  /** 법정동코드 10자리. 전국은 빈 목록, 모르면 null */
+  // 법정동코드 10자리. 전국은 빈 목록, 모르면 null
   regionCodes: string[] | null;
   status: "UPCOMING" | "APPLYING" | "ALWAYS";
   applyStart: string | null;
   applyEnd: string | null;
   dday: number | null;
   overall: Overall;
-  /** CONDITIONS_NOT_READY: 판정 틀이 아직 없어요 */
+  // CONDITIONS_NOT_READY: 판정 틀이 아직 없어요
   reason: string | null;
   detailUrl: string | null;
   tags: string[];
-  /** 마감일 대신 쓰는 신청 기간 안내 (「예산 소진 시까지」). 없으면 null */
+  // 마감일 대신 쓰는 신청 기간 안내 (「예산 소진 시까지」). 없으면 null
   applyNote?: string | null;
 };
 
@@ -81,15 +81,15 @@ type ApiCriterion = {
   kind: string;
   result: Verdict3;
   summary: string | null;
-  /** 근거 원문 문장 */
+  // 근거 원문 문장
   quote: string | null;
-  /** 확인 필요일 때 넣으면 정해지는 입력 칸 (주거·혜택 판정의 needs와 같은 뜻) */
+  // 확인 필요일 때 넣으면 정해지는 입력 칸 (주거·혜택 판정의 needs와 같은 뜻)
   needs?: string[];
-  /** "다음 중 하나"(ANY_OF)일 때 길마다의 결과 */
+  // "다음 중 하나"(ANY_OF)일 때 길마다의 결과
   options?: { label: string; result: Verdict3; criteria: ApiCriterion[] }[];
 };
 
-/** POST /api/v1/spaces/{id}/evaluate (백엔드 SpaceEvaluationResponse) */
+// POST /api/v1/spaces/{id}/evaluate (백엔드 SpaceEvaluationResponse)
 type ApiSpaceEvaluation = {
   id: string;
   policy: boolean;
@@ -101,9 +101,9 @@ type ApiSpaceEvaluation = {
   dday: number | null;
   status: ApiSpaceItem["status"];
   regionCodes: string[] | null;
-  /** 모집 정책 · 사업의 출처 안내. 공고 · 없으면 null */
+  // 모집 정책 · 사업의 출처 안내. 공고 · 없으면 null
   info: ApiPolicyInfo | null;
-  /** 판정 틀이 아직 없으면 null */
+  // 판정 틀이 아직 없으면 null
   judgment: {
     result: Overall;
     common: ApiCriterion[];
@@ -113,8 +113,8 @@ type ApiSpaceEvaluation = {
 
 type ApiSubField = "FUND" | "LOAN" | "TAX";
 
-/** POST /api/v1/supports/search 한 줄 (백엔드 SupportSearchResponse.Item) */
-/** 출처 안내 (K-Startup · 기업마당 API 칸을 옮긴 것, AI 값 아님) */
+// POST /api/v1/supports/search 한 줄 (백엔드 SupportSearchResponse.Item)
+// 출처 안내 (K-Startup · 기업마당 API 칸을 옮긴 것, AI 값 아님)
 type ApiPolicyInfo = {
   supportArea: string | null;
   summary: string | null;
@@ -124,18 +124,18 @@ type ApiPolicyInfo = {
   applyUrl: string | null;
   guideUrl: string | null;
   amountText: string | null;
-  /** 마감일 대신 쓰는 신청 기간 안내 (「예산 소진 시까지」). 없으면 null */
+  // 마감일 대신 쓰는 신청 기간 안내 (「예산 소진 시까지」). 없으면 null
   applyNote?: string | null;
 };
 
 type ApiSupportItem = {
   id: string;
   source: PolicySource | null;
-  /** 출처 지원 분야(없으면 이름)로 정한 지원 종류 */
+  // 출처 지원 분야(없으면 이름)로 정한 지원 종류
   subField: ApiSubField;
   supportArea: string | null;
   organization: string | null;
-  /** 요약 글의 「최대 · 한도 N원」 구절 */
+  // 요약 글의 「최대 · 한도 N원」 구절
   amountText: string | null;
   title: string;
   regionCodes: string[] | null;
@@ -148,7 +148,7 @@ type ApiSupportItem = {
   groups: string[];
   missingInputs: { field: string; label: string }[];
   detailUrl: string | null;
-  /** 마감일 대신 쓰는 신청 기간 안내 (「예산 소진 시까지」). 없으면 null */
+  // 마감일 대신 쓰는 신청 기간 안내 (「예산 소진 시까지」). 없으면 null
   applyNote?: string | null;
 };
 
@@ -160,18 +160,18 @@ export type ApiSupportSearch = {
   hasNext: boolean;
 };
 
-/** POST /api/v1/supports/{id}/evaluate (백엔드 SupportEvaluationResponse). 판정 응답 모양은 사업공간과 같아요 */
+// POST /api/v1/supports/{id}/evaluate (백엔드 SupportEvaluationResponse). 판정 응답 모양은 사업공간과 같아요
 type ApiSupportEvaluation = Omit<ApiSpaceEvaluation, "policy"> & { subField: ApiSubField };
 
-/** 판정 입력 (판정 엔진 모양): 생년월일 · 사는 곳 + 사업 정보. 나이를 정확히 판정하도록 생년월일을 보내요 (서버는 저장하지 않아요) */
+// 판정 입력 (판정 엔진 모양): 생년월일 · 사는 곳 + 사업 정보. 나이를 정확히 판정하도록 생년월일을 보내요 (서버는 저장하지 않아요)
 type SpaceApplicant = {
-  /** 생년월일 "1997-03-15" */
+  // 생년월일 "1997-03-15"
   birthDate?: string;
   residenceRegionCode?: string;
   business?: BusinessApplicant;
-  /** 신청 제한 사유 코드. 해당 없음이면 빈 목록, 안 골랐으면 보내지 않아요 */
+  // 신청 제한 사유 코드. 해당 없음이면 빈 목록, 안 골랐으면 보내지 않아요
   restrictions?: string[];
-  /** 해당 유형 코드. 해당 없음이면 빈 목록, 안 골랐으면 보내지 않아요 */
+  // 해당 유형 코드. 해당 없음이면 빈 목록, 안 골랐으면 보내지 않아요
   statuses?: string[];
 };
 
@@ -195,15 +195,19 @@ const statusLabel: Record<ApiSpaceItem["status"], string> = {
 
 const sourceLabel: Record<PolicySource, string> = { KSTARTUP: "K-Startup", BIZINFO: "기업마당" };
 
-/** 지역 법정동코드(10자리) → "서울 종로구" · 시도 전체면 "서울". 여러 곳이면 "서울 종로구 외 1곳" */
+// 지역 법정동코드(10자리) → "서울 종로구" · 시도 전체면 "서울". 여러 곳이면 "서울 종로구 외 1곳"
 function regionLabelOf(codes: string[] | null) {
-  if (!codes?.length) return codes ? "전국" : null;
+  if (!codes?.length) {
+    return codes ? "전국" : null;
+  }
+
   const code = codes[0].slice(2, 5) === "000" ? codes[0].slice(0, 2) : codes[0].slice(0, 5);
   const label = snapshotRegions.label(code);
+
   return codes.length > 1 ? `${label} 외 ${codes.length - 1}곳` : label;
 }
 
-/** 판정 조건 종류 → 화면 이름 */
+// 판정 조건 종류 → 화면 이름
 const criterionLabel: Record<string, string> = {
   AGE: "대표자 나이",
   APPLICANT_TYPE: "신청 자격 (개인 · 법인)",
@@ -220,24 +224,34 @@ const criterionLabel: Record<string, string> = {
   ASK: "확인할 것",
 };
 
-/** 이 날 안에 마감하면 "마감 임박" */
+// 이 날 안에 마감하면 "마감 임박"
 const CLOSING_SOON_DAYS = 7;
-/** 사업공간은 많지 않아서 한 번에 받아요 */
+
+// 사업공간은 많지 않아서 한 번에 받아요
 const PAGE_SIZE = 100;
 
 function dueOf(it: Pick<ApiSpaceItem, "dday" | "status">, applyNote?: string | null) {
-  if (it.dday === 0) return "오늘 마감";
-  if (it.dday !== null) return `D-${it.dday}`;
-  if (applyNote) return "예산 소진 시";
+  if (it.dday === 0) {
+    return "오늘 마감";
+  }
+
+  if (it.dday !== null) {
+    return `D-${it.dday}`;
+  }
+
+  if (applyNote) {
+    return "예산 소진 시";
+  }
+
   return it.status === "ALWAYS" ? "상시" : "마감일 확인";
 }
 
-/** 신청 상태 글: 마감일 대신 「예산 소진 시까지」가 있으면 「상시 모집」 대신 그 글 */
+// 신청 상태 글: 마감일 대신 「예산 소진 시까지」가 있으면 「상시 모집」 대신 그 글
 function statusText(status: ApiSpaceItem["status"], applyNote?: string | null) {
   return status === "ALWAYS" && applyNote ? applyNote : statusLabel[status];
 }
 
-/** 응답 한 줄 → 공간 카드. 모집 정책은 출처(K-Startup · 기업마당)와 지역을 보여줘요 */
+// 응답 한 줄 → 공간 카드. 모집 정책은 출처(K-Startup · 기업마당)와 지역을 보여줘요
 export function toSpaceItem(it: ApiSpaceItem): SpaceItem {
   return {
     id: it.id,
@@ -278,14 +292,13 @@ function applicantOf(
   };
 }
 
-/**
- * 목록 지역: 사업 정보의 희망 지역(예비 창업) · 사업장 소재지(사업 중). nationwide면 전국.
- * 전국 공고 · 지역을 모르는 공고는 서버가 늘 넣어줘요
- */
+// 목록 지역: 사업 정보의 희망 지역(예비 창업) · 사업장 소재지(사업 중). nationwide면 전국
+// 전국 공고 · 지역을 모르는 공고는 서버가 늘 넣어줘요
 export function useRegionScope() {
   const biz = useBizProfileInput();
   const [nationwide, setNationwide] = useState(false);
   const code = biz.status === "ready" ? (biz.profile?.regionCode ?? "") : "";
+
   return {
     label: code ? snapshotRegions.label(code) : null,
     nationwide: !code || nationwide,
@@ -299,6 +312,7 @@ export type RegionScope = ReturnType<typeof useRegionScope>;
 export function useSpaceApplicant(): { ready: boolean; applicant: SpaceApplicant } {
   const stored = useConditions();
   const biz = useBizProfileInput();
+
   return useMemo(
     () =>
       stored.status === "ready" && biz.status === "ready"
@@ -311,9 +325,10 @@ export function useSpaceApplicant(): { ready: boolean; applicant: SpaceApplicant
   );
 }
 
-/** 사업 정보 입력 화면의 "지금 조건으로": 고치는 중인 값으로 공간 · 지원 개수를 바로 세요 */
+// 사업 정보 입력 화면의 "지금 조건으로": 고치는 중인 값으로 공간 · 지원 개수를 바로 세요
 export function useApiBusinessPreview(draft: BizProfileInput, session: BizSession) {
   const stored = useConditions();
+
   // 저장값을 읽은 뒤(브라우저)에만 만들어요. 판정 입력이 오늘 날짜(업력)를 써서 빌드 때 미리 그리면 안 돼요
   const applicant = useMemo(
     () => (stored.status === "ready" ? applicantOf(stored.device, draft, session) : {}),
@@ -339,6 +354,7 @@ export function useApiBusinessPreview(draft: BizProfileInput, session: BizSessio
     staleTime: 60 * 1000,
     placeholderData: keepPreviousData,
   });
+
   return {
     spaces: spaces.data?.counts.eligible ?? 0,
     support: supports.data?.counts.eligible ?? 0,
@@ -346,10 +362,8 @@ export function useApiBusinessPreview(draft: BizProfileInput, session: BizSessio
   };
 }
 
-/**
- * 사업공간 홈: 공간 맞춤 목록으로 공간 카드와 개수를, 사업 지원 맞춤 목록으로 지원 개수를 채워요.
- * 불러오는 동안은 빈 목록이에요
- */
+// 사업공간 홈: 공간 맞춤 목록으로 공간 카드와 개수를, 사업 지원 맞춤 목록으로 지원 개수를 채워요
+// 불러오는 동안은 빈 목록이에요
 export function useApiBusinessSummary(scope?: RegionScope) {
   const { ready, applicant } = useSpaceApplicant();
   const supports = useApiSupportSearch(scope);
@@ -367,6 +381,7 @@ export function useApiBusinessSummary(scope?: RegionScope) {
   });
   const data: BusinessSummary = useMemo(() => {
     const items = q.data?.items ?? [];
+
     return {
       spaces: {
         count: items.length,
@@ -381,12 +396,14 @@ export function useApiBusinessSummary(scope?: RegionScope) {
       list: items.map(toSpaceItem),
     };
   }, [q.data, supports.data]);
+
   return { data, loading: q.isPending, error: q.isError };
 }
 
 function useApiSupportSearch(scope?: RegionScope) {
   const { ready, applicant } = useSpaceApplicant();
   const regionCodes = scope?.regionCodes;
+
   return useQuery({
     queryKey: ["supports", "search", applicant, regionCodes] as const,
     queryFn: () =>
@@ -402,18 +419,24 @@ function useApiSupportSearch(scope?: RegionScope) {
 
 const subFieldOf: Record<ApiSubField, SupportType> = { FUND: "fund", LOAN: "loan", TAX: "tax" };
 
-/** 판정 이유 한 줄: 지원 가능이면 충족한 대상, 확인 필요면 넣을 입력 */
+// 판정 이유 한 줄: 지원 가능이면 충족한 대상, 확인 필요면 넣을 입력
 function supportReason(it: ApiSupportItem) {
-  if (it.reason === "CONDITIONS_NOT_READY") return "자격 조건 정리 중";
-  if (it.overall === "ELIGIBLE")
+  if (it.reason === "CONDITIONS_NOT_READY") {
+    return "자격 조건 정리 중";
+  }
+
+  if (it.overall === "ELIGIBLE") {
     return it.groups.length ? `${it.groups.join(" · ")} 충족` : "조건 충족";
+  }
+
   const inputs = it.missingInputs.map((m) => m.label).slice(0, 2);
+
   return inputs.length
     ? `${inputs.join(" · ")}를 넣으면 판정돼요`
     : "원문에서 조건을 확인해 주세요";
 }
 
-/** 응답 한 줄 → 사업 지원 줄. 금액은 출처 요약 글에 「최대 N원」이 있을 때만, 없으면 원문에서 */
+// 응답 한 줄 → 사업 지원 줄. 금액은 출처 요약 글에 「최대 N원」이 있을 때만, 없으면 원문에서
 export function toSupportItem(it: ApiSupportItem): SupportItem {
   const org = [
     it.organization ?? (it.source ? sourceLabel[it.source] : null),
@@ -423,6 +446,7 @@ export function toSupportItem(it: ApiSupportItem): SupportItem {
     .join(" · ");
   const period = formatPeriod(it.applyStart, it.applyEnd);
   const reason = supportReason(it);
+
   return {
     id: it.id,
     type: subFieldOf[it.subField],
@@ -446,11 +470,12 @@ export function toSupportItem(it: ApiSupportItem): SupportItem {
   };
 }
 
-/** 사업 지원 목록 (불러오는 동안은 빈 목록) */
+// 사업 지원 목록 (불러오는 동안은 빈 목록)
 export function useApiSupportList(scope?: RegionScope) {
   const q = useApiSupportSearch(scope);
   const data: SupportList = useMemo(() => {
     const items = q.data?.items ?? [];
+
     return {
       count: q.data?.counts.eligible ?? 0,
       // 받은 뒤(브라우저)에만 오늘 날짜를 써요 (빌드 때 미리 그리는 화면에는 날짜를 넣지 않아요)
@@ -467,10 +492,11 @@ export function useApiSupportList(scope?: RegionScope) {
       ).length,
     };
   }, [q.data]);
+
   return { data, loading: q.isPending, error: q.isError };
 }
 
-/** 사업 지원 상세: 상세 API가 없어서 판정 응답(기간 · 지역 · 자격 조건)과 원문으로 */
+// 사업 지원 상세: 상세 API가 없어서 판정 응답(기간 · 지역 · 자격 조건)과 원문으로
 export function useApiSupportDetail(id: string) {
   const { ready, applicant } = useSpaceApplicant();
   const q = useQuery({
@@ -490,6 +516,7 @@ export function useApiSupportDetail(id: string) {
       }),
     [q.data],
   );
+
   return { data, loading: !q.isError && q.isPending, error: q.isError };
 }
 
@@ -499,15 +526,16 @@ const supportKindLabel: Record<ApiSubField, string> = {
   TAX: "세금 감면",
 };
 
-/** 판정 설명 안의 법정동코드(10자리)를 지역 이름으로 ("4400000000 지역 안" → "충남 지역 안") */
+// 판정 설명 안의 법정동코드(10자리)를 지역 이름으로 ("4400000000 지역 안" → "충남 지역 안")
 const withRegionNames = (text: string) =>
   text.replace(/\b\d{10}\b/g, (code) => regionLabelOf([code]) ?? code);
 
-/** 판정 조건 → 내 자격 줄. 근거 문장이 있으면 같이 */
+// 판정 조건 → 내 자격 줄. 근거 문장이 있으면 같이
 function rulesOf(j: ApiSpaceEvaluation["judgment"]): SpaceDetail["rules"] {
   const criteria = j ? [...j.common, ...j.groups.flatMap((g) => g.criteria)] : [];
   const toRule = (c: ApiCriterion): SpaceRule => {
     const anyOf = c.kind === "ANY_OF" && c.options?.length;
+
     return {
       label: anyOf ? "다음 중 하나만 맞으면 돼요" : (criterionLabel[c.kind] ?? "조건"),
       rule: anyOf ? "" : withRegionNames(c.summary ?? c.quote ?? ""),
@@ -527,10 +555,11 @@ function rulesOf(j: ApiSpaceEvaluation["judgment"]): SpaceDetail["rules"] {
         : undefined,
     };
   };
+
   return criteria.filter((c) => c.kind !== "RULE" && (c.summary || c.quote)).map(toRule);
 }
 
-/** 모집 정책·사업 지원 상세: 공고 상세가 없어서 판정 응답(기간 · 지역 · 자격 조건)과 원문으로 */
+// 모집 정책·사업 지원 상세: 공고 상세가 없어서 판정 응답(기간 · 지역 · 자격 조건)과 원문으로
 function policyDetail(
   e: Omit<ApiSpaceEvaluation, "policy">,
   text = {
@@ -541,6 +570,7 @@ function policyDetail(
   const period = formatPeriod(e.applyStart, e.applyEnd);
   const region = regionLabelOf(e.regionCodes);
   const source = e.source ? sourceLabel[e.source] : "원문";
+
   return {
     id: e.id,
     favoriteType: "SPACE_RECRUITMENT",
@@ -578,12 +608,13 @@ function policyDetail(
   };
 }
 
-/**
- * 출처 안내 → 상세 "공고 안내" (요약 · 기관 · 문의처 · 접수 방법 · 링크). 칸이 하나도 없으면 없음.
- * 신청·안내 주소는 출처 API 값을 그대로 옮긴 것이라 http·https 주소일 때만 링크 줄을 둬요 (2026-11-16 보안 감사 L-4)
- */
+// 출처 안내 → 상세 "공고 안내" (요약 · 기관 · 문의처 · 접수 방법 · 링크). 칸이 하나도 없으면 없음
+// 신청·안내 주소는 출처 API 값을 그대로 옮긴 것이라 http·https 주소일 때만 링크 줄을 둬요 (2026-11-16 보안 감사 L-4)
 function aboutOf(info: ApiPolicyInfo | null): SpaceDetail["about"] {
-  if (!info) return undefined;
+  if (!info) {
+    return undefined;
+  }
+
   const applyUrl = safeExternalUrl(info.applyUrl);
   const guideUrl = safeExternalUrl(info.guideUrl);
   const rows = [
@@ -593,10 +624,11 @@ function aboutOf(info: ApiPolicyInfo | null): SpaceDetail["about"] {
     applyUrl && { label: "신청 주소", value: "신청하러 가기", href: applyUrl },
     guideUrl && { label: "사업 안내", value: "안내 페이지 열기", href: guideUrl },
   ].filter((r): r is { label: string; value: string; href?: string } => Boolean(r));
+
   return info.summary || rows.length ? { summary: info.summary ?? undefined, rows } : undefined;
 }
 
-/** 공간 상세: 판정을 먼저 받고, 공고면 공고 상세를 더 받아요 (모집 정책은 공고 상세가 없어요) */
+// 공간 상세: 판정을 먼저 받고, 공고면 공고 상세를 더 받아요 (모집 정책은 공고 상세가 없어요)
 export function useApiSpaceDetail(id: string) {
   const { ready, applicant } = useSpaceApplicant();
   const evaluation = useQuery({
@@ -611,8 +643,15 @@ export function useApiSpaceDetail(id: string) {
   const n = notice.data?.kind === "standard" ? notice.data : undefined;
   const data: SpaceDetail | undefined = useMemo(() => {
     const e = evaluation.data;
-    if (e?.policy) return policyDetail(e);
-    if (!n) return undefined;
+
+    if (e?.policy) {
+      return policyDetail(e);
+    }
+
+    if (!n) {
+      return undefined;
+    }
+
     const j = e?.judgment ?? null;
     const schedule = n.doc.schedule.map((s, i) => ({
       step: i + 1,
@@ -620,6 +659,7 @@ export function useApiSpaceDetail(id: string) {
       when: formatPeriod(s.start, s.end) ?? "날짜 미정",
       now: s.state === "now",
     }));
+
     return {
       id: n.id,
       favoriteType: "NOTICE",
@@ -649,5 +689,6 @@ export function useApiSpaceDetail(id: string) {
   }, [n, evaluation.data]);
   const loading =
     !evaluation.isError && (evaluation.isPending || (!evaluation.data?.policy && notice.loading));
+
   return { data, loading, error: evaluation.isError || notice.error };
 }

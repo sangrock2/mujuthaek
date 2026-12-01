@@ -25,7 +25,7 @@ import {
 
 type CatFilter = "전체" | BenefitCategory;
 
-/** 목록에 없는 혜택을 열 때 상세가 오기 전 자리 값 */
+// 목록에 없는 혜택을 열 때 상세가 오기 전 자리 값
 const placeholder: Benefit = {
   id: "",
   cat: "주거",
@@ -50,7 +50,7 @@ const placeholder: Benefit = {
 const eligLabel = { ok: "충족", check: "확인 필요", no: "해당 안 돼요" } as const;
 const eligTone = { ok: "ok", check: "check", no: "neutral" } as const;
 
-/** 대출 혜택(준비할 돈에 반영되는 혜택): 정확한 소득 · 순자산으로 상품마다 확인하는 화면으로 */
+// 대출 혜택(준비할 돈에 반영되는 혜택): 정확한 소득 · 순자산으로 상품마다 확인하는 화면으로
 function LoanCheckLink() {
   return (
     <Link
@@ -68,9 +68,10 @@ function LoanCheckLink() {
   );
 }
 
-/** 고른 혜택: 목록 값으로 먼저 그리고, 상세·판정을 받으면 채워요 */
+// 고른 혜택: 목록 값으로 먼저 그리고, 상세·판정을 받으면 채워요
 function SelectedBenefit({ base }: { base: Benefit }) {
   const { data, loading, error } = useBenefit(base.id, base);
+
   if (!data) {
     return (
       <div className="text-text-sub flex min-w-0 items-center justify-center p-[30px] text-[15px]">
@@ -78,11 +79,13 @@ function SelectedBenefit({ base }: { base: Benefit }) {
       </div>
     );
   }
+
   return <BenefitDetail b={data} />;
 }
 
 function BenefitDetail({ b }: { b: Benefit }) {
   useDetailTitle(b.title);
+
   return (
     <div
       aria-live="polite"
@@ -289,6 +292,7 @@ export function WebBenefits({ initialId }: { initialId?: string }) {
             {cats.map((c) => {
               const count = c === "전체" ? data.total : data.counts[c];
               const on = c === cat;
+
               return (
                 <button
                   key={c}

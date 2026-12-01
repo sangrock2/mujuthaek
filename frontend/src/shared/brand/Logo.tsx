@@ -2,7 +2,7 @@ import { cn } from "@/shared/lib/cn";
 
 type LogoProps = {
   size?: number;
-  /** 어두운 배경 위: 흰 사각형 + 초록 선 */
+  // 어두운 배경 위: 흰 사각형 + 초록 선
   inverted?: boolean;
   className?: string;
   label?: string;
@@ -10,10 +10,22 @@ type LogoProps = {
 
 // 크기별 선 두께 (DESIGN.md 1. 브랜드)
 function strokeFor(size: number) {
-  if (size >= 64) return 3.2;
-  if (size >= 48) return 3.6;
-  if (size >= 30) return 3.8;
-  if (size > 16) return 4.2;
+  if (size >= 64) {
+    return 3.2;
+  }
+
+  if (size >= 48) {
+    return 3.6;
+  }
+
+  if (size >= 30) {
+    return 3.8;
+  }
+
+  if (size > 16) {
+    return 4.2;
+  }
+
   return 5;
 }
 

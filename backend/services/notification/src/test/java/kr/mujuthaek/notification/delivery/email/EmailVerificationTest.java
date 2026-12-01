@@ -4,10 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.*;
+import kr.mujuthaek.notification.delivery.email.config.MailProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -16,23 +14,22 @@ class EmailVerificationTest {
   final EmailSender sender = mock(EmailSender.class);
   final String secret = "private-internal-token";
   Instant now = Instant.parse("2026-11-16T03:00:00Z");
-  final Clock clock =
-      new Clock() {
-        @Override
+  final Clock clock = new Clock() {
+    @Override
         public java.time.ZoneId getZone() {
-          return ZoneOffset.UTC;
-        }
+      return ZoneOffset.UTC;
+    }
 
-        @Override
+    @Override
         public Clock withZone(java.time.ZoneId zone) {
-          return this;
-        }
+      return this;
+    }
 
-        @Override
+    @Override
         public Instant instant() {
-          return now;
-        }
-      };
+      return now;
+    }
+  };
 
   EmailVerificationController controller(String provider) {
     return controller(provider, new VerificationMailLimiter(clock, 3, 10, 120));
@@ -43,11 +40,7 @@ class EmailVerificationTest {
   }
 
   MailProperties properties(String provider) {
-    return new MailProperties(
-        provider,
-        "noreply@example.com",
-        "https://mujuthaek.store",
-        new MailProperties.Ses("ap-northeast-2", 1));
+    return new MailProperties(provider, "noreply@example.com", "https://mujuthaek.store", new MailProperties.Ses("ap-northeast-2", 1));
   }
 
   EmailVerificationController.Request request() {
@@ -64,8 +57,7 @@ class EmailVerificationTest {
   @Test
   void logModeNeverLogsOrPretendsToSendVerificationTokens() {
     var controller = controller("log");
-    assertThat(controller.send("Bearer " + secret, request()).getStatusCode().value())
-        .isEqualTo(503);
+    assertThat(controller.send("Bearer " + secret, request()).getStatusCode().value()).isEqualTo(503);
     verifyNoInteractions(sender);
   }
 
@@ -87,27 +79,28 @@ class EmailVerificationTest {
   @Test
   void oneAddressReceivesAtMostThreeVerificationMailsAnHour() throws Exception {
     var controller = controller("ses");
+
     for (int i = 0; i < 3; i++) {
-      assertThat(controller.send("Bearer " + secret, request()).getStatusCode().value())
-          .isEqualTo(204);
+      assertThat(controller.send("Bearer " + secret, request()).getStatusCode().value()).isEqualTo(204);
     }
+
     var upperCase = new EmailVerificationController.Request("A@Example.com", "a".repeat(64));
-    assertThat(controller.send("Bearer " + secret, upperCase).getStatusCode().value())
-        .isEqualTo(429);
+    assertThat(controller.send("Bearer " + secret, upperCase).getStatusCode().value()).isEqualTo(429);
     verify(sender, times(3)).send(any());
 
     now = now.plus(Duration.ofHours(1)).plusSeconds(1);
-    assertThat(controller.send("Bearer " + secret, request()).getStatusCode().value())
-        .isEqualTo(204);
+    assertThat(controller.send("Bearer " + secret, request()).getStatusCode().value()).isEqualTo(204);
   }
 
   @Test
   void theWholeServerSendsAtMostTheGlobalBudgetAnHour() throws Exception {
     var controller = controller("ses", new VerificationMailLimiter(clock, 3, 10, 2));
+
     for (String to : new String[] {"a@example.com", "b@example.com"}) {
       var each = new EmailVerificationController.Request(to, "a".repeat(64));
       assertThat(controller.send("Bearer " + secret, each).getStatusCode().value()).isEqualTo(204);
     }
+
     var third = new EmailVerificationController.Request("c@example.com", "a".repeat(64));
     assertThat(controller.send("Bearer " + secret, third).getStatusCode().value()).isEqualTo(429);
   }
@@ -115,10 +108,10 @@ class EmailVerificationTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "Name<a@example.com>",
-        "\"x\"<a@example.com>",
-        "x,y<a@example.com>",
-        "a@[10.0.0.1]"
+          "Name<a@example.com>",
+          "\"x\"<a@example.com>",
+          "x,y<a@example.com>",
+          "a@[10.0.0.1]"
       })
   void displayNameAddressesAreRefused(String address) {
     var controller = controller("ses");
@@ -130,14 +123,8 @@ class EmailVerificationTest {
   @Test
   void authorizedRequestIncludesOneTimeFragmentLink() throws Exception {
     var controller = controller("ses");
-    assertThat(controller.send("Bearer " + secret, request()).getStatusCode().value())
-        .isEqualTo(204);
-    verify(sender)
-        .send(
-            argThat(
-                message ->
-                    message
-                        .text()
-                        .contains("https://mujuthaek.store/email/verify#token=" + "a".repeat(64))));
+    assertThat(controller.send("Bearer " + secret, request()).getStatusCode().value()).isEqualTo(204);
+
+    verify(sender).send(argThat(message -> message.text().contains("https://mujuthaek.store/email/verify#token=" + "a".repeat(64))));
   }
 }

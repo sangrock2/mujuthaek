@@ -16,10 +16,13 @@ class LhApiError(Exception):
 def merge_blocks(body: Any) -> dict[str, list[dict[str, Any]]]:
     if not isinstance(body, list):
         raise LhApiError(f"LH API 오류 응답: {str(body)[:300]}")
+
     merged: dict[str, list[dict[str, Any]]] = {}
+
     for block in body:
         if isinstance(block, dict):
             merged.update(block)
+
     return merged
 
 

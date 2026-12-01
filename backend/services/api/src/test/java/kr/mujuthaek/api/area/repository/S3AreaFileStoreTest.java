@@ -1,7 +1,6 @@
 package kr.mujuthaek.api.area.repository;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -16,9 +15,7 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 class S3AreaFileStoreTest {
 
   private final S3Client s3 = mock(S3Client.class);
-  private final S3AreaFileStore store =
-      new S3AreaFileStore(
-          s3, new S3Properties(null, "mujuthaek-raw", "ap-northeast-2", null, null));
+  private final S3AreaFileStore store = new S3AreaFileStore(s3, new S3Properties(null, "mujuthaek-raw", "ap-northeast-2", null, null));
 
   @Test
   void readsAreaKeysFromTheConfiguredBucket() {
@@ -35,6 +32,7 @@ class S3AreaFileStoreTest {
     for (String key : new String[] {"raw/lh/1/v1/00-공고.pdf", "area/../raw/x.pdf", null}) {
       assertThatThrownBy(() -> store.open(key)).isInstanceOf(IllegalArgumentException.class);
     }
+
     verify(s3, never()).getObject(any(GetObjectRequest.class));
   }
 }

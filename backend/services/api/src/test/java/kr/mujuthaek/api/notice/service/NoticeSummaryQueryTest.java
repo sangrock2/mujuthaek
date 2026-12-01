@@ -3,33 +3,30 @@ package kr.mujuthaek.api.notice.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import kr.mujuthaek.api.notice.NoticeApiFixture;
-import kr.mujuthaek.api.notice.NoticeFixtures;
+import java.util.*;
+import kr.mujuthaek.api.notice.*;
+import kr.mujuthaek.api.notice.service.model.NoticeSummary;
 import org.junit.jupiter.api.Test;
 
-/** 다른 모듈(알림)이 공고 ID로 묻는 공고 요약. */
+// 다른 모듈(알림)이 공고 ID로 묻는 공고 요약
 class NoticeSummaryQueryTest {
 
   private final NoticeApiFixture f = new NoticeApiFixture();
 
   @Test
   void 공고_ID로_요약을_물은_순서대로_준다() {
-    UUID first =
-        f.notice(
-            p -> {
-              NoticeFixtures.region(p, "11650");
-              NoticeApiFixture.schedule(p, "2026-10-26", "2026-10-30");
-            });
+    UUID first = f.notice(p -> {
+        NoticeFixtures.region(p, "11650");
+        NoticeApiFixture.schedule(p, "2026-10-26", "2026-10-30");
+    });
+
     UUID second = f.notice(p -> NoticeFixtures.region(p, "26110"));
     UUID unknown = UUID.randomUUID();
 
-    Map<UUID, NoticeSummary> found =
-        f.queries.findSummaries(List.of(second, unknown, first, second));
+    Map<UUID, NoticeSummary> found = f.queries.findSummaries(List.of(second, unknown, first, second));
 
     assertThat(found.keySet()).containsExactly(second, first); // 없는 공고는 빠지고 중복은 한 번
+
     NoticeSummary summary = found.get(first);
     assertThat(summary.noticeId()).isEqualTo(first);
     assertThat(summary.version()).isEqualTo(1);
@@ -42,10 +39,10 @@ class NoticeSummaryQueryTest {
     assertThat(summary.regionCodes()).containsExactly("1165000000");
     assertThat(summary.nationwide()).isFalse();
     assertThat(summary.detailPath()).isEqualTo("/api/v1/notices/" + first);
+
     assertThat(summary.detailUrl())
-        .isEqualTo(
-            f.jdbc.queryForObject(
-                "select detail_url from notice.notices where id = ?", String.class, first));
+        .isEqualTo(f.jdbc.queryForObject("select detail_url from notice.notices where id = ?", String.class, first));
+
     assertThat(found.get(second).regionCodes()).containsExactly("2611000000");
   }
 
@@ -86,8 +83,7 @@ class NoticeSummaryQueryTest {
     UUID closed = f.notice(p -> {});
     f.jdbc.update("update notice.notices set status = 'CLOSED' where id = ?", closed);
 
-    assertThat(f.queries.findSummary(closed))
-        .hasValueSatisfying(s -> assertThat(s.status()).isEqualTo("CLOSED"));
+    assertThat(f.queries.findSummary(closed)).hasValueSatisfying(s -> assertThat(s.status()).isEqualTo("CLOSED"));
     assertThat(f.queries.findSummaries(List.of())).isEmpty();
   }
 }

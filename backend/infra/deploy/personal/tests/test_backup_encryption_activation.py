@@ -32,10 +32,13 @@ class BackupEncryptionActivation(unittest.TestCase):
 
         def root_owned_fixture(path, *args, **kwargs):
             info = original_stat(path, *args, **kwargs)
+
             if path == marker:
                 fields = list(info)
                 fields[4] = 0
+
                 return os.stat_result(fields)
+
             return info
 
         patcher = patch.object(Path, 'stat', root_owned_fixture)
@@ -48,6 +51,7 @@ class BackupEncryptionActivation(unittest.TestCase):
     def test_only_ciphertext_uploaded_plaintext_removed_after_success(self):
         with patch('backup_crypto.transform', side_effect=self.encrypt), patch('backup_upload.subprocess.run') as run:
             upload_backup(self.base, self.source)
+
         command = run.call_args.args[0]
         self.assertIn('backups/synthetic.dump.cms', command)
         self.assertFalse(self.source.exists())
@@ -57,12 +61,15 @@ class BackupEncryptionActivation(unittest.TestCase):
         with patch('backup_crypto.transform', side_effect=self.encrypt), patch('backup_upload.subprocess.run', side_effect=subprocess.CalledProcessError(1, 'docker')):
             with self.assertRaises(subprocess.CalledProcessError):
                 upload_backup(self.base, self.source)
+
         self.assertTrue(self.source.exists())
 
     def test_changed_recipient_never_uploads_plaintext(self):
         (self.base / 'runtime/backup-recipient.pem').write_bytes(b'different certificate')
+
         with patch('backup_upload.subprocess.run') as run:
             with self.assertRaises(RuntimeError):
                 upload_backup(self.base, self.source)
+
         run.assert_not_called()
         self.assertTrue(self.source.exists())

@@ -4,12 +4,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import kr.mujuthaek.api.benefit.service.BenefitForJudgment;
+import kr.mujuthaek.api.benefit.service.model.BenefitForJudgment;
 import kr.mujuthaek.api.common.exception.CustomException;
 import kr.mujuthaek.api.common.exception.ErrorCode;
 import kr.mujuthaek.api.eligibility.dto.response.BenefitSearchResponse;
-import kr.mujuthaek.api.eligibility.rule.Applicant;
-import kr.mujuthaek.api.eligibility.rule.Overall;
+import kr.mujuthaek.api.eligibility.rule.model.Applicant;
+import kr.mujuthaek.api.eligibility.rule.enums.Overall;
 import kr.mujuthaek.api.notice.service.NoticeQueryService;
 import org.springframework.stereotype.Service;
 

@@ -59,4 +59,5 @@ def build_collected_event(
         ],
         "reprocess": reprocess,
     }
+
     return new_event(EVENT_TYPE, PRODUCER, payload)

@@ -5,29 +5,22 @@ import static kr.mujuthaek.api.area.AreaTestDatabase.one;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import kr.mujuthaek.api.area.AreaTestDatabase;
-import kr.mujuthaek.api.area.domain.Coordinate;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import kr.mujuthaek.api.area.domain.model.Coordinate;
+import org.junit.jupiter.api.*;
 
 class PostgresLegalDongCentroidTest {
 
-  private final PostgresLegalDongCentroid centroid =
-      new PostgresLegalDongCentroid(AreaTestDatabase.dataSource());
+  private final PostgresLegalDongCentroid centroid = new PostgresLegalDongCentroid(AreaTestDatabase.dataSource());
 
   // ㄷ자 모양: 무게중심(125.005, 34.005 근처)은 가운데 빈 곳이라 경계 밖이에요
-  private static final String U_SHAPE =
-      "SRID=4326;MULTIPOLYGON(((125.000 34.000, 125.010 34.000, 125.010 34.002, 125.002 34.002,"
-          + " 125.002 34.008, 125.010 34.008, 125.010 34.010, 125.000 34.010, 125.000 34.000)))";
+  private static final String U_SHAPE = "SRID=4326;MULTIPOLYGON(((125.000 34.000, 125.010 34.000, 125.010 34.002, 125.002 34.002,"
+      + " 125.002 34.008, 125.010 34.008, 125.010 34.010, 125.000 34.010, 125.000 34.000)))";
 
   @BeforeEach
   void insertShape() throws Exception {
     deleteShape();
-    exec(
-        "insert into area.region_boundaries (level, code, name, geom, data_date) values"
-            + " ('EMD', '99980101', '시험동', '"
-            + U_SHAPE
-            + "'::geography, date '2026-09-30')");
+
+    exec("insert into area.region_boundaries (level, code, name, geom, data_date) values" + " ('EMD', '99980101', '시험동', '" + U_SHAPE + "'::geography, date '2026-09-30')");
   }
 
   @AfterEach
@@ -38,16 +31,9 @@ class PostgresLegalDongCentroidTest {
   @Test
   void pointIsInsideEvenForAConcaveShape() throws Exception {
     Coordinate p = centroid.find("9998010100").orElseThrow();
-    assertThat(
-            one(
-                "select st_contains(st_geomfromewkt('"
-                    + U_SHAPE
-                    + "'), st_setsrid(st_makepoint("
-                    + p.lng()
-                    + ", "
-                    + p.lat()
-                    + "), 4326))"))
-        .isEqualTo("t");
+
+    assertThat(one("select st_contains(st_geomfromewkt('" + U_SHAPE + "'), st_setsrid(st_makepoint(" + p.lng() + ", " + p.lat() + "), 4326))")).isEqualTo("t");
+
     // 리(끝이 00이 아님)는 그 읍·면(앞 8자리)의 점
     assertThat(centroid.find("9998010123")).contains(p);
   }
@@ -57,6 +43,7 @@ class PostgresLegalDongCentroidTest {
     PostgresLegalDongCentroid.Named found = centroid.findByName("99980", "시험동").orElseThrow();
     assertThat(found.bjdCode()).isEqualTo("9998010100");
     assertThat(found.point()).isEqualTo(centroid.find("9998010100").orElseThrow());
+
     // 리가 붙으면 앞 이름(읍·면)으로
     assertThat(centroid.findByName("99980", "시험동 용기리")).isPresent();
     assertThat(centroid.findByName("99970", "시험동")).isEmpty(); // 다른 시군구

@@ -7,8 +7,8 @@ import kr.mujuthaek.api.common.exception.CustomException;
 import kr.mujuthaek.api.common.exception.ErrorCode;
 import kr.mujuthaek.api.user.domain.User;
 import kr.mujuthaek.api.user.dto.response.MeResponse;
-import kr.mujuthaek.api.user.repository.SocialAccountRepository;
-import kr.mujuthaek.api.user.repository.UserRepository;
+import kr.mujuthaek.api.user.repository.*;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +21,8 @@ public class UserService {
   private static final Pattern UNSAFE_NICKNAME =
       Pattern.compile(
           "[\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}\\x{061C}\\x{200E}\\x{200F}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]");
+
+  static final String MISSING_USER_MESSAGE = "회원 정보가 없어요. 다시 로그인해 주세요";
 
   private final UserRepository users;
   private final SocialAccountRepository socialAccounts;
@@ -51,7 +53,8 @@ public class UserService {
         providers,
         user.getCreatedAt(),
         user.getEmail(),
-        user.termsAgreed());
+        user.termsAgreed()
+    );
   }
 
   @Transactional
@@ -71,7 +74,7 @@ public class UserService {
   }
 
   private static CustomException missingMember() {
-    return new CustomException(ErrorCode.UNAUTHENTICATED, "회원 정보가 없어요. 다시 로그인해 주세요");
+    return new CustomException(ErrorCode.UNAUTHENTICATED, MISSING_USER_MESSAGE);
   }
 
   /** 가입 필수 동의를 했는지. 없는 회원이면 false (요청마다 회원 기능 앞에서 봐요) */

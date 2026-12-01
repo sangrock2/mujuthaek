@@ -1,42 +1,29 @@
 package kr.mujuthaek.api.eligibility.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.TestcontainersConfiguration;
-import kr.mujuthaek.api.common.exception.CustomException;
-import kr.mujuthaek.api.common.exception.ErrorCode;
+import kr.mujuthaek.api.common.exception.*;
 import kr.mujuthaek.api.eligibility.dto.request.JudgmentApplicantRequest;
-import kr.mujuthaek.api.eligibility.model.JudgmentResult;
-import kr.mujuthaek.api.eligibility.model.MatchResult;
-import kr.mujuthaek.api.eligibility.model.MissingInput;
-import kr.mujuthaek.api.eligibility.model.NoticeCandidate;
-import kr.mujuthaek.api.eligibility.rule.Eligibility;
-import kr.mujuthaek.api.eligibility.rule.Verdict;
+import kr.mujuthaek.api.eligibility.model.*;
+import kr.mujuthaek.api.eligibility.rule.*;
+import kr.mujuthaek.api.eligibility.rule.enums.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
+import org.springframework.boot.test.context.*;
+import org.springframework.boot.test.system.*;
+import org.springframework.context.annotation.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * 목록 판정 서비스를 실제 스프링·DB(기준값·예치기준금액 마이그레이션)로 불러요 (주거 중심, 사업공간·창업지원은 같은 모양인지). notice 대신 가짜 후보(정답 케이스
- * 파일의 틀)를 넣고, 지원 가능·확인 필요만 남는지, regionCodes가 그대로 실리는지, 정렬·개수, 틀이 없거나 틀린 공고, 로그에 입력이 남지 않는지 봐요. 순위
- * 정렬은 {@link MatchOrderTest}에서 봐요.
- */
+// 목록 판정 서비스를 실제 스프링·DB(기준값·예치기준금액 마이그레이션)로 불러요 (주거 중심, 사업공간·창업지원은 같은 모양인지). notice 대신 가짜 후보(정답 케이스
+// 파일의 틀)를 넣고, 지원 가능·확인 필요만 남는지, regionCodes가 그대로 실리는지, 정렬·개수, 틀이 없거나 틀린 공고, 로그에 입력이 남지 않는지 봐요. 순위
+// 정렬은 {@link MatchOrderTest}에서 봐요
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, MatchQueryServiceTest.FakeNotices.class})
 @ExtendWith(OutputCaptureExtension.class)
@@ -51,95 +38,99 @@ class MatchQueryServiceTest {
   static final UUID SEONGDONG = UUID.fromString("00000000-0000-0000-0000-00000000000e");
   static final UUID GVC = UUID.fromString("00000000-0000-0000-0000-00000000000f");
 
-  /**
-   * notice 대신 쓰는 후보. 주거 4개: 장기전세(서초), 서리풀 아트타운(서초), 틀 없는 공고(전국), 다른 분야 틀이 들어간 공고(부산). 사업공간 1개(성동
-   * 안심상가), 창업지원 1개(K-Startup).
-   */
+  // notice 대신 쓰는 후보. 주거 4개: 장기전세(서초), 서리풀 아트타운(서초), 틀 없는 공고(전국), 다른 분야 틀이 들어간 공고(부산). 사업공간 1개(성동 안심상가), 창업지원 1개(K-Startup)
   @TestConfiguration
   static class FakeNotices {
     @Bean
     @Primary
     JudgmentCandidates fakeNotices() throws IOException {
-      List<NoticeCandidate> housing =
-          List.of(
-              new NoticeCandidate(
-                  JEONSE,
-                  false,
-                  1,
-                  "장기전세주택 85㎡ 초과",
-                  LocalDate.parse("2026-10-20"),
-                  LocalDate.parse("2026-11-10"),
-                  List.of("1165010100"),
-                  frame("housing/long-term-jeonse-85plus"),
-                  "https://example.org/notices/jeonse"),
-              new NoticeCandidate(
-                  SEORIPUL,
-                  false,
-                  2,
-                  "서리풀 아트타운",
-                  LocalDate.parse("2026-10-20"),
-                  LocalDate.parse("2026-10-30"),
-                  List.of("1165010800", "1165010700"),
-                  frame("housing/seoripul-artown"),
-                  null),
-              new NoticeCandidate(
-                  NO_FRAME,
-                  false,
-                  1,
-                  "자격 조건 정리 중인 공고",
-                  null,
-                  LocalDate.parse("2026-10-25"),
-                  List.of(),
-                  null,
-                  null),
-              new NoticeCandidate(
-                  BAD_FRAME,
-                  false,
-                  1,
-                  "틀이 잘못 들어간 공고",
-                  null,
-                  null,
-                  List.of("2600000000"),
-                  JSON.readTree("{\"schema\": \"business-space-judgment.v1\"}"),
-                  null));
-      List<NoticeCandidate> businessSpace =
-          List.of(
-              new NoticeCandidate(
-                  SEONGDONG,
-                  false,
-                  1,
-                  "성동 안심상가",
-                  null,
-                  LocalDate.parse("2026-11-01"),
-                  List.of("1120011500"),
-                  frame("business-space/seongdong-safe-shop"),
-                  null));
-      List<NoticeCandidate> startupSupport =
-          List.of(
-              new NoticeCandidate(
-                  GVC,
-                  true,
-                  1,
-                  "K-Startup 글로벌 진출",
-                  null,
-                  LocalDate.parse("2026-11-05"),
-                  List.of(),
-                  frame("startup-support/kstartup-gvc"),
-                  "https://example.org/programs/gvc"));
-      return field ->
-          switch (field) {
-            case HOUSING -> housing;
-            case BUSINESS_SPACE -> businessSpace;
-            case STARTUP_SUPPORT -> startupSupport;
-          };
+      List<NoticeCandidate> housing = List.of(
+          new NoticeCandidate(
+              JEONSE,
+              false,
+              1,
+              "장기전세주택 85㎡ 초과",
+              LocalDate.parse("2026-10-20"),
+              LocalDate.parse("2026-11-10"),
+              List.of("1165010100"),
+              frame("housing/long-term-jeonse-85plus"),
+              "https://example.org/notices/jeonse"
+          ),
+          new NoticeCandidate(
+              SEORIPUL,
+              false,
+              2,
+              "서리풀 아트타운",
+              LocalDate.parse("2026-10-20"),
+              LocalDate.parse("2026-10-30"),
+              List.of("1165010800", "1165010700"),
+              frame("housing/seoripul-artown"),
+              null
+          ),
+          new NoticeCandidate(
+              NO_FRAME,
+              false,
+              1,
+              "자격 조건 정리 중인 공고",
+              null,
+              LocalDate.parse("2026-10-25"),
+              List.of(),
+              null,
+              null
+          ),
+          new NoticeCandidate(
+              BAD_FRAME,
+              false,
+              1,
+              "틀이 잘못 들어간 공고",
+              null,
+              null,
+              List.of("2600000000"),
+              JSON.readTree("{\"schema\": \"business-space-judgment.v1\"}"),
+              null
+          )
+      );
+
+      List<NoticeCandidate> businessSpace = List.of(
+          new NoticeCandidate(
+              SEONGDONG,
+              false,
+              1,
+              "성동 안심상가",
+              null,
+              LocalDate.parse("2026-11-01"),
+              List.of("1120011500"),
+              frame("business-space/seongdong-safe-shop"),
+              null
+          )
+      );
+
+      List<NoticeCandidate> startupSupport = List.of(
+          new NoticeCandidate(
+              GVC,
+              true,
+              1,
+              "K-Startup 글로벌 진출",
+              null,
+              LocalDate.parse("2026-11-05"),
+              List.of(),
+              frame("startup-support/kstartup-gvc"),
+              "https://example.org/programs/gvc"
+          )
+      );
+
+      return field -> switch (field) {
+        case HOUSING -> housing;
+        case BUSINESS_SPACE -> businessSpace;
+        case STARTUP_SUPPORT -> startupSupport;
+      };
     }
   }
 
   @Autowired private MatchQueryService matches;
 
   private static JsonNode frame(String file) throws IOException {
-    try (InputStream in =
-        MatchQueryServiceTest.class.getResourceAsStream("/eligibility/frames/" + file + ".json")) {
+    try (InputStream in = MatchQueryServiceTest.class.getResourceAsStream("/eligibility/frames/" + file + ".json")) {
       return JSON.readTree(new String(in.readAllBytes(), StandardCharsets.UTF_8)).get("frame");
     }
   }
@@ -148,44 +139,51 @@ class MatchQueryServiceTest {
     return JSON.readValue(json, JudgmentApplicantRequest.class);
   }
 
-  /** 공통·대상군 조건을 「다음 중 하나」 안쪽까지 펼쳐요. */
+  // 공통·대상군 조건을 「다음 중 하나」 안쪽까지 펼쳐요
   private static List<JudgmentResult.Criterion> criteria(JudgmentResult result) {
     List<JudgmentResult.Criterion> all = new java.util.ArrayList<>();
-    java.util.ArrayDeque<JudgmentResult.Criterion> todo =
-        new java.util.ArrayDeque<>(result.common());
+    java.util.ArrayDeque<JudgmentResult.Criterion> todo = new java.util.ArrayDeque<>(result.common());
     result.groups().forEach(g -> todo.addAll(g.criteria()));
+
     while (!todo.isEmpty()) {
       JudgmentResult.Criterion c = todo.poll();
       all.add(c);
       c.options().forEach(o -> todo.addAll(o.criteria()));
     }
+
     return all;
   }
 
   private static List<UUID> ids(MatchResult result) {
-    return result.items().stream().map(MatchResult.Item::noticeId).toList();
+    return result.items().stream()
+        .map(MatchResult.Item::noticeId)
+        .toList();
   }
 
   @Test
   void businessSpaceListUsesTheSameShape() {
     // 성동 안심상가 정답 케이스 0번(법인·사회적기업·성동 사업장) → 지원 가능, 1번(개인) → 불가라 빠져요
-    MatchResult eligible =
-        matches.matchBusinessSpace(
-            applicant(
-                """
+    MatchResult eligible = matches.matchBusinessSpace(
+        applicant(
+            """
                 {"business": {"applicantType": "CORPORATION", "hasSite": true, "siteRegionCode": "1120011500"},
-                 "statuses": ["SOCIAL_ENTERPRISE"]}"""));
+                 "statuses": ["SOCIAL_ENTERPRISE"]}"""
+        )
+    );
+
     assertThat(eligible.field()).isEqualTo("BUSINESS_SPACE");
     assertThat(eligible.items().getFirst().noticeId()).isEqualTo(SEONGDONG);
     assertThat(eligible.items().getFirst().status()).isEqualTo(Eligibility.ELIGIBLE);
     assertThat(eligible.items().getFirst().regionCodes()).containsExactly("1120011500");
     assertThat(eligible.counts().eligible()).isEqualTo(1);
 
-    MatchResult dropped =
-        matches.matchBusinessSpace(
-            applicant(
-                """
-                {"business": {"applicantType": "INDIVIDUAL"}, "statuses": ["SOCIAL_ENTERPRISE"]}"""));
+    MatchResult dropped = matches.matchBusinessSpace(
+        applicant(
+            """
+                {"business": {"applicantType": "INDIVIDUAL"}, "statuses": ["SOCIAL_ENTERPRISE"]}"""
+        )
+    );
+
     assertThat(dropped.items()).isEmpty();
     assertThat(dropped.counts().eligible()).isZero();
   }
@@ -193,17 +191,15 @@ class MatchQueryServiceTest {
   @Test
   void spaceSearchKeepsIneligibleSpacesAndJudgesOneSpace() {
     // 맞춤 목록(POST /spaces/search)은 지원 불가도 받아서 직접 걸러요
-    String individual =
-        """
+    String individual = """
         {"business": {"applicantType": "INDIVIDUAL"}, "statuses": ["SOCIAL_ENTERPRISE"]}""";
     assertThat(matches.judgeBusinessSpaceAll(applicant(individual)))
         .singleElement()
-        .satisfies(
-            i -> {
-              assertThat(i.noticeId()).isEqualTo(SEONGDONG);
-              assertThat(i.status()).isEqualTo(Eligibility.INELIGIBLE);
-              assertThat(i.missingInputs()).isEmpty();
-            });
+        .satisfies(i -> {
+            assertThat(i.noticeId()).isEqualTo(SEONGDONG);
+            assertThat(i.status()).isEqualTo(Eligibility.INELIGIBLE);
+            assertThat(i.missingInputs()).isEmpty();
+        });
 
     // 공간 하나의 판정: 조건별 결과까지
     var one = matches.judgeBusinessSpace(SEONGDONG, applicant(individual)).orElseThrow();
@@ -212,19 +208,18 @@ class MatchQueryServiceTest {
     assertThat(one.judgment().result()).isEqualTo(Eligibility.INELIGIBLE);
 
     // 질문 조건(사회적 가치 정관)은 공고마다 묻지 않고 원문 확인이에요 (2026-10-29 결정)
-    String corp =
-        """
+    String corp = """
         {"business": {"applicantType": "CORPORATION", "hasSite": true, "siteRegionCode": "1120011500"},
          "statuses": ["SOCIAL_ENTERPRISE"]}""";
     var corporation = matches.judgeBusinessSpace(SEONGDONG, applicant(corp)).orElseThrow();
     assertThat(criteria(corporation.judgment()))
         .filteredOn(c -> c.id().equals("social-value-articles"))
         .singleElement()
-        .satisfies(
-            c -> {
-              assertThat(c.result()).isEqualTo(Verdict.UNKNOWN);
-              assertThat(c.reason()).isEqualTo("원문 조건을 확인해 주세요");
-            });
+        .satisfies(c -> {
+            assertThat(c.result()).isEqualTo(Verdict.UNKNOWN);
+            assertThat(c.reason()).isEqualTo("원문 조건을 확인해 주세요");
+        });
+
     // 목록 판정도 상세와 같은 결과예요
     assertThat(matches.judgeBusinessSpaceAll(applicant(corp)))
         .singleElement()
@@ -240,11 +235,10 @@ class MatchQueryServiceTest {
     String tooOld = "{\"business\": {\"history\": [{\"openedOn\": \"2023-10-16\"}]}}";
     assertThat(matches.judgeStartupSupportAll(applicant(tooOld)))
         .singleElement()
-        .satisfies(
-            i -> {
-              assertThat(i.noticeId()).isEqualTo(GVC);
-              assertThat(i.status()).isEqualTo(Eligibility.INELIGIBLE);
-            });
+        .satisfies(i -> {
+            assertThat(i.noticeId()).isEqualTo(GVC);
+            assertThat(i.status()).isEqualTo(Eligibility.INELIGIBLE);
+        });
 
     var one = matches.judgeStartupSupport(GVC, applicant(tooOld)).orElseThrow();
     assertThat(one.notice().detailUrl()).isEqualTo("https://example.org/programs/gvc");
@@ -256,27 +250,24 @@ class MatchQueryServiceTest {
   @Test
   void startupSupportListUsesTheSameShape() {
     // K-Startup 정답 케이스: 2023-10-17 개업 → 지원 가능, 2023-10-16 개업 → 불가라 빠져요
-    MatchResult eligible =
-        matches.matchStartupSupport(
-            applicant("{\"business\": {\"history\": [{\"openedOn\": \"2023-10-17\"}]}}"));
+    MatchResult eligible = matches.matchStartupSupport(applicant("{\"business\": {\"history\": [{\"openedOn\": \"2023-10-17\"}]}}"));
+
     assertThat(eligible.field()).isEqualTo("STARTUP_SUPPORT");
     assertThat(eligible.items().getFirst().noticeId()).isEqualTo(GVC);
+
     // 창업지원 사업은 정책이라 상세 대신 원문 주소로 보내요
     assertThat(eligible.items().getFirst().policy()).isTrue();
-    assertThat(eligible.items().getFirst().detailUrl())
-        .isEqualTo("https://example.org/programs/gvc");
+    assertThat(eligible.items().getFirst().detailUrl()).isEqualTo("https://example.org/programs/gvc");
     assertThat(eligible.items().getFirst().status()).isEqualTo(Eligibility.ELIGIBLE);
     assertThat(eligible.items().getFirst().regionCodes()).isEmpty();
 
-    MatchResult dropped =
-        matches.matchStartupSupport(
-            applicant("{\"business\": {\"history\": [{\"openedOn\": \"2023-10-16\"}]}}"));
+    MatchResult dropped = matches.matchStartupSupport(applicant("{\"business\": {\"history\": [{\"openedOn\": \"2023-10-16\"}]}}"));
+
     assertThat(dropped.items()).isEmpty();
   }
 
   // 장기전세 정답 케이스 0번: 서울 거주, 가입 30개월, 예치금 1,000만원 → 지원 가능
-  private static final String SEOUL_10M =
-      """
+  private static final String SEOUL_10M = """
       {"residenceRegionCode": "1165000000", "household": {"homeless": true},
        "subscription": {"months": 30, "balanceWon": 10000000}}""";
 
@@ -285,6 +276,7 @@ class MatchQueryServiceTest {
     MatchResult result = matches.matchHousing(applicant(SEOUL_10M));
 
     assertThat(result.field()).isEqualTo("HOUSING");
+
     // 지원 가능 → 확인 필요 순, 확인 필요끼리는 마감 빠른 순 (마감 없는 공고는 맨 뒤)
     assertThat(ids(result)).containsExactly(JEONSE, NO_FRAME, SEORIPUL, BAD_FRAME);
     assertThat(result.counts()).isEqualTo(new MatchResult.Counts(1, 3, 2));
@@ -300,6 +292,7 @@ class MatchQueryServiceTest {
     assertThat(jeonse.applyStart()).isEqualTo(LocalDate.parse("2026-10-20"));
     assertThat(jeonse.applyEnd()).isEqualTo(LocalDate.parse("2026-11-10"));
     assertThat(jeonse.reason()).isNull();
+
     // rank 칸이 없는 틀(순위 정렬은 MatchOrderTest)이라 내 순위도 없어요
     assertThat(jeonse.rank()).isNull();
     assertThat(jeonse.groups()).isNotEmpty();
@@ -334,9 +327,7 @@ class MatchQueryServiceTest {
     MatchResult result = matches.matchHousing(applicant(SEOUL_10M.replace("10000000", "9000000")));
 
     assertThat(ids(result)).doesNotContain(JEONSE).hasSize(3);
-    assertThat(result.items())
-        .extracting(MatchResult.Item::status)
-        .containsOnly(Eligibility.NEEDS_INPUT);
+    assertThat(result.items()).extracting(MatchResult.Item::status).containsOnly(Eligibility.NEEDS_INPUT);
     assertThat(result.counts().eligible()).isZero();
     assertThat(result.counts().needsInput()).isEqualTo(3);
   }
@@ -347,10 +338,9 @@ class MatchQueryServiceTest {
     MatchResult result = matches.matchHousing(null);
 
     assertThat(result.items()).hasSize(4);
-    assertThat(result.items())
-        .extracting(MatchResult.Item::status)
-        .containsOnly(Eligibility.NEEDS_INPUT);
+    assertThat(result.items()).extracting(MatchResult.Item::status).containsOnly(Eligibility.NEEDS_INPUT);
     assertThat(result.items().getFirst().noticeId()).isEqualTo(NO_FRAME);
+
     assertThat(result.items())
         .filteredOn(i -> i.noticeId().equals(JEONSE))
         .flatExtracting(MatchResult.Item::missingInputs)
@@ -360,26 +350,25 @@ class MatchQueryServiceTest {
 
   @Test
   void rejectsBrokenInputLikeTheDetailJudgment() {
-    assertThatThrownBy(
-            () -> matches.matchHousing(applicant("{\"household\": {\"monthlyIncomeWon\": -1}}")))
-        .isInstanceOfSatisfying(
-            CustomException.class,
-            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED));
+    assertThatThrownBy(() -> matches.matchHousing(applicant("{\"household\": {\"monthlyIncomeWon\": -1}}"))).isInstanceOfSatisfying(
+        CustomException.class,
+        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.VALIDATION_FAILED)
+    );
   }
 
   @Test
   void personalInputsNeverReachTheLogs(CapturedOutput output) {
-    JudgmentApplicantRequest applicant =
-        applicant(
-            """
+    JudgmentApplicantRequest applicant = applicant(
+        """
             {"birthDate": "1987-06-05", "residenceRegionCode": "1165000000",
              "household": {"homeless": true, "monthlyIncomeWon": 7654321, "totalAssetWon": 123456789},
-             "subscription": {"months": 30, "balanceWon": 10000000}}""");
+             "subscription": {"months": 30, "balanceWon": 10000000}}"""
+    );
+
     MatchResult result = matches.matchHousing(applicant);
 
-    assertThat(JSON.writeValueAsString(result))
-        .doesNotContain("7654321")
-        .doesNotContain("123456789");
+    assertThat(JSON.writeValueAsString(result)).doesNotContain("7654321").doesNotContain("123456789");
+
     // 틀 문제는 공고 ID로 로그에 남기고, 사용자 입력은 남기지 않아요
     assertThat(output.getAll())
         .contains(BAD_FRAME.toString())

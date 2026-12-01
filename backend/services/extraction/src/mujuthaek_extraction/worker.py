@@ -61,17 +61,20 @@ QUEUE = "mujuthaek.raw.collected"
 DLQ = QUEUE + ".dlq"
 RETRY_EXCHANGE = recovery.RETRY_EXCHANGE
 ROUTING_KEY = "raw.notice.collected"
+
 # 정책 원본(raw.policy.collected). 이 큐를 꺼내 판정 틀을 만듭니다(받을 큐가 없으면 collector 발행기(mandatory)가 거절당해 같은 묶음의
-# 공고 이벤트까지 막히므로 선언도 유지). 큐는 dev에서 인자 없이 먼저 만들어져 있어, 인자를 바꾸면 다시 선언할 때 거절당합니다(PRECONDITION_FAILED).
+# 공고 이벤트까지 막히므로 선언도 유지). 큐는 dev에서 인자 없이 먼저 만들어져 있어, 인자를 바꾸면 다시 선언할 때 거절당합니다(PRECONDITION_FAILED)
 # 그래서 실패 메시지는 dead-letter 대신 POLICY_DLQ로 직접 옮깁니다(finish_policy)
 POLICY_QUEUE = "mujuthaek.raw.policy"
 POLICY_DLQ = POLICY_QUEUE + ".dlq"
 POLICY_ROUTING_KEY = "raw.policy.collected"
 COMPLETED_SCHEMA = "events/extraction.completed.v1.json"
+
 # 주거·이주 혜택 정제 결과 (담당자3 초안 policy-extracted.draft.md, 2026-10-25). 받는 쪽은 api benefit
 BENEFIT_EVENT_TYPE = "policy.extracted"
 BENEFIT_SCHEMA = "events/policy.extracted.v1.json"
 BENEFIT_FIELDS = frozenset({"BENEFIT"})
+
 # 혜택 정제 결과를 보관할 큐(2026-10-25 로컬 실제 흐름 시험에서 발견): 받는 쪽(api benefit)이 아직 큐를 만들지 않아 아웃박스 발행기(mandatory)가
 # 「받을 곳 없음」으로 거절당하고, 그 뒤의 공고 결과 이벤트까지 막혔습니다. raw.policy와 같은 까닭으로 보내는 쪽이 인자 없이 선언해 둡니다
 # (받는 쪽이 같은 이름을 다른 인자로 선언하면 PRECONDITION_FAILED이니 인자 없이 쓰거나 이 선언을 함께 바꿔야 함)
@@ -92,12 +95,15 @@ def _db_errors() -> tuple[type[BaseException], ...]:
 
 def declare(channel) -> None:
     if broker.managed_topology():
-        # 격리 배포는 준비 도구가 모든 바인딩을 먼저 만들어요. 다른 서비스 큐·공통 exchange를 변경하지 않아요.
+        # 격리 배포는 준비 도구가 모든 바인딩을 먼저 만들어요. 다른 서비스 큐·공통 exchange를 변경하지 않아요
         channel.exchange_declare(exchange=EXCHANGE, passive=True)
         channel.exchange_declare(exchange=RETRY_EXCHANGE, passive=True)
+
         for queue in (QUEUE, DLQ, POLICY_QUEUE, POLICY_DLQ):
             channel.queue_declare(queue=queue, passive=True)
+
         return
+
     channel.exchange_declare(exchange=EXCHANGE, exchange_type="topic", durable=True)
     channel.exchange_declare(exchange=DLX, exchange_type="topic", durable=True)
     channel.queue_declare(queue=DLQ, durable=True)
@@ -107,7 +113,8 @@ def declare(channel) -> None:
     channel.queue_declare(queue=POLICY_QUEUE, durable=True)
     channel.queue_bind(queue=POLICY_QUEUE, exchange=EXCHANGE, routing_key=POLICY_ROUTING_KEY)
     channel.queue_declare(queue=POLICY_DLQ, durable=True)
-    # api가 받을 큐라 api의 RabbitTopology.queue와 같은 모양(실패 큐 x-dead-letter-exchange + 이름.dlq)으로 선언해요.
+
+    # api가 받을 큐라 api의 RabbitTopology.queue와 같은 모양(실패 큐 x-dead-letter-exchange + 이름.dlq)으로 선언해요
     # 인자가 다르면 나중에 api가 같은 큐를 선언할 때 PRECONDITION_FAILED가 나요(2026-10-25 검토)
     channel.queue_declare(queue=BENEFIT_QUEUE + ".dlq", durable=True)
     channel.queue_bind(queue=BENEFIT_QUEUE + ".dlq", exchange=DLX, routing_key=BENEFIT_EVENT_TYPE)
@@ -120,8 +127,10 @@ DLQ_TARGETS = {"notice": (DLQ, QUEUE), "policy": (POLICY_DLQ, POLICY_QUEUE)}
 
 def publish_to_owned_queue(channel, queue: str, body: bytes, properties: Any) -> None:
     """발행 확인이 활성화된 채널에서 추출기 소유 큐로만 전송합니다."""
+
     if queue not in {QUEUE, DLQ, POLICY_QUEUE, POLICY_DLQ}:
         raise ValueError("Not an extraction retry destination")
+
     exchange = RETRY_EXCHANGE if broker.managed_topology() else ""
     recovery.publish_persistent(channel, exchange, queue, body, properties)
 
@@ -129,7 +138,9 @@ def publish_to_owned_queue(channel, queue: str, body: bytes, properties: Any) ->
 def replay_dlq(channel, dlq: str, queue: str, limit: int) -> recovery.ReplayResult:
     if (dlq, queue) not in DLQ_TARGETS.values():
         raise ValueError("Not an extraction replay route")
+
     exchange = RETRY_EXCHANGE if broker.managed_topology() else ""
+
     return recovery.replay(channel, exchange=exchange, queue=queue, dlq=dlq, limit=limit)
 
 
@@ -158,6 +169,7 @@ def failure_properties(properties: Any, reason: str | None) -> Any:
     headers = dict(getattr(base, "headers", None) or {})
     headers["x-error-reason"] = (reason or "UNKNOWN")[:300]
     headers["x-failed-at"] = datetime.now(UTC).isoformat(timespec="seconds")
+
     return pika.BasicProperties(
         content_type=base.content_type,
         content_encoding=base.content_encoding,
@@ -204,12 +216,17 @@ class RetryCounter:
 
     def fail(self, key: str) -> bool:
         """실패 한 번을 세고, limit번째면 기록을 지우고 True(.dlq로 보낼 차례)."""
+
         with self._lock:
             count = self._counts.get(key, 0) + 1
+
             if count >= self.limit:
                 self._counts.pop(key, None)
+
                 return True
+
             self._counts[key] = count
+
             return False
 
     def clear(self, key: str) -> None:
@@ -221,8 +238,10 @@ def _policy_retry_key(raw_event: dict[str, Any]) -> str:
     """연속 실패를 셀 열쇠: 정책 ID·버전(재발행돼 eventId가 달라도 같은 원본), 없으면 eventId."""
     payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
     policy, version = _uuid_or_none(payload.get("rawPolicyId")), payload.get("version")
+
     if policy and isinstance(version, int) and not isinstance(version, bool):
         return f"{policy}:{version}"
+
     return f"event:{raw_event.get('eventId')}"
 
 
@@ -240,10 +259,12 @@ def _uuid_or_none(value: Any) -> str | None:
 def _claim_key(raw_event: dict[str, Any]) -> tuple[str, int] | None:
     payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
     raw_post_id, raw_version = payload.get("rawPostId"), payload.get("version")
+
     try:
         raw_post_id = str(uuid.UUID(str(raw_post_id)))
     except ValueError:
         return None
+
     return (raw_post_id, raw_version) if isinstance(raw_version, int) and not isinstance(raw_version, bool) else None
 
 
@@ -251,12 +272,17 @@ def _claim_key(raw_event: dict[str, Any]) -> tuple[str, int] | None:
 def claimed(store: JobStore, raw_event: dict[str, Any]):
     """원본 버전 처리권을 잡고 처리 동안 기한을 늘립니다. 원본 ID·버전이 없으면(형식 오류) 잡지 않습니다."""
     key = _claim_key(raw_event)
+
     if key is None:
         yield
+
         return
+
     owner = uuid.uuid4().hex
+
     if not store.claim(*key, owner, CLAIM_LEASE_SECONDS):
         raise ClaimBusy(f"{key[0]} v{key[1]}")
+
     stop = threading.Event()
 
     def renew() -> None:
@@ -264,17 +290,20 @@ def claimed(store: JobStore, raw_event: dict[str, Any]):
             try:
                 if not store.renew_claim(*key, owner, CLAIM_LEASE_SECONDS):
                     log.warning("처리권을 잃었습니다(기한이 지나 다른 처리가 잡음)", extra={"rawPostId": key[0], "rawVersion": key[1]})
+
                     return
             except Exception:
                 log.exception("처리권 기한을 늘리지 못했습니다")
 
     keeper = threading.Thread(target=renew, daemon=True)
     keeper.start()
+
     try:
         yield
     finally:
         stop.set()
         keeper.join(timeout=5)
+
         try:
             store.release_claim(*key, owner)
         except Exception:
@@ -288,10 +317,12 @@ class Processor:
         self.settings = settings
         self._processing_lock = threading.RLock()
         self.models = ModelFactory(settings)
+
         if settings.local_files_dir:  # S3 키가 정해지기 전 시험용 PDF 폴더
             self.reader = LocalDirSourceReader(settings.local_files_dir)
         else:
             self.reader = S3SourceReader(settings.s3_bucket, settings.s3_endpoint, settings.s3_access_key, settings.s3_secret_key)
+
         self.regions = RegionCodeTable.from_csv(settings.region_table, settings.region_table_date)
         self._running: dict[str, threading.Event] = {}  # 처리 중인 eventId → 끝나면 켜짐
         self.cost_alert = CostAlert.from_url(settings.monthly_budget_usd, settings.slack_webhook_url)  # 월 상한 80% 슬랙 경고
@@ -305,9 +336,12 @@ class Processor:
         models = self.models.for_notice(cache=cache, spent_before_usd=spent, ledger=ledger)
         outcome = self._process(raw_event, models)
         refusal = models.budget.refusal if models.budget else None
+
         if refusal:
             log.warning("전체 비용 상한에 걸려 결과를 발행하지 않고 다시 처리로 미룹니다", extra={"reason": refusal})
+
             return Outcome("FAILED", cost_usd=outcome.cost_usd, error=f"전체 비용 상한: {refusal}", attempts=outcome.attempts, usage=outcome.usage)
+
         return outcome
 
     def _process(self, raw_event: dict[str, Any], models) -> Outcome:
@@ -326,8 +360,10 @@ class Processor:
             )
         except Exception as error:  # 예상 못 한 결함도 작업 기록에 남기고 다시 처리할 수 있게 둡니다
             log.exception("처리 중 오류")
+
             # 이미 쓴 비용을 남겨야 다음 처리가 원본 버전 누적 예산(spent_before)에서 빼고 셉니다(검토 2026-10-20: 예외면 $0으로 기록됨)
             spent = models.budget.charged_usd() if models.budget else 0.0
+
             return Outcome("FAILED", cost_usd=spent, error=f"처리 중 오류: {type(error).__name__}: {str(error)[:300]}")
 
     def handle(self, store: JobStore, raw_event: dict[str, Any]) -> str | None:
@@ -340,39 +376,50 @@ class Processor:
     def _handle_serialized(self, store: JobStore, raw_event: dict[str, Any]) -> str | None:
         """처리하고 저장합니다. 이미 끝난 이벤트면 None."""
         event_id = raw_event.get("eventId")
+
         if not isinstance(event_id, str):
             with claimed(store, raw_event):
                 return self._handle(store, raw_event, event_id)
+
         while True:
             with self._running_lock:
                 other = self._running.get(event_id)
+
                 if other is None:
                     mine = self._running[event_id] = threading.Event()
                     break
+
             other.wait()  # 같은 이벤트를 다른 스레드가 처리 중: 끝난 뒤 다시 확인합니다
+
         try:
             with claimed(store, raw_event):
                 return self._handle(store, raw_event, event_id)
         finally:
             with self._running_lock:
                 self._running.pop(event_id, None)
+
             mine.set()
 
     def open_ledger(self, raw_event: dict[str, Any]) -> SpendLedger | None:
         """DB 비용 장부(전용 연결). DB 설정이 없거나 유료 API를 쓰지 않으면 None."""
+
         if not self.settings.db_url or self.settings.model_mode != "auto":
             return None
+
         key = _claim_key(raw_event)
         payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
+
         if key is None:  # 정책 수집 이벤트는 rawPolicyId: 비용 장부의 원본 칸에 정책 ID를 적어 정책별 비용을 볼 수 있게(리뷰 2026-10-22)
             policy, version = _uuid_or_none(payload.get("rawPolicyId")), payload.get("version")
             key = (policy, version) if policy and isinstance(version, int) else None
+
         scope = {
             "eventId": _uuid_or_none(raw_event.get("eventId")),
             "rawPostId": key[0] if key else None,
             "rawVersion": key[1] if key else None,
             "field": payload.get("field") if isinstance(payload.get("field"), str) else None,  # 분야별 비용 집계(cost_alert.py)
         }
+
         return SpendLedger(
             db.connect(self.settings.db_url),
             daily_usd=self.settings.daily_budget_usd,
@@ -384,36 +431,50 @@ class Processor:
     def _handle(self, store: JobStore, raw_event: dict[str, Any], event_id: Any) -> str | None:
         if isinstance(event_id, str) and store.already_processed(event_id):
             log.info("이미 처리한 이벤트", extra={"eventId": event_id})
+
             return None
+
         valid_id = _uuid_or_none(event_id)
         key = _claim_key(raw_event)
         payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
+
         if valid_id and key and not payload.get("reprocess") and store.version_published(*key):
             # 같은 원본 버전을 다른 eventId로 다시 받음(수집기 재발행): 이미 발행했으므로 AI를 다시 부르지 않습니다(2026-10-21)
             store.mark_processed(valid_id, str(raw_event.get("eventType") or "unknown"))
             log.info("이미 발행한 원본 버전이라 처리하지 않았습니다", extra={"eventId": event_id, "rawPostId": key[0], "rawVersion": key[1]})
+
             return None
+
         if valid_id:
             interrupted = store.interrupted_runs(valid_id)
+
             if interrupted >= MAX_INTERRUPTED_RUNS:
                 error = f"결과를 저장하기 전에 {interrupted}번 중단되어 더 처리하지 않습니다(메모리·PDF 처리 확인 필요)."
                 log.error("처리 중단이 반복되어 멈춥니다", extra={"eventId": event_id, "interrupted": interrupted})
+
                 return store.save(raw_event, Outcome("INTERRUPTED", error=error))
+
         ledger = self.open_ledger(raw_event)
+
         try:
             if ledger is not None and (reason := ledger.room(self.settings.notice_budget_usd)):
                 raise BudgetExhausted(reason)
+
             if valid_id:
                 store.record_start(valid_id)
+
             outcome = self.run(raw_event, store, ledger)
         finally:
             if ledger is not None:
                 ledger.close()
+
         try:
             job_id = store.save(raw_event, outcome, ledger.run_id if ledger is not None else None)
         except DuplicateEvent:
             log.info("같은 이벤트를 다른 처리가 먼저 끝내 저장하지 않았습니다", extra={"eventId": event_id})
+
             return None
+
         # 작업마다 한 줄: 상태·비용과 측정 합계(시간·토큰·호출 수). 원문·오류 문구·키는 넣지 않습니다
         log.info(
             "작업 저장",
@@ -426,6 +487,7 @@ class Processor:
                 **log_fields(outcome.usage),
             },
         )
+
         return job_id
 
 
@@ -436,34 +498,47 @@ def judge_policy(store: JobStore, raw_event: dict[str, Any], model: Any = None, 
     전체 비용 상한에 걸리면 BudgetExhausted(큐로 되돌림), AI 일시 실패(로컬 AI 연결 실패 포함)면 AiUnavailable(큐로 되돌림),
     AI 영구 실패 뒤 구간 칸 규칙으로도 보낼 것을 만들지 못하면 AiFailed(.dlq), 만든 이벤트가 계약에 맞지 않으면 ValueError(.dlq)."""
     payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
+
     if payload.get("field") not in POLICY_FIELDS or store.judged(raw_event):
         return None
+
     reading = None
     failed: str | None = None
+
     if model is not None:
         try:
             reading = read_policy(payload, model)
         except ModelError as error:
             if error.code == "GLOBAL_BUDGET":
                 raise BudgetExhausted(str(error)) from error
+
             if error.transient or error.code in POLICY_RETRY_CODES:
                 raise AiUnavailable(error.code or "transient") from error
+
             failed = error.code or "unknown"
             log.warning("정책 글을 AI로 읽지 못해 구간 칸 규칙으로 만듭니다", extra={"code": error.code, "rawPolicyId": payload.get("rawPolicyId")})
+
     frame, frame_reason, by_rules = policy_frame_detail(payload, reading, regions)
     completed = policy_completed_payload(payload, frame, regions, reading, by_rules=by_rules)
+
     if completed is None:
         if failed is not None:  # AI가 읽지 못해 못 만든 것: 조용히 ack하면 기록이 남지 않음(리뷰 2026-10-22)
             raise AiFailed(failed)
+
         # 까닭을 나눠 남김(기준일 확인 실패·틀 검사 실패·지역 미정 …). 예전엔 이유 없이 조용히 넘어갔음(리뷰 2026-10-23)
         reason = not_sent_reason(payload, frame, frame_reason, regions, reading)
         log.info("정책 판정 틀을 보내지 않습니다", extra={"rawPolicyId": payload.get("rawPolicyId"), "field": payload.get("field"), "reason": reason})
+
         return None
+
     event = {**new_event(EVENT_TYPE, PRODUCER, completed), "traceId": raw_event.get("traceId")}
+
     if errors := tools().validate(event, COMPLETED_SCHEMA):
         raise ValueError(f"정책 판정 이벤트가 계약에 맞지 않습니다: {errors[:3]}")
+
     if not store.save_judgment(raw_event, event):
         return None
+
     log.info(
         "정책 판정 틀 발행 대기",
         extra={
@@ -474,6 +549,7 @@ def judge_policy(store: JobStore, raw_event: dict[str, Any], model: Any = None, 
             "reviewStatus": completed["reviewStatus"],
         },
     )
+
     return event["eventId"]
 
 
@@ -483,23 +559,31 @@ def judge_benefit(store: JobStore, raw_event: dict[str, Any], model: Any, region
     전체 비용 상한이면 BudgetExhausted, AI 일시 실패면 AiUnavailable(큐로 되돌림), AI 영구 실패면 AiFailed(.dlq),
     만든 이벤트가 계약에 맞지 않으면 ValueError(.dlq)."""
     payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
+
     if payload.get("field") not in BENEFIT_FIELDS or store.judged(raw_event):
         return None
+
     try:
         reading = read_benefit(payload, model)
     except ModelError as error:
         if error.code == "GLOBAL_BUDGET":
             raise BudgetExhausted(str(error)) from error
+
         if error.transient or error.code in POLICY_RETRY_CODES:
             raise AiUnavailable(error.code or "transient") from error
+
         raise AiFailed(error.code or "unknown") from error
+
     rules = rules_for(str(payload.get("sourceCode") or ""), payload.get("record"), str(payload.get("text") or ""))
     extracted = build_payload(payload, reading, rules, regions)
     event = {**new_event(BENEFIT_EVENT_TYPE, PRODUCER, extracted), "traceId": raw_event.get("traceId")}
+
     if errors := tools().validate(event, BENEFIT_SCHEMA):
         raise ValueError(f"혜택 정제 이벤트가 계약에 맞지 않습니다: {errors[:3]}")
+
     if not store.save_benefit(raw_event, event):  # 결과를 쌓고, 확인 필요면 검수 대기로(관리자 혜택 검수)
         return None
+
     log.info(
         "혜택 정제 결과 발행 대기",
         extra={
@@ -510,12 +594,14 @@ def judge_benefit(store: JobStore, raw_event: dict[str, Any], model: Any, region
             "needsReview": extracted["quality"]["needsReview"],
         },
     )
+
     return event["eventId"]
 
 
 @contextmanager
 def store_session(settings: Settings):
     conn = db.connect(settings.db_url)
+
     try:
         yield JobStore(conn)
     finally:
@@ -529,6 +615,7 @@ REVIEW_POOL_TIMEOUT_SECONDS = 4.0
 def review_pool(settings: Settings) -> ConnectionPool:
     """검수 API용 DB 연결 풀. 요청마다 새로 연결(운영은 TLS)하지 않고, 동시에 여는 연결 수도 max_size로 묶어요.
     끊긴 연결은 내주기 전에 확인해 바꿔요(check)."""
+
     return ConnectionPool(
         settings.db_url,
         min_size=1,
@@ -549,18 +636,23 @@ def pooled_store_session(pool: ConnectionPool):
 
 def relay_loop(settings: Settings, stop: threading.Event, health: Health | None = None) -> None:
     """stop이 설정될 때까지 아웃박스 이벤트를 relay_seconds마다 발행합니다. 오류가 나면 5초 뒤 다시 연결합니다."""
+
     while not stop.is_set():
         try:
             conn = db.connect(settings.db_url)
             conn.autocommit = True
             connection = broker.connect(settings.rabbitmq_url)
             channel = outbox.open_channel(connection)  # 확인 모드: 브로커가 받았다고 확인한 것만 "보냄"으로 기록
+
             while not stop.is_set():
                 sent = outbox.relay_once(conn, channel)
+
                 if health:
                     health.beat("relay")
+
                 if sent:
                     log.info("이벤트 발행", extra={"count": sent})
+
                 connection.process_data_events(time_limit=settings.relay_seconds)
         except Exception:
             log.exception("아웃박스 발행 오류. 5초 뒤 다시 연결합니다")
@@ -576,17 +668,23 @@ def judge_message(settings: Settings, processor: Processor, raw_event: dict[str,
     why를 주면 .dlq일 때 이유 코드(AI_RETRY_EXHAUSTED:코드 · AI_FAILED:코드 · ERROR:예외 종류)를 넣습니다."""
     payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
     benefit = payload.get("field") in BENEFIT_FIELDS and getattr(settings, "benefit_enabled", False)
+
     if payload.get("field") not in POLICY_FIELDS and not benefit:  # 혜택 정제가 꺼져 있으면 BENEFIT: 비용 장부·DB를 열지 않고 넘김
         return "ack"
+
     key = _policy_retry_key(raw_event)
     trace = {"eventId": raw_event.get("eventId"), "rawPolicyId": payload.get("rawPolicyId"), "rawVersion": payload.get("version")}
+
     try:
         ledger = processor.open_ledger(raw_event)
+
         try:
             if ledger is not None and (reason := ledger.room(settings.notice_budget_usd)):
                 raise BudgetExhausted(reason)
+
             models = processor.models.for_notice(ledger=ledger)
             model = FallbackOnErrorModel(models.primary, models.fallback) if models.fallback is not None else models.primary
+
             with store_session(settings) as store:
                 if benefit:
                     judge_benefit(store, raw_event, model, processor.regions)
@@ -598,35 +696,45 @@ def judge_message(settings: Settings, processor: Processor, raw_event: dict[str,
     except BudgetExhausted as reason:
         log.warning("전체 비용 상한에 닿아 정책 처리를 미룹니다", extra={"reason": str(reason)})
         time.sleep(BUDGET_WAIT_SECONDS)
+
         return "requeue"
     except AiUnavailable as reason:
         if retries.fail(key):
             log.warning("AI 호출이 연속으로 일시 실패해 .dlq로 보냅니다", extra={"code": str(reason), "failures": retries.limit, **trace})
             _note(why, f"AI_RETRY_EXHAUSTED:{reason}")
+
             return "dlq"
+
         log.warning("AI 호출이 일시적으로 실패해 잠시 뒤 큐로 되돌립니다", extra={"code": str(reason), **trace})
         time.sleep(DB_RETRY_SECONDS)
+
         return "requeue"
     except AiFailed as reason:
         retries.clear(key)
         log.warning("AI가 정책 글을 읽지 못했고 구간 칸 규칙으로도 판정 틀을 만들지 못해 .dlq로 보냅니다", extra={"code": str(reason), **trace})
         _note(why, f"AI_FAILED:{reason}")
+
         return "dlq"
     except _db_errors():
         log.exception("DB를 쓸 수 없어 잠시 뒤 큐로 되돌립니다")
         time.sleep(DB_RETRY_SECONDS)
+
         return "requeue"
     except Exception as error:
         retries.clear(key)
         log.exception("판정 틀을 만들지 못했습니다. .dlq로 보냅니다")
         _note(why, f"ERROR:{type(error).__name__}")
+
         return "dlq"
+
     retries.clear(key)
+
     return "ack"
 
 
 def consume(settings: Settings, processor: Processor, health: Health | None = None) -> None:
     """큐를 선언하고 메시지를 한 번에 하나씩 받아 처리합니다. 처리는 별도 스레드에서 하고 확인 응답은 연결 스레드로 넘깁니다."""
+
     with broker.connect(settings.rabbitmq_url, blocked_timeout=30) as connection:
         consume_connection(connection, settings, processor, health)
 
@@ -634,7 +742,7 @@ def consume(settings: Settings, processor: Processor, health: Health | None = No
 def consume_connection(connection, settings: Settings, processor: Processor, health: Health | None) -> None:
     channel = connection.channel()
     declare(channel)
-    channel.confirm_delivery()  # 정책 실패 큐 전송은 확인이 온 뒤에만 원본 ACK.
+    channel.confirm_delivery()  # 정책 실패 큐 전송은 확인이 온 뒤에만 원본 ACK
     channel.basic_qos(prefetch_count=1)
     alerts = QuietAlerts(SlackNotifier(settings.slack_webhook_url), "extraction")  # 실패 큐로 보낼 때 운영 알림
 
@@ -642,10 +750,13 @@ def consume_connection(connection, settings: Settings, processor: Processor, hea
         """메시지 하나를 처리하고 결과에 따라 ack, DB 장애면 requeue, JSON이 아니거나 저장 실패면 .dlq로 정합니다."""
         decision = "ack"
         failure_reason = None
+
         try:
             raw_event = json.loads(body)
+
             if not isinstance(raw_event, dict):
                 raise ValueError("이벤트가 객체가 아닙니다.")
+
             with store_session(settings) as store:
                 processor.handle(store, raw_event)
         except BudgetExhausted as reason:
@@ -670,6 +781,7 @@ def consume_connection(connection, settings: Settings, processor: Processor, hea
             decision = "dlq"
             failure_reason = f"ERROR:{type(error).__name__}"
             alerts.send("dlq:notice", f"공고 메시지를 처리하지 못했어요 ({DLQ})", failure_reason)
+
         callback = functools.partial(finish_delivery, channel, delivery_tag, decision, DLQ, body, properties, failure_reason)
         connection.add_callback_threadsafe(callback)
 
@@ -682,17 +794,22 @@ def consume_connection(connection, settings: Settings, processor: Processor, hea
         """정책 수집 이벤트 하나를 judge_message로 처리하고 그 결정(ack·requeue·.dlq)을 연결 스레드로 넘깁니다."""
         why: list[str] = []
         raw_event: Any = None
+
         try:
             raw_event = json.loads(body)
+
             if not isinstance(raw_event, dict):
                 raise ValueError("이벤트가 객체가 아닙니다.")
+
             with processor.processing_slot():
                 decision = judge_message(settings, processor, raw_event, retries, why)
         except Exception as error:
             log.exception("판정 틀을 만들지 못했습니다. .dlq로 보냅니다")
             decision = "dlq"
             why.append("INVALID_EVENT" if isinstance(error, ValueError) else f"ERROR:{type(error).__name__}")
+
         reason = why[-1] if why else None
+
         if decision == "dlq":
             payload = raw_event.get("payload") if isinstance(raw_event, dict) and isinstance(raw_event.get("payload"), dict) else {}
             alerts.send(
@@ -700,6 +817,7 @@ def consume_connection(connection, settings: Settings, processor: Processor, hea
                 f"정책 메시지를 실패 큐로 보냈어요 ({POLICY_DLQ})",
                 f"{reason} · {payload.get('field')} rawPolicyId={payload.get('rawPolicyId')} v{payload.get('version')}",
             )
+
         connection.add_callback_threadsafe(functools.partial(finish_policy, channel, delivery_tag, decision, body, properties, reason))
 
     def on_policy(_channel, method, properties, body: bytes) -> None:
@@ -708,6 +826,7 @@ def consume_connection(connection, settings: Settings, processor: Processor, hea
     def tick() -> None:  # 연결 스레드가 살아 메시지를 받을 수 있는 동안 신호를 보냅니다(AI 처리는 다른 스레드라 막히지 않음)
         if health:
             health.beat("consumer")
+
         connection.call_later(CONSUMER_BEAT_SECONDS, tick)
 
     channel.basic_consume(queue=QUEUE, on_message_callback=on_message)
@@ -719,20 +838,27 @@ def consume_connection(connection, settings: Settings, processor: Processor, hea
 
 def purge_call_cache(settings: Settings, store: JobStore) -> int:
     """보관 기간(EXTRACTION_CALL_CACHE_DAYS)이 지난 저장 응답을 지웁니다. 캐시를 끈 설정이면 아무것도 하지 않습니다."""
+
     if not settings.call_cache:
         return 0
+
     removed = PostgresCallCache(store.conn).purge(settings.call_cache_days)
+
     if removed:
         log.info("오래된 호출 캐시 삭제", extra={"count": removed, "days": settings.call_cache_days})
+
     return removed
 
 
 @contextmanager
 def beating(health: Health | None, name: str, every: float = CONSUMER_BEAT_SECONDS):
     """긴 처리 동안 every초마다 health 신호를 보냅니다."""
+
     if health is None:
         yield
+
         return
+
     stop = threading.Event()
 
     def beat() -> None:
@@ -741,6 +867,7 @@ def beating(health: Health | None, name: str, every: float = CONSUMER_BEAT_SECON
 
     thread = threading.Thread(target=beat, daemon=True)
     thread.start()
+
     try:
         yield
     finally:
@@ -751,13 +878,16 @@ def beating(health: Health | None, name: str, every: float = CONSUMER_BEAT_SECON
 def retry_loop(settings: Settings, processor: Processor, stop: threading.Event, health: Health | None = None) -> None:
     """자료 대기(WAITING_SOURCE)·실패(FAILED)를 점점 길게 기다리며 다시 처리합니다(최대 settings.max_attempts번).
     예전엔 사람이 retry 명령을 돌려야만 다시 처리돼, PDF가 1분 늦게 올라와도 공고가 계속 대기에 남았습니다(검토 2026-10-16)."""
+
     while not stop.wait(settings.retry_seconds):
         if health:
             health.beat("retry")
+
         try:
             with store_session(settings) as store:
                 purge_call_cache(settings, store)
                 events = store.retryable_events(limit=10, max_attempts=settings.max_attempts, base_delay_seconds=settings.retry_seconds)
+
                 for raw_event in events:
                     try:
                         # 한 건이 30분 넘게 걸리기도 해서, 처리하는 동안에도 신호를 보냅니다(예전엔 /health가 503이 되어 재시작될 수 있었음)
@@ -776,6 +906,7 @@ def run(settings: Settings) -> None:
     """발행·다시 처리·검수 API를 백그라운드 스레드로 띄우고, 큐 소비를 연결이 끊길 때마다 다시 붙여 계속 돌립니다."""
     processor = Processor(settings)
     stop = threading.Event()
+
     # 부분마다 이 초 안에 신호가 없으면 /health가 503 (발행기는 2초마다, 소비자는 30초마다, 다시 처리는 retry_seconds마다 신호)
     health = Health({"consumer": 120, "relay": 120, "retry": settings.retry_seconds * 2 + 60})
     threading.Thread(target=relay_loop, args=(settings, stop, health), daemon=True, name="relay").start()
@@ -785,6 +916,7 @@ def run(settings: Settings) -> None:
     server = serve(service, settings.review_host, settings.review_port, settings.review_token, health)
     threading.Thread(target=server.serve_forever, daemon=True, name="review-api").start()
     log.info("검수 API 시작", extra={"host": settings.review_host, "port": settings.review_port})
+
     while True:  # 큐 연결이 끊기면 다시 붙습니다
         try:
             consume(settings, processor, health)
@@ -792,6 +924,7 @@ def run(settings: Settings) -> None:
             stop.set()
             server.shutdown()
             pool.close()
+
             return
         except Exception:
             log.exception("큐 연결 오류. 5초 뒤 다시 연결합니다")

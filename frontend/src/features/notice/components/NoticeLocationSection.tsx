@@ -4,7 +4,7 @@ import type { NoticeSite } from "@/features/notice/mocks/notice";
 import { cn } from "@/shared/lib/cn";
 import { SitesMap } from "./SitesMap";
 
-/** 호별 주택 목록이 없어도 확인된 단지 위치는 따로 보여줘요. */
+// 호별 주택 목록이 없어도 확인된 단지 위치는 따로 보여줘요
 export function NoticeLocationSection({
   sites,
   mobile = false,
@@ -12,7 +12,10 @@ export function NoticeLocationSection({
   sites: NoticeSite[];
   mobile?: boolean;
 }) {
-  if (!sites.some((site) => site.lat !== null && site.lng !== null)) return null;
+  if (!sites.some((site) => site.lat !== null && site.lng !== null)) {
+    return null;
+  }
+
   return (
     <section
       aria-label="공고 위치"

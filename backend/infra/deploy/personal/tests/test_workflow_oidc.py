@@ -14,6 +14,7 @@ class WorkflowOidc(unittest.TestCase):
         policy = operations_trust('repo:example/repo')
         subjects = policy['Statement'][0]['Condition']['StringEquals']['token.actions.githubusercontent.com:sub']
         self.assertEqual(subjects, ['repo:example/repo:environment:vercel-production:workflow_ref:sangrock2/mujuthaek/.github/workflows/operations.yml@refs/heads/main'])
+
         with self.assertRaises(ValueError):
             trust_policy('repo:example/repo', ('operations.yml',), environment='untrusted')
 

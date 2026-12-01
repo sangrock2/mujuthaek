@@ -34,6 +34,7 @@ const pos = (u: NoticeUnit) => {
 
 export function MDetailUnits({ id }: { id: string }) {
   const { data: n } = useNotice(id);
+
   // 개수·신청 가능 수는 전체로 세고, 목록만 처음 몇 집을 보여줘요
   useDetailTitle(n?.title);
   const units = n?.kind === "units" ? n.units : [];
@@ -41,9 +42,14 @@ export function MDetailUnits({ id }: { id: string }) {
   const [all, setAll] = useState(false);
   const pdf = usePdfViewer();
   useJudgmentViewed(id, n);
-  if (n?.kind !== "units") return null;
+
+  if (n?.kind !== "units") {
+    return null;
+  }
+
   const { doc } = n;
-  /** 원문 PDF가 있으면 근거의 PDF·쪽·문장을 시트로 열고, 없으면 기관 사이트로 */
+
+  // 원문 PDF가 있으면 근거의 PDF·쪽·문장을 시트로 열고, 없으면 기관 사이트로
   const original = noticeOriginal(doc, pdf, (via) =>
     track("notice_source_open", { ...noticeParams(n), via }),
   );
@@ -187,6 +193,7 @@ export function MDetailUnits({ id }: { id: string }) {
           <div className="flex flex-col gap-[8px]">
             {(all ? shown : shown.slice(0, MOBILE_UNIT_COUNT)).map((u) => {
               const on = u.id === selected?.id;
+
               return (
                 <button
                   key={u.id}

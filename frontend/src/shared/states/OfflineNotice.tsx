@@ -1,6 +1,6 @@
 import { cn } from "@/shared/lib/cn";
 
-/** 4 · 오프라인 */
+// 4 · 오프라인
 export function OfflineNotice({
   onReconnect,
   className,

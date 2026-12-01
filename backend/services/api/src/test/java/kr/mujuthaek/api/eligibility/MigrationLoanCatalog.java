@@ -2,17 +2,15 @@ package kr.mujuthaek.api.eligibility;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.*;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Stream;
-import kr.mujuthaek.api.eligibility.rule.loan.LoanCatalog;
-import kr.mujuthaek.api.eligibility.rule.loan.LoanTerms;
-import kr.mujuthaek.api.eligibility.rule.loan.LoanType;
+import kr.mujuthaek.api.eligibility.rule.loan.*;
+import kr.mujuthaek.api.eligibility.rule.loan.enums.LoanType;
+import kr.mujuthaek.api.eligibility.rule.loan.model.LoanTerms;
 
-/** 테스트용 대출 상품 조건: 마이그레이션 SQL의 loan_rules 행을 그대로 읽어요. DB 없이도 실제로 넣은 숫자로 판정을 돌리려고요. */
+// 테스트용 대출 상품 조건: 마이그레이션 SQL의 loan_rules 행을 그대로 읽어요. DB 없이도 실제로 넣은 숫자로 판정을 돌리려고요
 public final class MigrationLoanCatalog implements LoanCatalog {
 
   private final List<LoanTerms> rows;
@@ -23,16 +21,19 @@ public final class MigrationLoanCatalog implements LoanCatalog {
 
   public static MigrationLoanCatalog load() {
     List<LoanTerms> rows = new ArrayList<>();
-    try (Stream<Path> files =
-        Files.list(Path.of(MigrationLoanCatalog.class.getResource("/db/migration").toURI()))) {
+
+    try (Stream<Path> files = Files.list(Path.of(MigrationLoanCatalog.class.getResource("/db/migration").toURI()))) {
       for (Path file :
           files.filter(f -> f.getFileName().toString().contains("__eligibility_")).toList()) {
         String sql = Files.readString(file);
         int insert = sql.indexOf("insert into eligibility.loan_rules");
+
         if (insert < 0) {
           continue;
         }
+
         String body = sql.substring(sql.indexOf(") values", insert) + ") values".length());
+
         for (String tuple : tuples(body)) {
           rows.add(terms(values(tuple)));
         }
@@ -40,6 +41,7 @@ public final class MigrationLoanCatalog implements LoanCatalog {
     } catch (IOException | URISyntaxException e) {
       throw new IllegalStateException("마이그레이션 파일을 읽지 못했어요", e);
     }
+
     return new MigrationLoanCatalog(rows);
   }
 
@@ -52,43 +54,50 @@ public final class MigrationLoanCatalog implements LoanCatalog {
     return LoanCatalog.latest(rows, day);
   }
 
-  /** values 뒤의 (…), (…); 를 행마다 나눠요. 작은따옴표 안의 괄호·쉼표는 글자로 봐요. */
+  // values 뒤의 (…), (…); 를 행마다 나눠요. 작은따옴표 안의 괄호·쉼표는 글자로 봐요
   private static List<String> tuples(String body) {
     List<String> tuples = new ArrayList<>();
     StringBuilder current = new StringBuilder();
     boolean quoted = false;
     int depth = 0;
+
     for (char c : body.toCharArray()) {
       if (c == '\'') {
         quoted = !quoted;
       }
+
       if (!quoted && c == '(') {
         if (depth++ == 0) {
           current.setLength(0);
           continue;
         }
       }
+
       if (!quoted && c == ')') {
         if (--depth == 0) {
           tuples.add(current.toString());
           continue;
         }
       }
+
       if (!quoted && depth == 0 && c == ';') {
         break;
       }
+
       if (depth > 0) {
         current.append(c);
       }
     }
+
     return tuples;
   }
 
-  /** SQL 값 목록을 쉼표로 나눠요. 작은따옴표 안의 쉼표는 나누지 않아요. */
+  // SQL 값 목록을 쉼표로 나눠요. 작은따옴표 안의 쉼표는 나누지 않아요
   private static List<String> values(String tuple) {
     List<String> values = new ArrayList<>();
     StringBuilder current = new StringBuilder();
     boolean quoted = false;
+
     for (char c : tuple.toCharArray()) {
       if (c == '\'') {
         quoted = !quoted;
@@ -97,9 +106,12 @@ public final class MigrationLoanCatalog implements LoanCatalog {
         current.setLength(0);
         continue;
       }
+
       current.append(c);
     }
+
     values.add(current.toString().trim());
+
     return values;
   }
 
@@ -131,7 +143,8 @@ public final class MigrationLoanCatalog implements LoanCatalog {
         "null".equals(v.get(23)) ? null : text(v.get(23)),
         text(v.get(24)),
         text(v.get(25)),
-        text(v.get(26)));
+        text(v.get(26))
+    );
   }
 
   private static String text(String value) {

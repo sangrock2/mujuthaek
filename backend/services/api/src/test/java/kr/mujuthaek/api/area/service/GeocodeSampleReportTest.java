@@ -2,18 +2,16 @@ package kr.mujuthaek.api.area.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import kr.mujuthaek.api.area.domain.AddressMatch;
-import kr.mujuthaek.api.area.domain.Coordinate;
-import kr.mujuthaek.api.area.domain.GeocodeResult;
-import kr.mujuthaek.api.area.domain.GeocodeResult.FailReason;
+import kr.mujuthaek.api.area.domain.geocode.*;
+import kr.mujuthaek.api.area.domain.*;
+import kr.mujuthaek.api.area.domain.model.*;
+import kr.mujuthaek.api.area.service.support.GeocodeSampleReport;
 import org.junit.jupiter.api.Test;
 
 class GeocodeSampleReportTest {
 
   private static GeocodeResult ok(String id) {
-    return GeocodeResult.ok(
-        new AddressMatch(id, "2611010100", "초량상로", 0, 1, 2, 35.1, 129.0, AddressMatch.Method.FILE),
-        "26110");
+    return GeocodeResult.ok(new AddressMatch(id, "2611010100", "초량상로", 0, 1, 2, 35.1, 129.0, AddressMatchMethod.FILE), "26110");
   }
 
   @Test
@@ -21,16 +19,15 @@ class GeocodeSampleReportTest {
     var report = new GeocodeSampleReport();
     report.add(new GeocodeSampleReport.Row("초량상로 1-2", "ROAD", "a", ok("a")));
     report.add(new GeocodeSampleReport.Row("다른로 3", "ROAD", "b", ok("c"))); // 정답과 다름
-    report.add(
-        new GeocodeSampleReport.Row(
-            "모라동 656-6",
-            "JIBUN",
-            null,
-            GeocodeResult.approx(new Coordinate(35.1, 129.0), "2653010200", "26530")
-                .withRegionMismatch()));
-    report.add(
-        new GeocodeSampleReport.Row(
-            "A17블록", "AREA_ONLY", null, GeocodeResult.failed(FailReason.NOT_FOUND, null)));
+
+    report.add(new GeocodeSampleReport.Row(
+        "모라동 656-6",
+        "JIBUN",
+        null,
+        GeocodeResult.approx(new Coordinate(35.1, 129.0), "2653010200", "26530").withRegionMismatch()
+    ));
+
+    report.add(new GeocodeSampleReport.Row("A17블록", "AREA_ONLY", null, GeocodeResult.failed(GeocodeFailure.NOT_FOUND, null)));
 
     String md = report.markdown();
 

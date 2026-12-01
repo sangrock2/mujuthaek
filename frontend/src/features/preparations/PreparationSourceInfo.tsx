@@ -21,6 +21,7 @@ export function PreparationSourceInfo({ p }: { p: Preparation }) {
   const cautions = guidance.filter((g) => g.kind !== "APPLICATION_METHOD" && g.kind !== "CONTACT");
   const schedules = [...(p.source.schedules ?? []), ...(p.source.followUps ?? []).flatMap((f) => f.schedules)];
   const channels = [...new Set(schedules.flatMap((s) => s.channels ?? []))];
+
   // 신청·문의·첨부 주소는 수집·AI가 넘긴 값이라 http·https(첨부 보기는 이 사이트 경로)일 때만 링크로 써요 (2026-11-16 보안 감사 L-4)
   const urls = [
     ...new Set(

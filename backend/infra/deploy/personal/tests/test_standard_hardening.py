@@ -20,6 +20,7 @@ class StandardDeployment(unittest.TestCase):
     def test_standard_gateway_has_the_same_security_properties(self):
         rendered = (DEPLOY / 'nginx/default.conf').read_text(encoding='utf-8').replace('${API_PUBLIC_HOST}', 'api.example.test')
         self.assertEqual(len(gateway.static_checks(rendered)), 3)
+
         for name in ('compose.prod.yml', 'compose.dev.yml'):
             text = (DEPLOY / name).read_text(encoding='utf-8')
             self.assertIn('API_PUBLIC_HOST: ${API_PUBLIC_HOST:?', text)
@@ -57,15 +58,19 @@ class StandardDeployment(unittest.TestCase):
                                          'config', '--format', 'json'], check=True, capture_output=True, text=True,
                                         env=environment, timeout=30)
                 services = json.loads(result.stdout)['services']
+
                 for service, value in services.items():
                     self.assertNotIn('UNRELATED_TOKEN', value.get('environment', {}), service)
+
                 for service in ('collector', 'extraction', 'notification'):
                     if service in services:
                         self.assertNotIn('JWT_SECRET', services[service].get('environment', {}), service)
                         self.assertNotIn('API_DB_PASSWORD', services[service].get('environment', {}), service)
+
                 for service in ('collector', 'extraction', 'api'):
                     if service in services:
                         self.assertNotIn('PUSH_VAPID_PRIVATE_KEY', services[service].get('environment', {}), service)
+
                 self.assertNotIn('OPENAI_API_KEY', services['api']['environment'])
                 self.assertNotIn('OPENAI_API_KEY', services['notification']['environment'])
 

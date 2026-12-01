@@ -17,7 +17,8 @@ import {
 } from "lucide-react";
 import { Logo } from "@/shared/brand/Logo";
 import { useAdminMe } from "@/features/admin/components/AdminGuard";
-import { canOpen, PERMISSION_INFO, ROUTE_PERMISSIONS } from "@/features/admin/permissions";
+import { canOpen } from "@/features/admin/permissions";
+import { PERMISSION_INFO, ROUTE_PERMISSIONS } from "@/features/admin/constants/permissions";
 import { useAdminCounts } from "@/features/admin/queries";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
@@ -27,7 +28,7 @@ type MenuItem = {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** 여러 개면 받은 숫자만 더해요 (권한이 없어 못 받은 숫자는 빼요) */
+  // 여러 개면 받은 숫자만 더해요 (권한이 없어 못 받은 숫자는 빼요)
   count?: { keys: (keyof AdminCounts)[]; tone: "wait" | "fail" };
 };
 
@@ -58,13 +59,13 @@ const menu: MenuItem[] = [
   { href: routes.adminActivity, label: "처리 기록", icon: History },
 ];
 
-/** 메뉴 숫자: 받은 숫자만 더하고, 하나도 못 받았으면 null (0으로 보이지 않게) */
+// 메뉴 숫자: 받은 숫자만 더하고, 하나도 못 받았으면 null (0으로 보이지 않게)
 function menuCount(counts: AdminCounts, keys: (keyof AdminCounts)[]) {
   const got = keys.map((k) => counts[k]).filter((n): n is number => n != null);
   return got.length ? got.reduce((a, b) => a + b, 0) : null;
 }
 
-/** 관리자 화면 틀: 왼쪽 232px 어두운 사이드바 + 본문 */
+// 관리자 화면 틀: 왼쪽 232px 어두운 사이드바 + 본문
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data: counts } = useAdminCounts();
@@ -94,6 +95,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {allowed.map(({ href, label, icon: Icon, count }) => {
             const current = pathname === href;
             const n = count ? menuCount(counts, count.keys) : null;
+
             return (
               <Link
                 key={href}
@@ -169,7 +171,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** 페이지 제목 + 설명 */
+// 페이지 제목 + 설명
 export function AdminTitle({ title, desc }: { title: string; desc: string }) {
   return (
     <div className="flex flex-col gap-[6px]">
@@ -179,7 +181,7 @@ export function AdminTitle({ title, desc }: { title: string; desc: string }) {
   );
 }
 
-/** 제목 줄: 왼쪽 제목, 오른쪽 탭·필터 */
+// 제목 줄: 왼쪽 제목, 오른쪽 탭·필터
 export function AdminTitleRow({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-wrap items-end justify-between gap-[12px]">{children}</div>;
 }

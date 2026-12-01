@@ -1,8 +1,7 @@
 package kr.mujuthaek.api.benefit;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.UUID;
 import kr.mujuthaek.api.common.exception.GlobalExceptionHandlerAccess;
@@ -14,11 +13,8 @@ import tools.jackson.databind.node.ObjectNode;
 class BenefitDetailApiTest {
 
   private final BenefitFixture f = new BenefitFixture();
-  private final MockMvc mvc =
-      MockMvcBuilders.standaloneSetup(
-              kr.mujuthaek.api.benefit.controller.BenefitControllerAccess.controller(f.details))
-          .setControllerAdvice(GlobalExceptionHandlerAccess.handler())
-          .build();
+  private final MockMvc mvc = MockMvcBuilders.standaloneSetup(kr.mujuthaek.api.benefit.controller.BenefitControllerAccess.controller(f.details)).setControllerAdvice(GlobalExceptionHandlerAccess.handler())
+      .build();
 
   @Test
   void 상세는_원_단위_금액과_조건_원문_신청_상태를_준다() throws Exception {
@@ -44,9 +40,7 @@ class BenefitDetailApiTest {
     // 「연 3.5% 이자 지원」: 정수로 바꾸면 3·4로 틀린 값이 돼요
     UUID id = f.benefit(p -> ((ObjectNode) p.path("supports").get(0)).put("ratePct", 3.5));
 
-    mvc.perform(get("/api/v1/benefits/{id}", id))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.supports[0].ratePct").value(3.5));
+    mvc.perform(get("/api/v1/benefits/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.supports[0].ratePct").value(3.5));
   }
 
   @Test
@@ -54,8 +48,6 @@ class BenefitDetailApiTest {
     UUID hidden = f.benefit(p -> p.put("relevant", false));
 
     mvc.perform(get("/api/v1/benefits/{id}", hidden)).andExpect(status().isNotFound());
-    mvc.perform(get("/api/v1/benefits/{id}", UUID.randomUUID()))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.code").value("BENEFIT_NOT_FOUND"));
+    mvc.perform(get("/api/v1/benefits/{id}", UUID.randomUUID())).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("BENEFIT_NOT_FOUND"));
   }
 }

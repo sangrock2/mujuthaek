@@ -32,18 +32,24 @@ for (const hasUnits of [false, true]) {
     await page.route(`**/api/v1/notices/${fixture.noticeId}/units*`, (route) =>
       route.fulfill({ json: { items: [], hasNext: false, nextCursor: null } }),
     );
+
     const unitsResponse = hasUnits
       ? page.waitForResponse((response) =>
           new URL(response.url()).pathname.endsWith(`/notices/${fixture.noticeId}/units`),
         )
       : null;
+
     await page.goto(`/notices/${fixture.noticeId}`);
-    if (unitsResponse) expect((await unitsResponse).ok()).toBeTruthy();
+
+    if (unitsResponse) {
+      expect((await unitsResponse).ok()).toBeTruthy();
+    }
+
     const section = page.getByRole("region", { name: "공고 위치", exact: true });
     await expect(section).toBeVisible();
     await expect(section.getByLabel("단지 위치 지도", { exact: true })).toHaveCount(1);
     await expect(section).toContainText("호별 주택 목록과 별도로 확인한 위치");
     // The disposable E2E environment has no provider key. This verifies page wiring,
-    // not a real Kakao request or a production coordinate mutation.
+    // not a real Kakao request or a production coordinate mutation
   });
 }

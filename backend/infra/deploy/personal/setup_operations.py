@@ -57,37 +57,49 @@ def main():
     aws.verify(require_credits=False)
     budget = aws.call('budgets', 'describe-budget', '--account-id', settings.ACCOUNT, '--budget-name', settings.BUDGET,
                       region='us-east-1')['Budget']
+
     if settings.usd(budget['BudgetLimit']) != settings.BUDGET_LIMIT or budget['CostTypes']['IncludeCredit']:
         raise RuntimeError('Existing budget differs from the approved gross limit; inspect before changing')
+
     if not settings.budget_subscriptions(aws.call):
         raise RuntimeError('Expected owner budget subscriptions are missing')
+
     oidc = json.loads(subprocess.run(['gh', 'api', f'repos/{REPO}/actions/oidc/customization/sub'],
                                      capture_output=True, text=True, check=True, timeout=60).stdout)
     trust = operations_trust(subject_prefix(oidc))
     roles = aws.call('iam', 'list-roles')['Roles']
+
     if any(role['RoleName'] == ROLE for role in roles):
         existing = aws.call('iam', 'get-role', '--role-name', ROLE)['Role']
+
         if {'Key': 'Project', 'Value': 'mujuthaek-personal'} not in existing.get('Tags', []):
             raise RuntimeError('Existing role ownership differs; no changes made')
+
         if existing['AssumeRolePolicyDocument'] != trust:
             if not args.update_trust:
                 raise RuntimeError('Existing role trust differs; review it, then rerun with --update-trust')
+
             aws.call('iam', 'update-assume-role-policy', '--role-name', ROLE, '--policy-document', json.dumps(trust))
+
         arn = existing['Arn']
     else:
         arn = aws.call('iam', 'create-role', '--role-name', ROLE, '--assume-role-policy-document', json.dumps(trust),
                        '--tags', 'Key=Project,Value=mujuthaek-personal')['Role']['Arn']
+
     aws.call('iam', 'put-role-policy', '--role-name', ROLE, '--policy-name', 'PrivateOperationsOnly',
              '--policy-document', json.dumps(policy()))
-    # Seed only absent state: no ListBucket permission is needed by the monitor.
+
+    # Seed only absent state: no ListBucket permission is needed by the monitor
     key = settings.PREFIX + 'state.json'
     objects = aws.call('s3api', 'list-objects-v2', '--bucket', settings.BUCKET, '--prefix', key).get('Contents', [])
+
     if not any(item['Key'] == key for item in objects):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'state.json'
             path.write_text(json.dumps({'version': 1, 'active': []}), encoding='utf-8')
             aws.call('s3api', 'put-object', '--bucket', settings.BUCKET, '--key', key, '--body', str(path),
                      '--if-none-match', '*', '--server-side-encryption', 'AES256', '--content-type', 'application/json')
+
     secret('OPERATIONS_CONFIG', json.dumps(config))
     secret('AWS_OPERATIONS_ACCOUNT_ID', settings.ACCOUNT)
     secret('AWS_OPERATIONS_ROLE_ARN', arn)

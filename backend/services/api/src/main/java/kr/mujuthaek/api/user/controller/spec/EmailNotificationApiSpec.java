@@ -1,14 +1,13 @@
 package kr.mujuthaek.api.user.controller.spec;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.*;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import kr.mujuthaek.api.user.controller.EmailNotificationController.Address;
 import kr.mujuthaek.api.user.controller.EmailNotificationController.Code;
 import kr.mujuthaek.api.user.controller.EmailNotificationController.Token;
 import kr.mujuthaek.api.user.service.EmailNotificationService.Settings;
 import kr.mujuthaek.api.user.service.EmailNotificationService.Status;
-import kr.mujuthaek.api.user.service.LoginUser;
+import kr.mujuthaek.api.user.service.model.LoginUser;
 
 @Tag(name = "이메일 알림 설정", description = "등록 시 동의하고 주소를 인증하면 이메일 알림을 받습니다.")
 public interface EmailNotificationApiSpec {

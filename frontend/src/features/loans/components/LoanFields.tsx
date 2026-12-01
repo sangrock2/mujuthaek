@@ -23,9 +23,7 @@ const yesNo = [
   { value: false, label: "아니요" },
 ];
 
-/**
- * 만 원 금액 칸. 브라우저가 입력 기록을 저장하지 않게 autoComplete를 끄고 name을 두지 않아요
- */
+// 만 원 금액 칸. 브라우저가 입력 기록을 저장하지 않게 autoComplete를 끄고 name을 두지 않아요
 function ManInput({
   title,
   value,
@@ -42,6 +40,7 @@ function ManInput({
   problem?: string | null;
 }) {
   const id = useId();
+
   return (
     <div className={label}>
       <label htmlFor={id}>{title}</label>
@@ -114,7 +113,7 @@ const maritalOptions: { value: LoanMarital; label: string }[] = [
   { value: "WIDOWED", label: "사별" },
 ];
 
-/** 나와 가족: 생년월일 · 혼인 · 자녀 · 세대 */
+// 나와 가족: 생년월일 · 혼인 · 자녀 · 세대
 function FamilyFields({ calc, variant }: Props) {
   const web = variant === "web";
   const { form, set, today } = calc;
@@ -127,6 +126,7 @@ function FamilyFields({ calc, variant }: Props) {
         n === undefined ? undefined : Array.from({ length: n }, (_, i) => children?.[i] ?? ""),
     });
   const blankChild = children?.some((c) => !c);
+
   return (
     <Group title="나와 가족" web={web}>
       <div className={cn("grid gap-[12px]", web ? "grid-cols-2" : "grid-cols-1")}>
@@ -224,11 +224,12 @@ function FamilyFields({ calc, variant }: Props) {
   );
 }
 
-/** 소득: 부부합산(미혼은 본인) · 본인 · 맞벌이 */
+// 소득: 부부합산(미혼은 본인) · 본인 · 맞벌이
 function IncomeFields({ calc, variant }: Props) {
   const web = variant === "web";
   const { form, set, problems } = calc;
   const couple = isCouple(form.marital);
+
   return (
     <Group
       title="연소득"
@@ -275,12 +276,13 @@ function IncomeFields({ calc, variant }: Props) {
   );
 }
 
-/** 자산: 자산 − 부채 = 순자산 */
+// 자산: 자산 − 부채 = 순자산
 function AssetFields({ calc, variant }: Props) {
   const web = variant === "web";
   const { form, set } = calc;
   const net = netAssetWon(form);
   const couple = isCouple(form.marital);
+
   return (
     <Group
       title={couple ? "부부합산 순자산" : "순자산"}
@@ -319,10 +321,11 @@ function AssetFields({ calc, variant }: Props) {
   );
 }
 
-/** 구입 대출에만 쓰는 칸 */
+// 구입 대출에만 쓰는 칸
 function PurchaseFields({ calc, variant }: Props) {
   const web = variant === "web";
   const { form, set } = calc;
+
   return (
     <Group title="집을 산다면" desc="디딤돌 같은 구입 대출에만 써요" web={web}>
       <div className={label}>
@@ -339,7 +342,7 @@ function PurchaseFields({ calc, variant }: Props) {
   );
 }
 
-/** 입력 묶음 전부 */
+// 입력 묶음 전부
 export function LoanFields(props: Props) {
   return (
     <>

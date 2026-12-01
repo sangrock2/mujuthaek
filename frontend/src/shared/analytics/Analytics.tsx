@@ -17,7 +17,7 @@ import { routes } from "@/shared/lib/routes";
 import { cn } from "@/shared/lib/cn";
 import { Toggle } from "@/shared/ui/Toggle";
 
-/** 이 브라우저의 동의 상태. 서버와 첫 렌더는 「모름」이에요(동의 여부는 이 브라우저에만 있어요) */
+// 이 브라우저의 동의 상태. 서버와 첫 렌더는 「모름」이에요(동의 여부는 이 브라우저에만 있어요)
 function useConsent() {
   return useSyncExternalStore<Consent | "unknown">(
     (listener) => onConsentChange(() => listener()),
@@ -26,17 +26,24 @@ function useConsent() {
   );
 }
 
-/**
- * GA 스크립트와 동의 배너. 측정 ID가 없으면(로컬·목업) 아무것도 그리지 않아요.
- * 동의하기 전에는 GA를 불러오지 않고, 관리자 화면에서는 배너도 GA도 띄우지 않아요(운영자 방문이 통계에 섞이지 않게).
- */
+// GA 스크립트와 동의 배너. 측정 ID가 없으면(로컬·목업) 아무것도 그리지 않아요
+// 동의하기 전에는 GA를 불러오지 않고, 관리자 화면에서는 배너도 GA도 띄우지 않아요(운영자 방문이 통계에 섞이지 않게)
 export function Analytics() {
   const pathname = usePathname();
   const consent = useConsent();
 
-  if (!GA_ID || consent === "unknown" || pathname?.startsWith("/admin")) return null;
-  if (consent === null) return <ConsentBanner />;
-  if (consent !== "granted") return null;
+  if (!GA_ID || consent === "unknown" || pathname?.startsWith("/admin")) {
+    return null;
+  }
+
+  if (consent === null) {
+    return <ConsentBanner />;
+  }
+
+  if (consent !== "granted") {
+    return null;
+  }
+
   return (
     <>
       <Script
@@ -87,19 +94,22 @@ function ConsentBanner() {
   );
 }
 
-/**
- * 방문 통계 동의를 나중에 바꾸거나 철회하는 곳 (내 정보 → 개인정보 설정, 2026-11-16 보안 감사 4장).
- * 끄면 GA를 바로 멈추고 GA 쿠키를 지워요. 측정 ID가 없으면(GA를 쓰지 않으면) 그리지 않아요
- */
+// 방문 통계 동의를 나중에 바꾸거나 철회하는 곳 (내 정보 → 개인정보 설정, 2026-11-16 보안 감사 4장)
+// 끄면 GA를 바로 멈추고 GA 쿠키를 지워요. 측정 ID가 없으면(GA를 쓰지 않으면) 그리지 않아요
 export function AnalyticsConsentSetting({ className }: { className?: string }) {
   const consent = useConsent();
-  if (!GA_ID || consent === "unknown") return null;
+
+  if (!GA_ID || consent === "unknown") {
+    return null;
+  }
+
   const note =
     consent === "granted"
       ? "허용했어요. 끄면 바로 멈추고 이 브라우저의 GA 쿠키를 지워요"
       : consent === "denied"
         ? "모으지 않아요"
         : "아직 고르지 않았어요 (고르기 전에는 모으지 않아요)";
+
   return (
     <div className={cn("flex items-center justify-between gap-[16px]", className)}>
       <span className="flex flex-col gap-[2px]">

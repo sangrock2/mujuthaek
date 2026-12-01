@@ -27,6 +27,7 @@ def run(script, **kwargs):
     source = source_for("housing", data)
     model = RecordedModel(script)
     result = run_extraction(RULES, source.material, model, **kwargs)
+
     return data, source, model, result
 
 
@@ -43,22 +44,26 @@ def test_request_has_source_and_structure_but_no_trusted_identifiers():
     data = example("housing")
     _, source, model, _ = run(recorded_parts(data))
     secrets = [data["input"]["eventId"], data["input"]["rawPostId"], *(d["sha256"] for d in data["documents"])]
+
     for request in model.requests:
         text = request.system + request.user + request.instructions
         assert source.material.text in request.user
         assert not any(secret in text for secret in secrets)
         assert "{{" not in request.system  # 자리표시자가 모두 채워짐
         assert "AGE_YEARS" in request.system and "INCOME_BENCHMARK_PERCENT" in request.system
+
     structure, schedules, conditions = model.requests
     assert "이미 추출한 구조" not in structure.instructions
     assert "이미 추출한 구조" in schedules.instructions and '"building-a"' in schedules.instructions
-    # 같은 공고의 호출끼리 [공통 지시 → 원문] 앞부분이 같아야 프롬프트 캐시가 맞습니다.
+
+    # 같은 공고의 호출끼리 [공통 지시 → 원문] 앞부분이 같아야 프롬프트 캐시가 맞습니다
     assert structure.system == schedules.system == conditions.system
     assert structure.user == schedules.user == conditions.user
 
 
 def test_call_schema_requires_only_its_sections():
     data = example("housing")
+
     for sections in CALL_SECTIONS.values():
         schema = call_schema(sections)
         Draft202012Validator.check_schema(schema)
@@ -126,7 +131,9 @@ def test_truncated_output_is_not_asked_again_over_budget_or_when_disabled():
     def first_conditions_only(request):
         if request.call_name != "conditions":
             return True
+
         checks.append(request)
+
         return len(checks) == 1
 
     for kwargs in ({"budget": first_conditions_only}, {"policy": RetryPolicy(truncation_retries=0)}):
@@ -143,6 +150,7 @@ def test_transient_errors_are_retried_with_backoff_then_succeed():
     script["structure"] = [ModelError("429", transient=True), ModelError("503", transient=True), *script["structure"]]
     waits = []
     _, _, _, result = run(script, sleep=waits.append, policy=RetryPolicy(max_attempts=3, base_delay_seconds=2.0))
+
     # 지수 지연(2초, 4초)에 ±20% 흔들림
     assert len(waits) == 2 and 1.6 <= waits[0] <= 2.4 and 3.2 <= waits[1] <= 4.8 and result.failed_calls == []
 
@@ -162,6 +170,7 @@ def test_retry_waits_for_real_when_no_sleep_is_given(monkeypatch):
 
 def test_exhausted_or_permanent_error_on_structure_skips_later_calls():
     data = example("housing")
+
     for script_items in ([ModelError("503", transient=True)] * 3, [ModelError("400", transient=False)]):
         script = recorded_parts(data)
         script["structure"] = list(script_items)
@@ -195,6 +204,7 @@ def test_usage_is_recorded_for_job_not_notice():
 def wrong_document_part(data, sections):
     part = ai_part(data, sections)
     part["quotes"] = [{**q, "documentId": "notice"} for q in part["quotes"]]  # 실측된 실수: 문서 ID를 지어 씀
+
     return json.dumps(part, ensure_ascii=False)
 
 
@@ -235,6 +245,7 @@ def test_failed_repair_call_keeps_first_answer_instead_of_dropping_sections():
 def test_truncated_or_refused_repair_keeps_first_answer():
     # 검토 지적: 수정 호출이 막힌 경우만 첫 응답을 살리고, 출력 한도로 잘린·거부된 경우는 첫 응답까지 버리던 것
     data = example("housing")
+
     for stop in (StopReason.MAX_TOKENS, StopReason.REFUSED):
         script = recorded_parts(data)
         bad = wrong_document_part(data, CALL_SECTIONS["conditions"])
@@ -357,6 +368,7 @@ def test_continuation_stops_safely_on_budget_truncation_or_bad_answer():
         "잘림": [ModelResponse(raw_text="{", model_id="m", stop_reason=StopReason.MAX_TOKENS)],
         "형식 오류": [json.dumps({"quotes": [], "supplyGroups": [{"id": "x"}]}, ensure_ascii=False)],
     }
+
     for name, answers in cases.items():
         script = recorded_parts(data)
         script["structure"] = [json.dumps(head, ensure_ascii=False)]
@@ -365,6 +377,7 @@ def test_continuation_stops_safely_on_budget_truncation_or_bad_answer():
         part = result.parts[0]
         assert len(part["supplyGroups"]) == 1, name
         assert part["coverage"]["supplyGroups"]["status"] == "PARTIAL", name
+
     script = recorded_parts(data)
     script["structure"] = [json.dumps(head, ensure_ascii=False)]
     model = RecordedModel(script)
@@ -384,6 +397,7 @@ def test_conditions_are_split_into_one_call_per_section():
     result = run_extraction(short_limit, source.material, model)
     assert result.failed_calls == [] and [r.call_name for r in model.requests] == list(split)
     assert assemble(result.parts, source).candidate == assemble([ai_part(data)], source).candidate
+
     # 나눠 부르기를 끄면(large_text_chars=None) 세 번 호출합니다
     assert [c.name for c in RULES.calls_for(source.material)] == ["structure", "schedules", "conditions"]
 
@@ -398,6 +412,7 @@ def test_few_bad_section_items_are_left_to_the_assembler_without_a_second_call()
     _, source, model, result = run(script, policy=RetryPolicy(repair_min_bad_items=3))
     assert [r.call_name for r in model.requests].count("schedules") == 1 and result.failed_calls == []
     assembled = assemble(result.parts, source)
+
     # 일정은 빼지 않고 틀린 칸만 바꿔 보류합니다(6-3, 2026-10-23)
     assert assembled.candidate is not None and "AI_OUTPUT_ITEM_COERCED" in {i["code"] for i in assembled.issues}
     _, _, model, _ = run(script, policy=RetryPolicy(repair_min_bad_items=1))

@@ -29,6 +29,7 @@ def title_keywords(title: str, limit: int = config.LOOKUP_KEYWORDS) -> list[str]
     예: '태백소도 국민임대주택 예비입주자 상시모집(26.9.17 공고)' → ['태백소도']"""
     plain = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", title)
     words = {w for w in plain.split() if len(w) >= 4 and not any(g in w for g in GENERIC_WORDS)}
+
     return sorted(words, key=lambda w: (-len(w), w))[:limit]
 
 
@@ -43,6 +44,7 @@ class LhApi:
             merge_blocks(raw.body)
         except (NotJson, LhApiError) as error:  # 인증키 오류 등은 다음 요청도 똑같이 실패하므로 회차를 멈춰요
             raise BlockedError(f"LH API: {error}") from None
+
         return raw
 
     def list_page(self, page: int, **params: Any) -> RawResponse:
@@ -51,17 +53,20 @@ class LhApi:
     def iter_pages(self, max_pages: int = config.MAX_LIST_PAGES, **params: Any) -> Iterator[RawResponse]:
         """목록을 한 페이지씩 받아요. max_pages까지만."""
         seen = 0
+
         for page in range(1, max_pages + 1):
             raw = self.list_page(page, **params)
             rows = list_rows(raw.body)
             yield raw
             seen += len(rows)
+
             if not rows or seen >= int(rows[0].get("ALL_CNT") or 0):
                 return
 
     def open_notice_pages(self, today: date) -> list[RawResponse]:
         """아직 마감되지 않은 공고 전부 (게시일 3년 전~오늘, 마감일 오늘 이후). 게시일이 최근인 순서로 와요."""
         start = today - timedelta(days=config.LIST_LOOKBACK_DAYS)
+
         return list(
             self.iter_pages(
                 PAN_ST_DT=start.strftime("%Y%m%d"),
@@ -78,16 +83,21 @@ class LhApi:
         (찾은 줄, 그 줄이 있던 응답 원본)을 돌려줘요. 못 찾으면 (None, None).
         """
         queries: list[dict[str, str]] = []
+
         if posted_on and re.fullmatch(r"\d{8}", posted_on):
             queries.append({"PAN_ST_DT": posted_on, "PAN_ED_DT": posted_on})
+
         start = (today - timedelta(days=config.LIST_LOOKBACK_DAYS)).strftime("%Y%m%d")
+
         for word in title_keywords(title):
             queries.append({"PAN_ST_DT": start, "PAN_ED_DT": today.strftime("%Y%m%d"), "PAN_NM": word})
+
         for query in queries:
             for page in self.iter_pages(max_pages=config.LOOKUP_MAX_PAGES, **query):
                 for row in list_rows(page.body):
                     if row.get("PAN_ID") == pan_id:
                         return row, page
+
         return None, None
 
     def detail(self, row: dict[str, str]) -> RawResponse:
@@ -100,6 +110,8 @@ class LhApi:
 def detail_params(row: dict[str, str]) -> dict[str, str]:
     """상세·공급정보 API에 넘길 다섯 값. 하나라도 없으면 API가 빈 응답을 주므로 미리 막아요."""
     missing = [k for k in config.DETAIL_KEYS if not row.get(k)]
+
     if missing:
         raise ValueError(f"상세 조회에 필요한 값이 없음: {missing} ({row.get('PAN_ID')})")
+
     return {k: row[k] for k in config.DETAIL_KEYS}

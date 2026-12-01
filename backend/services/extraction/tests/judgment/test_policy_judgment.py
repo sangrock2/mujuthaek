@@ -56,6 +56,7 @@ def condition(kind, quote, **fields):
         "metWhen": None,
         "quote": quote,
     }
+
     return base | fields
 
 
@@ -71,6 +72,7 @@ def answer(conditions, **fields):
         "preferences": [],
         "notes": [],
     }
+
     return base | fields
 
 
@@ -102,6 +104,7 @@ TOUR_ANSWER = answer(
 
 def tour():
     made = copy.deepcopy(TOUR)
+
     return made | {
         "text": TOUR_TEXT,
         "title": "2027년도 관광기업지원센터(서울) 신규 입주기업 모집",
@@ -121,6 +124,7 @@ def test_ai_reading_request_sends_only_the_policy_text_and_checks_the_answer_sha
     assert read.answer == TOUR_ANSWER and not read.truncated
     assert model.requests[0].user == TOUR_TEXT  # 정책 공고는 PDF 없이 글만
     broken = RecordedModel({CALL_NAME: ['{"relevant": true}']})
+
     try:
         read_policy(tour(), broken)
     except ModelError as error:
@@ -135,6 +139,7 @@ def test_space_frame_from_reading_keeps_codes_asks_what_the_frame_cannot_hold_an
     assert frame["referenceDate"] == "2026-10-07"  # 「공고일 기준」 → 근거 문장이 있는 공고일
     registered, either, sanction, excluded = frame["common"]
     assert (registered["kind"], registered["require"], registered["closedWithinYears"]) == ("BUSINESS_REGISTRATION", "REGISTERED", None)
+
     # 사업공간 틀에는 업력 상한 칸이 없어 「7년 이내 또는 신산업 10년 이내」는 질문 두 길
     assert either["kind"] == "ANY_OF" and [o["criteria"][0]["kind"] for o in either["options"]] == ["ASK", "ASK"]
     assert (sanction["kind"], sanction["metWhen"]) == ("ASK", "NO")  # 참여제한 제재는 사업공간 틀 코드에 없음
@@ -196,12 +201,14 @@ def test_policy_event_carries_the_frame_and_support_regions_and_falls_back_to_ba
     assert (event["field"], event["rawPostId"], event["regionCodes"]) == ("SPACE_RECRUITMENT", TOUR["rawPolicyId"], ["11000"])
     assert event["schedule"] == {"applyStartOn": None, "applyEndOn": None} or event["schedule"] is None
     assert event["judgment"]["schema"] == "business-space-judgment.v1"
+
     # AI 읽기가 없으면 K-Startup 구간 칸 규칙으로(창업지원)
     startup = WATEROUND | {"title": "워터라운드", "agency": "K-water", "regionScope": "NATIONWIDE", "regionNames": [], "regionCodes": []}
     startup["record"] = startup["record"] | {"pbanc_rcpt_bgng_dt": "20261019", "pbanc_rcpt_end_dt": "20261102"}
     fallback = policy_completed_payload(startup, policy_frame(startup, None, REGIONS), REGIONS)
     assert tools().validate(envelope(fallback), EVENT_SCHEMA) == []
     assert fallback["regionCodes"] == [] and fallback["schedule"] == {"applyStartOn": "2026-10-19", "applyEndOn": "2026-11-02"}
+
     # AI가 창업 지원·사업공간 모집이 아니라고 읽으면 보내지 않음
     assert policy_frame(tour(), reading(TOUR_ANSWER | {"relevant": False}), REGIONS) is None
 
@@ -224,8 +231,10 @@ class FakeStore:
     def save_judgment(self, raw_event, event):
         if raw_event["eventId"] in self.seen:
             return False
+
         self.seen.add(raw_event["eventId"])
         self.saved.append(event)
+
         return True
 
 
@@ -248,8 +257,10 @@ def test_worker_retries_temporary_ai_failures_and_falls_back_on_permanent_ones()
     store = FakeStore()
     collected = {"eventId": "01a16146-b9b3-704f-8da4-54c2dcfa1871", "payload": tour()}
     temporary = RecordedModel({CALL_NAME: [ModelError("연결 실패", transient=True, code="NETWORK")]})
+
     with pytest.raises(AiUnavailable):  # 큐로 되돌려 나중에 AI로 다시(리뷰 2026-10-22)
         judge_policy(store, collected, temporary, REGIONS)
+
     assert store.saved == []
     model = RecordedModel({CALL_NAME: [ModelError("형식이 틀린 답", transient=False, code="BAD_SHAPE")]})
     assert judge_policy(store, collected, model, REGIONS)
@@ -289,6 +300,7 @@ def test_unknown_collector_region_uses_the_quoted_region_from_the_text_and_regio
     unknown = {"regionScope": "UNKNOWN", "regionNames": [], "regionCodes": [], "text": "□ 지원대상 : 강원특별자치도 소재 창업기업"}
     quoted = reading(answer([], supportRegions={"names": ["강원특별자치도"], "quote": "강원특별자치도 소재 창업기업"}))
     assert policy_region_codes(unknown, regions, quoted) == ["51000"]
+
     # 근거 문장이 원문에 없거나 문장에 그 지역이 없으면 쓰지 않음(빈 목록은 전국으로 읽혀 틀림)
     assert policy_region_codes(unknown, regions, reading(answer([], supportRegions={"names": ["강원특별자치도"], "quote": "강원 전역"}))) is None
     assert policy_region_codes(unknown, regions, reading(answer([], supportRegions={"names": ["충청북도"], "quote": "강원특별자치도 소재 창업기업"}))) is None
@@ -306,6 +318,7 @@ def test_nationwide_region_condition_is_not_a_restriction():
 def first_of(conditions, extra_text, regions=REGIONS):
     frame = startup_frame(tour() | {"field": "STARTUP_SUPPORT", "text": TOUR_TEXT + extra_text}, reading(answer(conditions)), regions)
     assert frame_errors(frame) == []
+
     return frame["common"][0]
 
 
@@ -374,6 +387,7 @@ def test_amount_must_match_with_its_unit():
     assert not revenue("2025년 매출액 5,000만 원 이하인 기업", revenueMaxWon=50000000)["inReview"]
     assert revenue("2025년 매출액 5,000만 원 이하인 기업", revenueMaxWon=5000)["inReview"]
     assert not revenue("2025년 매출액 1.5억원 이상인 기업", revenueMinWon=150000000)["inReview"]
+
     # 섞인 표기는 맞는 값이어도 확정하지 않음(검수로)
     assert revenue("2025년 매출액 1억 5천만원 이상인 기업", revenueMinWon=150000000)["inReview"]
     assert revenue("2025년 매출액 1억 5000만원 이상인 기업", revenueMinWon=50000000)["inReview"]
@@ -382,11 +396,13 @@ def test_amount_must_match_with_its_unit():
 def test_range_with_only_one_bound_is_held_for_review():
     # 리뷰 2026-10-22 재현: 「만 19~39세」에서 maxAge 39만(또는 minAge 19만) 뽑아도 확정됐음
     quote = "공고일 기준 만 19~39세인 자"
+
     for bound in ({"maxAge": 39}, {"minAge": 19}):
         age = first_of([condition("AGE", quote, **bound)], quote + "\n")
         assert age["inReview"] and RANGE_PART in age["reviewReason"]  # 실제 이유(한쪽 경계만 읽음)를 적음
         spaced = space_frame(tour() | {"text": TOUR_TEXT + quote + "\n"}, reading(answer([condition("AGE", quote, **bound)])), REGIONS)
         assert frame_errors(spaced) == [] and spaced["common"][0]["inReview"]
+
     assert first_of([condition("AGE", "만 19세 이상 39세 이하", maxAge=39)], "만 19세 이상 39세 이하\n")["inReview"]
     assert not first_of([condition("AGE", quote, minAge=19, maxAge=39)], quote + "\n")["inReview"]
     assert not first_of([condition("AGE", "대표자 만 39세 이하", maxAge=39)], "대표자 만 39세 이하\n")["inReview"]
@@ -405,11 +421,14 @@ def test_permanent_ai_failure_without_a_band_rule_frame_is_not_dropped_silently(
     store = FakeStore()
     bizinfo = {"eventId": "01a16146-b9b3-704f-8da4-54c2dcfa1901", "payload": tour() | {"provider": "BIZINFO", "field": "STARTUP_SUPPORT"}}
     assert policy_frame(bizinfo["payload"], None, REGIONS) is None
+
     for code in ("BAD_SHAPE", "HTTP_400", "NOT_CONFIGURED"):
         with pytest.raises(AiFailed):
             judge_policy(store, bizinfo, RecordedModel({CALL_NAME: [ModelError("x", transient=False, code=code)]}), REGIONS)
+
     # 로컬 AI 연결 실패는 정책 판정에서만 일시 실패(큐로 되돌림)
     for code in ("CONNECTION", "SKIPPED_DOWN"):
         with pytest.raises(AiUnavailable):
             judge_policy(store, bizinfo, RecordedModel({CALL_NAME: [ModelError("x", transient=False, code=code)]}), REGIONS)
+
     assert store.saved == []

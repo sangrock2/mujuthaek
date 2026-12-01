@@ -13,10 +13,13 @@ class SourceLocks:
 
     def acquire(self, code: str) -> bool:
         """이 출처를 지금 수집해도 되면 잡고 True, 이미 수집 중이면 False(기다리지 않아요)."""
+
         with self._guard:
             if code in self._busy:
                 return False
+
             self._busy.add(code)
+
             return True
 
     def release(self, code: str) -> None:

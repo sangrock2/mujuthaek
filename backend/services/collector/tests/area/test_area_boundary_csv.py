@@ -18,9 +18,11 @@ BOWTIE = [(0, 0), (100, 100), (100, 0), (0, 100), (0, 0)]  # 꼬인 고리 — �
 
 def write_layer(folder: Path, layer: str, code_col: str, name_col: str, shapes: list[tuple[str, str, list]]):
     folder.mkdir(parents=True, exist_ok=True)
+
     with shapefile.Writer(str(folder / layer), shapeType=shapefile.POLYGON, encoding="cp949") as w:
         w.field(code_col, "C", size=10)
         w.field(name_col, "C", size=40)
+
         for code, name, rings in shapes:
             w.poly(rings)
             w.record(code, name)
@@ -70,6 +72,7 @@ def test_collects_every_sido_folder(tmp_path):
     boundary_csv.convert(str(src), str(out), sido_count=2)
 
     assert [r["code"] for r in read(out / "boundary_sig.csv")] == ["11110", "36110"]
+
     with pytest.raises(ValueError, match="16개"):
         boundary_csv.convert(str(src), str(out))  # 진짜 자료는 시도 16개가 다 있어야 해요
 
@@ -84,6 +87,7 @@ def test_collects_every_sido_folder(tmp_path):
 )
 def test_rejects_bad_or_duplicate_codes(tmp_path, sig, emd, message):
     sido(tmp_path / "src", "11000", sig=sig, emd=emd)
+
     with pytest.raises(ValueError, match=message):
         boundary_csv.convert(str(tmp_path / "src"), str(tmp_path / "out"), sido_count=1)
 

@@ -14,6 +14,7 @@ def test_any_dropped_value_code_sends_the_notice_to_review_wherever_it_is():
     assert _dropped_reasons(dropped) == ["ITEM_DROPPED_NO_EVIDENCE /supplyGroups/0/prices/1"]
     changed = candidate(issues=[{"code": "AI_OUTPUT_VALUE_CHANGED", "target": "/notice/counts/0", "description": "묶음 풀기"}])
     assert _dropped_reasons(changed) == ["AI_OUTPUT_VALUE_CHANGED /notice/counts/0"]
+
     # 값을 버리지 않은 메모(근거 위치 고르기 등)는 검수로 보내지 않아요
     assert _dropped_reasons(candidate(notes=[{"code": "EVIDENCE_AMBIGUOUS", "target": "/schedules/0", "description": "x"}])) == []
     assert _dropped_reasons(None) == []
@@ -27,5 +28,6 @@ def test_values_lost_when_a_recheck_answer_replaces_an_item_are_reported():
     lost = dict(lost_by_recheck(before, after))
     assert "/supplyGroups" in lost and "areaM2" in lost["/supplyGroups"]
     assert "/notice" in lost and "postedOn" in lost["/notice"]
+
     # 근거 참조만 바뀌거나 값이 그대로면 아무것도 없어요
     assert lost_by_recheck(before, before) == []

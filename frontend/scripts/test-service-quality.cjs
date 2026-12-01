@@ -17,6 +17,7 @@ Module._resolveFilename = function (name, parent, ...args) {
     ...args,
   );
 };
+
 for (const ext of [".ts", ".tsx"]) {
   require.extensions[ext] = (module, filename) => {
     const { outputText } = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
@@ -31,16 +32,25 @@ for (const ext of [".ts", ".tsx"]) {
     module._compile(outputText, filename);
   };
 }
+
 let snapshot = { status: "ready", device: null, session: null };
 let criteria;
 const load = Module._load;
 Module._load = function (name, parent, ...args) {
-  if (name === "next/navigation") return { usePathname: () => "/notices/public-notice" };
+  if (name === "next/navigation") {
+    return { usePathname: () => "/notices/public-notice" };
+  }
+
   const filename = Module._resolveFilename(name, parent);
-  if (filename === path.join(root, "features/conditions/store.ts"))
+
+  if (filename === path.join(root, "features/conditions/store.ts")) {
     return { useConditions: () => snapshot };
-  if (filename === path.join(root, "features/eligibility/criteria.ts"))
+  }
+
+  if (filename === path.join(root, "features/eligibility/criteria.ts")) {
     return { useCriteria: () => ({ data: criteria }) };
+  }
+
   return load.call(this, name, parent, ...args);
 };
 const {
@@ -56,7 +66,7 @@ const { defaultDevice } = require("../src/features/profile/defaults.ts");
 const { toListing } = require("../src/features/homes/search.ts");
 const { statusLabel } = require("../src/features/notice/format.ts");
 const { toVersions } = require("../src/features/notice/versions.ts");
-const { trust } = require("../src/features/main/landing.ts");
+const { trust } = require("../src/features/main/constants/landing.ts");
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
 const summary = (props = {}) =>
   render(PersonalizationSummary, {
@@ -120,7 +130,11 @@ test("needs link to existing input steps; non-input requirements remain source c
   assert.equal(inputHrefOf(["birthDate"]), "/profile?step=1");
   assert.equal(inputHrefOf(["business.history"]), "/business/onboarding");
   assert.equal(inputHrefOf(["unavailable.input"]), undefined);
-  for (const value of [null, "0", "4", "-1", "3<script>"]) assert.equal(profileStepOf(value), 1);
+
+  for (const value of [null, "0", "4", "-1", "3<script>"]) {
+    assert.equal(profileStepOf(value), 1);
+  }
+
   assert.equal(profileStepOf("3"), 3);
 });
 test("input action returns to the public notice without copying URL queries or financial data", () => {

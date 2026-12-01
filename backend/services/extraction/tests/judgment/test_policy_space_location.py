@@ -55,8 +55,10 @@ def test_unverified_space_location_is_not_sent_as_nationwide():
     payload = space_payload(text)
     assert policy_region_codes(payload, SPACE_REGIONS, claimed) is None
     assert policy_completed_payload(payload, policy_frame(payload, claimed, SPACE_REGIONS), SPACE_REGIONS, claimed) is None
+
     # 수집기가 시도를 주면 그 값(지금까지와 같음)
     assert policy_region_codes(space_payload(text, "SIDO") | {"regionNames": ["서울"]}, SPACE_REGIONS, claimed) == ["11000"]
+
     # 원문에 공간 위치가 없거나 AI가 「전국」으로 읽었으면 수집기 전국 그대로
     assert policy_region_codes(payload, SPACE_REGIONS, located([], None)) == []
     assert policy_region_codes(payload, SPACE_REGIONS, located(["전국"], "소재지 : 가상시 가상로 1, 별빛센터")) == []
@@ -77,9 +79,11 @@ def test_each_space_name_is_checked_on_its_own_line_and_verified_names_are_kept(
     text = "1. 센터 위치\n(서울특별시 종로구 가상로 1 2층)\n(서울특별시 마포구 가상로 2 지하 1층)\n"
     two = located(["서울특별시 종로구", "서울특별시 마포구"], "(서울특별시 종로구 가상로 1 2층)")
     assert policy_region_codes(space_payload(text), SPACE_REGIONS, two) == ["11110", "11440"]
+
     # 원문 어디에도 없는 이름은 빼고 확인된 이름은 남김
     stray = located(["서울특별시 종로구", "경기도 화성시"], "(서울특별시 종로구 가상로 1 2층)")
     assert policy_region_codes(space_payload(text), SPACE_REGIONS, stray) == ["11110"]
+
     # 근거 문장에서 멀리 떨어진 줄의 이름은 공간 위치로 보지 않음
     far = text + "\n".join(["안내"] * 5) + "\n경기도 화성시 가상로 3\n"
     assert policy_region_codes(space_payload(far), SPACE_REGIONS, stray) == ["11110"]

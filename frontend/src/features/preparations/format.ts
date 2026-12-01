@@ -6,10 +6,20 @@ export const noticeStatusLabels: Record<string, string> = {
   CLOSED: "접수 마감",
 };
 export function scheduleTime(value: string | null | undefined) {
-  if (!value) return "일시 확인 필요";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.replaceAll("-", ".");
+  if (!value) {
+    return "일시 확인 필요";
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return value.replaceAll("-", ".");
+  }
+
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
   return date.toLocaleString("ko-KR", {
     timeZone: "Asia/Seoul",
     year: "numeric",

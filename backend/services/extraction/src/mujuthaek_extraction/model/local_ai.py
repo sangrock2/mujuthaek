@@ -48,6 +48,7 @@ class LocalChatModel:
     def body(self, request: ModelRequest) -> dict[str, Any]:
         strict, optional = to_strict(request.output_schema)
         self._optional_names[request.call_name] = optional
+
         return {
             "model": self.model,
             "max_tokens": request.max_output_tokens,
@@ -64,16 +65,20 @@ class LocalChatModel:
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         """요청을 로컬 AI에 보내 응답을 돌려줍니다. 실패는 모두 영구 ModelError이고, 연결 실패면 down_seconds 동안 건너뜁니다."""
+
         if not self.base_url:
             raise ModelError("로컬 AI 주소(LOCAL_AI_URL)가 설정되지 않았습니다.", transient=False, code="NOT_CONFIGURED")
+
         if self._clock() < self._down_until:
             raise ModelError("로컬 AI가 최근 연결되지 않아 잠시 건너뜁니다.", transient=False, code="SKIPPED_DOWN")
+
         http_request = urllib.request.Request(
             self.base_url + "/chat/completions",
             data=json.dumps(self.body(request), ensure_ascii=False).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+
         try:
             with self._opener(http_request, timeout=self.timeout_seconds) as response:
                 result = json.load(response)
@@ -84,6 +89,7 @@ class LocalChatModel:
             raise ModelError(f"로컬 AI 연결 실패: {type(error).__name__}", transient=False, code="CONNECTION") from None
         except ValueError:
             raise ModelError("로컬 AI 응답이 JSON이 아닙니다.", transient=False, code="BAD_JSON") from None
+
         return self.parse(request, result)
 
     def parse(self, request: ModelRequest, result: dict[str, Any]) -> ModelResponse:
@@ -91,6 +97,7 @@ class LocalChatModel:
         choice = (result.get("choices") or [{}])[0]
         message = choice.get("message") or {}
         finish = choice.get("finish_reason")
+
         if message.get("refusal"):
             stop = StopReason.REFUSED
         elif finish == "length":
@@ -99,13 +106,17 @@ class LocalChatModel:
             stop = StopReason.END
         else:
             stop = StopReason.OTHER
+
         raw_text = message.get("content") or ""
+
         if stop is StopReason.END:
             try:
                 raw_text = json.dumps(drop_null_optionals(json.loads(raw_text), self._optional_names.get(request.call_name, frozenset())), ensure_ascii=False)
             except ValueError:
                 pass  # 실행기가 JSON 오류로 처리합니다
+
         usage = result.get("usage") or {}
+
         return ModelResponse(
             raw_text=raw_text,
             model_id=result.get("model") or self.model,

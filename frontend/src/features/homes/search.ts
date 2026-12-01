@@ -6,17 +6,17 @@ import { toApplicant, type Applicant } from "@/features/conditions/applicant";
 import { useConditions } from "@/features/conditions/store";
 import { useCriteria } from "@/features/eligibility/criteria";
 import { api } from "@/shared/lib/api/client";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 import type { ListingVerdict } from "@/shared/ui/Badge";
 import {
   noticeTypeLabel,
   prepareNoteLabel,
   providerName,
   tagLabel,
-} from "@/features/notice/labels";
+} from "@/features/notice/constants/labels";
 import type { HomeListing } from "@/features/homes/mocks/homes";
 
-/** POST /api/v1/notices/search 응답 (백엔드 NoticeSearchResponse) */
+// POST /api/v1/notices/search 응답 (백엔드 NoticeSearchResponse)
 export type SearchItem = {
   id: string;
   title: string;
@@ -46,10 +46,10 @@ export type SearchResponse = {
 export type SearchSort = "RECOMMENDED" | "DEADLINE" | "PREPARE_COST" | "AREA_SCORE";
 
 export type SearchFilters = {
-  /** 찾아볼 지역 (시·도 2자리 · 시·군·구 5자리). 비우면 전체 */
+  // 찾아볼 지역 (시·도 2자리 · 시·군·구 5자리). 비우면 전체
   regionCodes: string[];
   tenure: "RENT" | "BUY";
-  /** 공고 유형 코드 (비우면 전부) */
+  // 공고 유형 코드 (비우면 전부)
   noticeTypes?: string[];
   includeIneligible: boolean;
   sort: SearchSort;
@@ -63,21 +63,33 @@ const verdictOf: Record<SearchItem["overall"], ListingVerdict> = {
   INELIGIBLE: "no",
 };
 
-/** 1,234,567원 → "124만 원" (만 원 아래 올림) */
+// 1,234,567원 → "124만 원" (만 원 아래 올림)
 export function manWonLabel(won: number) {
   const man = Math.ceil(won / 10_000);
   return `${man.toLocaleString("ko-KR")}만 원`;
 }
 
 function dueOf(item: SearchItem) {
-  if (item.status === "ALWAYS") return "상시";
-  if (item.status === "UPCOMING") return "다음 접수 예정";
-  if (item.status === "CLOSED") return "접수 마감";
-  if (item.dday === null) return "마감일 확인";
+  if (item.status === "ALWAYS") {
+    return "상시";
+  }
+
+  if (item.status === "UPCOMING") {
+    return "다음 접수 예정";
+  }
+
+  if (item.status === "CLOSED") {
+    return "접수 마감";
+  }
+
+  if (item.dday === null) {
+    return "마감일 확인";
+  }
+
   return item.dday <= 0 ? "오늘 마감" : `D-${item.dday}`;
 }
 
-/** 응답 한 줄 → 목록 카드 */
+// 응답 한 줄 → 목록 카드
 export function toListing(item: SearchItem): HomeListing {
   const org = [
     providerName(item.provider),
@@ -85,6 +97,7 @@ export function toListing(item: SearchItem): HomeListing {
   ]
     .filter(Boolean)
     .join(" · ");
+
   return {
     id: item.id,
     verdict: verdictOf[item.overall],
@@ -111,10 +124,8 @@ export function toListing(item: SearchItem): HomeListing {
   };
 }
 
-/**
- * 내 조건 맞춤 목록. 조건은 구간 값으로만 보내고(정확한 소득·자산은 브라우저에만),
- * 지역 거르기 · 판정 · 커서 페이지는 서버가 해요. 결과는 짧게 메모리에 캐시하며 쿼리 키에도 구간만 넣어요
- */
+// 내 조건 맞춤 목록. 조건은 구간 값으로만 보내고(정확한 소득·자산은 브라우저에만),
+// 지역 거르기 · 판정 · 커서 페이지는 서버가 해요. 결과는 짧게 메모리에 캐시하며 쿼리 키에도 구간만 넣어요
 export function useNoticeSearch(filters: SearchFilters, enabled = true) {
   const stored = useConditions();
   const criteria = useCriteria();

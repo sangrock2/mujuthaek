@@ -14,7 +14,7 @@ const TYPE_LABEL: Record<string, string> = {
   REPORT_ANSWERED: "제보 답변",
 };
 
-/** 알림 서버가 남기는 실패 코드 (모르는 코드는 그대로 보여요) */
+// 알림 서버가 남기는 실패 코드 (모르는 코드는 그대로 보여요)
 const ERROR_LABEL: Record<string, string> = {
   PUSH_404: "구독이 없어짐 (기기에서 알림을 끄거나 앱을 지움)",
   PUSH_410: "구독이 없어짐 (기기에서 알림을 끄거나 앱을 지움)",
@@ -29,15 +29,17 @@ const ERROR_LABEL: Record<string, string> = {
 const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : "-");
 const num = (n: number) => n.toLocaleString("ko-KR");
 
-/** 종류별로 발송 결과(푸시)와 알림함 지표를 한 줄로 */
+// 종류별로 발송 결과(푸시)와 알림함 지표를 한 줄로
 function rows(data: NotificationStats) {
   const types = new Set([
     ...data.engagement.map((e) => e.type),
     ...(data.delivery?.byType ?? []).map((d) => d.type),
   ]);
+
   return [...types].map((type) => {
     const e = data.engagement.find((x) => x.type === type);
     const push = data.delivery?.byType.find((x) => x.type === type && x.channel === "PUSH");
+
     return {
       type,
       created: e?.created ?? 0,
@@ -51,7 +53,7 @@ function rows(data: NotificationStats) {
   });
 }
 
-/** 트래픽 「알림」 탭: 보낸 알림이 잘 갔는지, 받은 회원이 보고 눌렀는지 (회원별 값 없이 합계만) */
+// 트래픽 「알림」 탭: 보낸 알림이 잘 갔는지, 받은 회원이 보고 눌렀는지 (회원별 값 없이 합계만)
 export function NotificationPanel({ days }: { days: number }) {
   const { data, isPending, isError } = useAdminNotificationStats(days);
   const list = data ? rows(data) : [];

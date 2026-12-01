@@ -87,29 +87,37 @@ LABELS = {
 def read_list(body: str, what: str) -> tuple[PolicyPage, list[dict[str, Any]]]:
     root = parse_xml(body, what)
     rows = [xml_to_dict(e) for e in root.iter("servList")]
+
     if not rows and root.find(".//totalCount") is None:
         raise ParseError(f"{what} 응답에 servList·totalCount가 없어요 (응답 모양이 바뀌었는지 확인)")
+
     return PolicyPage([], int_or_none(root.findtext(".//totalCount")), len(rows)), rows
 
 
 def read_detail(body: str, what: str) -> dict[str, Any]:
     root = parse_xml(body, what)
     data = xml_to_dict(root)
+
     if "servId" not in data:  # <response><wantedDtl>…</wantedDtl></response> 처럼 한 번 더 감싼 경우
         inner = next((v for v in data.values() if isinstance(v, dict) and "servId" in v), None)
+
         if inner is None:
             raise ParseError(f"{what} 응답에 servId가 없어요")
+
         data = inner
+
     return {k: v for k, v in data.items() if k not in RESULT_KEYS}
 
 
 def join_names(*parts: Any) -> str | None:
     """'교육부 학생지원총괄과' + '학생지원총괄과'처럼 겹치는 이름은 한 번만 (소관부처 값에 조직 이름이 이미 들어 있기도 해요)."""
     words: list[str] = []
+
     for part in parts:
         for word in str(part or "").split():
             if word not in words:
                 words.append(word)
+
     return " ".join(words) or None
 
 
@@ -117,18 +125,23 @@ def link_items(record: dict[str, Any], key: str) -> list[tuple[str, str]]:
     """basfrmList·inqplHmpgReldList → [(이름, 주소)]. 주소가 http로 시작하지 않는 항목은 빼요.
     하위 태그 이름이 API마다 달라요: 중앙 servSeDetailNm·servSeDetailLink, 지자체 wlfareInfoReldNm·wlfareInfoReldCn."""
     out = []
+
     for entry in as_list(record.get(key)):
         if not isinstance(entry, dict):
             continue
+
         url = str(entry.get("servSeDetailLink") or entry.get("wlfareInfoReldCn") or "").strip()
+
         if url.startswith("http"):
             out.append((entry.get("servSeDetailNm") or entry.get("wlfareInfoReldNm") or "", url))
+
     return out
 
 
 def apply_methods(record: dict[str, Any]) -> str | None:
     """중앙 applmetList: 이름은 servSeDetailLink지만 주소가 아니라 '거주지 읍/면/동 주민센터 …' 같은 글이에요."""
     texts = [str(e.get("servSeDetailLink") or "").strip() for e in as_list(record.get("applmetList")) if isinstance(e, dict)]
+
     return "\n".join(t for t in dict.fromkeys(texts) if t) or None
 
 
@@ -150,10 +163,13 @@ class BokjiroSource(PolicySource):
 
     def parse_list(self, body: str) -> PolicyPage:
         page, rows = read_list(body, f"{self.name} 목록")
+
         for record in rows:
             if not record.get("servId"):
                 continue
+
             page.items.append(PolicyItem(str(record["servId"]), record.get("servNm") or str(record["servId"]), self.marker(record), record))
+
         return page
 
     def marker(self, record: dict[str, Any]) -> str:
@@ -168,9 +184,11 @@ class BokjiroSource(PolicySource):
     def parse_detail(self, item: PolicyItem, bodies: list[str]) -> PolicyDetail:
         record = {**item.record, **read_detail(bodies[0], f"{self.name} 상세")}
         files = [FileRef(name or url.rsplit("/", 1)[-1], url, i) for i, (name, url) in enumerate(link_items(record, "basfrmList"))]
+
         # 상세 링크가 http(s) 공개 주소가 아니면(2026-11-16 보안 감사 L-4) 비우지 않고 복지로 화면 주소를 만들어 써요
         detail_url = public_link(record.get("servDtlLink")) or f"{BOKJIRO_VIEW}?wlfareInfoId={item.policy_id}&wlfareInfoReldBztpCd={self.reld_code}"
         homepages = [url for _, url in link_items(record, "inqplHmpgReldList")]
+
         return PolicyDetail(
             record=record,
             files=files,
@@ -206,6 +224,7 @@ class BokjiroCentralSource(BokjiroSource):
     list_params = {"callTp": "L", "srchKeyCode": "003"}  # 003: 서비스명+내용 검색 (검색어를 비우면 전체)
     detail_params = {"callTp": "D"}
     weekly_recheck = True  # 중앙부처 목록에는 수정일이 없어요
+
     # 대상·선정기준·지원내용 칸이 길어서(중앙값 약 3,400자) API만으로 추출해요. 첨부는 수백 쪽짜리 사업 안내 지침서예요
     attachments = "NEVER"
     ai_keys = (
@@ -220,6 +239,7 @@ class BokjiroLocalSource(BokjiroSource):
     list_path = "LocalGovernmentWelfareInformations/LcgvWelfarelist"
     detail_path = "LocalGovernmentWelfareInformations/LcgvWelfaredetailed"
     reld_code = "02"
+
     # 설명 칸이 짧거나 '공고문 참조'인 정책만 첨부·원문을 봐요 (2026-10-19 첨부가 있던 266건 중 약 190건)
     attachments = "WHEN_THIN"
     ai_keys = (
@@ -236,12 +256,15 @@ class BokjiroLocalSource(BokjiroSource):
     def scope(self, record: dict[str, Any]) -> str:
         if record.get("sggNm"):
             return SIGUNGU
+
         return SIDO if record.get("ctpvNm") else UNKNOWN  # 시도만 있으면 시도 전체 사업 (4,822건 중 731건)
 
     def regions(self, record: dict[str, Any]) -> list[str]:
         """'충청남도' 또는 '부산광역시 해운대구'. 시군구가 쉼표로 여러 개면 하나씩."""
         sido = (record.get("ctpvNm") or "").strip()
         sgg = split_names(record.get("sggNm"))
+
         if sgg:
             return [f"{sido} {name}".strip() for name in sgg]
+
         return [sido] if sido else []

@@ -2,29 +2,18 @@ package kr.mujuthaek.api.notice.controller;
 
 import jakarta.validation.Valid;
 import java.security.Principal;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import kr.mujuthaek.api.notice.controller.spec.AdminReviewApiSpec;
 import kr.mujuthaek.api.notice.dto.request.AdminReviewDecisionRequest;
-import kr.mujuthaek.api.notice.dto.response.AdminReviewCountsResponse;
-import kr.mujuthaek.api.notice.dto.response.AdminReviewDecisionResponse;
-import kr.mujuthaek.api.notice.dto.response.AdminReviewDetailResponse;
-import kr.mujuthaek.api.notice.dto.response.AdminReviewListResponse;
-import kr.mujuthaek.api.notice.dto.response.AdminReviewPublicationResponse;
-import kr.mujuthaek.api.notice.dto.response.AdminReviewQueueResponse;
-import kr.mujuthaek.api.notice.dto.response.AdminReviewStatsResponse;
+import kr.mujuthaek.api.notice.dto.response.*;
 import kr.mujuthaek.api.notice.repository.ExtractionResultRepository;
 import kr.mujuthaek.api.notice.service.internal.AdminReviewService;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import lombok.*;
+import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
-/** 관리자 공고 검수 (설명은 {@link AdminReviewApiSpec}). 검수자는 사용자 모듈 타입에 기대지 않으려고 표준 Principal로 받아요. */
+// 관리자 공고 검수 (설명은 {@link AdminReviewApiSpec}). 검수자는 사용자 모듈 타입에 기대지 않으려고 표준 Principal로 받아요
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/admin/reviews")
 class AdminReviewController implements AdminReviewApiSpec {
@@ -32,26 +21,15 @@ class AdminReviewController implements AdminReviewApiSpec {
   private final AdminReviewService reviews;
   private final ExtractionResultRepository results;
 
-  AdminReviewController(AdminReviewService reviews, ExtractionResultRepository results) {
-    this.reviews = reviews;
-    this.results = results;
-  }
-
   @Override
   @GetMapping("/publication/{eventId}")
   public AdminReviewPublicationResponse publication(@PathVariable UUID eventId) {
-    return results
-        .findApprovedPublication(eventId)
-        .orElseGet(AdminReviewPublicationResponse::pending);
+    return results.findApprovedPublication(eventId).orElseGet(AdminReviewPublicationResponse::pending);
   }
 
   @Override
   @GetMapping("/queue")
-  public AdminReviewQueueResponse queue(
-      @RequestParam(required = false) String kinds,
-      @RequestParam(required = false) String reason,
-      @RequestParam(required = false) String cursor,
-      @RequestParam(defaultValue = "50") int size) {
+  public AdminReviewQueueResponse queue(@RequestParam(required = false) String kinds, @RequestParam(required = false) String reason, @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int size) {
     return reviews.queue(kinds, reason, cursor, size);
   }
 
@@ -87,19 +65,13 @@ class AdminReviewController implements AdminReviewApiSpec {
 
   @Override
   @PostMapping("/{id}/approve")
-  public AdminReviewDecisionResponse approve(
-      @PathVariable UUID id,
-      @Valid @RequestBody(required = false) AdminReviewDecisionRequest request,
-      Principal principal) {
+  public AdminReviewDecisionResponse approve(@PathVariable UUID id, @Valid @RequestBody(required = false) AdminReviewDecisionRequest request, Principal principal) {
     return reviews.approve(id.toString(), request, reviewer(principal));
   }
 
   @Override
   @PostMapping("/{id}/reject")
-  public AdminReviewDecisionResponse reject(
-      @PathVariable UUID id,
-      @Valid @RequestBody(required = false) AdminReviewDecisionRequest request,
-      Principal principal) {
+  public AdminReviewDecisionResponse reject(@PathVariable UUID id, @Valid @RequestBody(required = false) AdminReviewDecisionRequest request, Principal principal) {
     return reviews.reject(id.toString(), request, reviewer(principal));
   }
 

@@ -17,10 +17,13 @@ from typing import Any
 def events_dir() -> Path:
     if os.getenv("CONTRACTS_DIR"):
         return Path(os.environ["CONTRACTS_DIR"]) / "events"
+
     for parent in Path(__file__).resolve().parents:
         candidate = parent / "contracts" / "events"
+
         if candidate.is_dir():
             return candidate
+
     raise FileNotFoundError("contracts/events 폴더를 찾지 못했어요 (CONTRACTS_DIR로 지정할 수 있어요)")
 
 
@@ -38,6 +41,7 @@ def registry() -> Any:
     root = events_dir().parent
     paths = [p for folder in ("events", "schemas") for p in sorted((root / folder).glob("*.json"))]
     schemas = [json.loads(p.read_text(encoding="utf-8")) for p in paths]
+
     return Registry().with_resources((s["$id"], Resource.from_contents(s)) for s in schemas if "$id" in s)
 
 

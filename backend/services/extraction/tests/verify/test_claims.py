@@ -15,11 +15,14 @@ from tests.verify.test_verify import assembled, clock
 
 def age_atoms(candidate):
     stack = [candidate["eligibility"]]
+
     while stack:
         node = stack.pop()
+
         if isinstance(node, dict):
             if node.get("kind") == "ATOMIC" and node.get("attribute") == "AGE_YEARS":
                 yield node
+
             stack.extend(node.values())
         elif isinstance(node, list):
             stack.extend(node)
@@ -75,12 +78,15 @@ def test_date_year_must_match_when_written_or_be_the_notice_year():
     assert _has_date(["2026. 10. 7.(수)"], day("2026-10-07"))
     assert not _has_date(["2026. 10. 7.(수)"], day("2025-10-07"))
     assert not _has_date(["’26. 10. 7."], day("2025-10-07"))
+
     # 연도 없이 적힌 기간: 공고일 연도(와 다음 해)여야 합니다
     assert _has_date(["10. 7.(수) ~ 10. 9.(금)"], day("2026-10-09"), end=True, years={2026, 2027})
     assert not _has_date(["10. 7.(수) ~ 10. 9.(금)"], day("2025-10-09"), end=True, years={2026, 2027})
     assert not _has_date(["10. 7.(수) ~ 9.(금)"], day("2025-10-09"), end=True, years={2026, 2027})
+
     # 같은 월·일이 다른 해로 적힌 것은 연도 없는 표기로 세지 않습니다
     assert not _has_date(["2025. 10. 7. 기준"], day("2026-10-07"), years={2026, 2027})
+
     # 공고일을 모르면 연도는 보지 않습니다(이전과 같음)
     assert _has_date(["10. 7.(수)"], day("2025-10-07"))
 
@@ -125,8 +131,10 @@ def test_two_character_quote_does_not_support_an_eligibility_condition():
     )
     item = next(e for e in short["eligibility"] if any(True for _ in age_atoms({"eligibility": [e]})))
     item["evidenceIds"] = ["ev-short"]
+
     for atom in age_atoms({"eligibility": [item]}):
         atom["evidenceIds"] = ["ev-short"]
+
     report = verify_extraction(short, sources, None, clock=clock)
     assert not report.passed
 
@@ -192,6 +200,7 @@ def test_labeled_announcement_dates_are_read_in_written_forms():
     assert labeled_announcement_dates(["(입주자 모집공고일 : 2026. 04. 24.)"]) == {date(2026, 4, 24)}
     assert labeled_announcement_dates(["본 단지 공고일(‘26.04.24.) 현재"]) == {date(2026, 4, 24)}
     assert labeled_announcement_dates(["공고일은 2026년 10월 1일입니다."]) == {date(2026, 10, 1)}
+
     # 표기 바로 뒤가 아니면 보지 않습니다
     assert labeled_announcement_dates(["공고일 이후(2026.04.24. 포함) 발급분", "공고일로부터 10일 이내인 2026.05.04"]) == set()
 
@@ -205,6 +214,7 @@ def test_announced_on_cited_with_title_line_is_confirmed_by_source_label():
 def test_announced_on_not_confirmed_when_source_labels_differ_or_disagree():
     text = "모집공고일은 2026.10.01.(목)이며\n정정공고일 : 2026.10.05."
     assert finding_codes(notice_only("2026-10-01"), text) == [("VALUE_NOT_IN_QUOTE", "/notice/announcedOn")]
+
     # 원문 표기와 다른 값은 API가 같다고 해도 확인하지 않습니다(원문이 우선)
     text = "모집공고일은 2026.10.01.(목)이며"
     matched = frozenset({"/notice/announcedOn"})
@@ -253,6 +263,7 @@ def test_amount_must_match_its_written_unit():
     row = "| 1명 | 37,900 | 4,996 |"
     assert _krw_found([(row, place_of(table, table.index(row)))], 379_000_000)  # 같은 표 위 단위 표시
     assert not _krw_found([(row, None)], 379_000_000)  # 단위 근거 없음
+
     # 2026-11-09 유료 확인 gh-809: 「자동차가액이 4,542」 다음 줄 「만원 이하」를 담당이 검증할 수 없다며 조건식을 비움. 이어 인용하면 한 금액으로 읽음
     assert _krw_found([("총 자산 중 자동차가액이 4,542\n만원 이하 일 것", None)], 45_420_000)
 
@@ -278,6 +289,7 @@ OLD_UNIT_AFTER = re.compile(r"\s*\)?\s*(백\s*만\s*원|천\s*만\s*원|천\s*�
 )
 def test_unit_after_reads_the_same_unit_as_before(quote):
     """2026-11-16 M-6: 공백을 한 번에만 읽게(*+) 바꿨어요. 숫자마다 읽는 단위와 끝 자리가 예전과 같아야 합니다."""
+
     for number in NUMBER.finditer(quote):
         old, new = OLD_UNIT_AFTER.match(quote, number.end()), UNIT_AFTER.match(quote, number.end())
         assert (old and (old.span(), old[1])) == (new and (new.span(), new[1]))

@@ -39,6 +39,7 @@ def test_fixed_condition_is_accepted_when_verification_improves():
     result = recheck_problems(RULES, source.material, model, parts, evaluate)
     assert result.accepted and result.rechecked == ["eligibility/" + data["eligibility"][1]["id"]]
     assert result.report.passed
+
     # 재확인 요청에는 문제 설명과 원래 인용문이 들어갑니다
     request = model.requests[0]
     assert "EVIDENCE_QUOTE_NOT_FOUND" in request.instructions and "원문에 없는 무주택 문장입니다" in request.instructions
@@ -91,6 +92,7 @@ def partial_scoring_setup():
         return verify_extraction(candidate, SourceBundle.from_material(source.material), None, clock=lambda: datetime(2026, 10, 15, tzinfo=UTC))
 
     quotes = [q for q in part["quotes"] if q["ref"] in json.dumps(missing)]
+
     return source, [part], evaluate, missing, quotes
 
 
@@ -106,6 +108,7 @@ def test_missing_items_of_a_partial_section_are_added_back():
     assert result.accepted and "selectionRules" in result.rechecked
     assert result.report.passed
     assert missing["id"] in {r["id"] for r in result.report.candidate["selectionRules"]}
+
     # 요청에는 이미 있는 항목 id만 보냅니다(목록 전체를 다시 보내지 않음)
     assert "existingIds" in model.requests[0].instructions
 
@@ -159,6 +162,7 @@ def age_setup():
 
     original = to_ai(data["eligibility"][0])
     quotes = [q for q in ai_part(data)["quotes"] if q["ref"] in original["quoteRefs"]]
+
     return data, source, [part], evaluate, quotes
 
 
@@ -222,6 +226,7 @@ def test_recheck_that_fixes_items_but_breaks_another_is_not_accepted():
     # 그대로 합쳤다면 이슈는 2→1로 줄지만 소득 조건에 처음 없던 문제가 생깁니다(개수 비교만 하면 채택됨)
     merged = [{**parts[0], "eligibility": [*fixed, broken_income], "quotes": reply_quotes}]
     assert {i["target"] for i in evaluate(merged).candidate["quality"]["reviewIssues"]} == {"/eligibility/2"}
+
     # 보낸 항목만 받으므로(2026-10-21) 보내지 않은 소득 조건은 응답에 섞여 와도 바뀌지 않고, 고친 두 항목만 채택됩니다
     result = recheck_problems(RULES, source.material, model, parts, evaluate)
     assert result.accepted and result.report.candidate["quality"]["reviewIssues"] == []
@@ -236,6 +241,7 @@ def test_recheck_changes_only_problem_fields_of_notice():
     targets = [{"section": "notice", "id": None, "problems": ["API_MISMATCH /notice/announcedOn: 공고일이 다릅니다"]}]
     merged = merge_recheck(parts, answer, (), sent_scope(targets))[0]["notice"]
     assert merged["announcedOn"] == "2026-10-08" and merged["title"] == "원래 제목" and merged["supplyType"] == "행복주택"
+
     # 칸을 정할 수 없는 문제(공고 전체)면 전부 받습니다
     whole = [{"section": "notice", "id": None, "problems": ["NOTICE_NOT_EXTRACTED /notice: 없음"]}]
     assert merge_recheck(parts, answer, (), sent_scope(whole))[0]["notice"]["title"] == "다른 제목"
@@ -261,9 +267,11 @@ def test_missing_records_of_values_the_recheck_filled_are_dropped_and_a_whole_no
     assert [m["target"] for m in merged["missingFields"]] == ["/notice/announcedOn"]  # 아직 빈 칸의 기록은 둠
     assert merged["coverage"]["notice"] == {"status": "EXTRACTED", "reason": None}
     assert parts[0]["missingFields"] == missing and parts[0]["coverage"] == partial  # 처음 조각은 그대로
+
     # 누락으로 적힌 칸을 하나도 채우지 않은 답은 범위 상태를 바꾸지 않습니다(「다 넣었다」고 적기만 해서 통과되지 않게)
     retitled = merge_recheck(parts, {**answer, "notice": {**notice, "title": "다른 제목"}}, (), whole)[0]
     assert retitled["missingFields"] == missing and retitled["coverage"] == partial
+
     # 칸 일부만 받으면 그 칸의 기록만 지우고 범위 상태는 두지 않습니다(응답의 범위 상태는 받지 않은 칸까지 말함)
     one = sent_scope([{"section": "notice", "id": None, "problems": ["API_MISMATCH /notice/publisher: 공급 기관이 다릅니다"]}])
     narrow = merge_recheck(parts, answer, (), one)[0]
@@ -296,15 +304,19 @@ def schedule_part(ends_at, quote_ref="q-end", quote="등기우편 신청: 2026. 
 
 def test_recheck_answer_that_loses_a_verified_schedule_date_keeps_the_first_item():
     first = [schedule_part({"precision": "DAY", "value": "2026-11-03"})]
+
     # 재확인 답이 확인된 마감일을 비움 → 그 일정은 응답에서 빠져 처음 것이 남습니다
     nulled = schedule_part(None)
     assert _keep_verified_dates(first, nulled)["schedules"] == []
+
     # 근거에 없는 시각(16:00)을 붙임 → 처음 것
     timed = schedule_part({"precision": "MINUTE", "value": "2026-11-03T16:00:00+09:00"})
     assert _keep_verified_dates(first, timed)["schedules"] == []
+
     # 근거에 그 시각이 있으면 받습니다
     stated = schedule_part({"precision": "MINUTE", "value": "2026-11-03T16:00:00+09:00"}, quote="2026. 11. 3.(화) 16:00 도착분까지")
     assert _keep_verified_dates(first, stated) is stated
+
     # 처음 날짜가 근거로 확인되지 않으면(인용에 그 날짜 없음) 재확인 답을 막지 않습니다
     unverified = [schedule_part({"precision": "DAY", "value": "2026-11-05"})]
     assert _keep_verified_dates(unverified, nulled) is nulled
@@ -327,6 +339,7 @@ def test_rechecked_note_is_sent_and_counted_by_omitted_rows():
     assert issues[("DOCUMENT_OMISSION_SUSPECTED", ("requiredDocuments", None))] == 5
     fewer = copy.deepcopy(candidate)
     fewer["quality"]["notes"][0]["description"] = "원문 서류 표 행 2개를 …"
+
     # 빠진 행이 줄면 나아진 것으로 봅니다(일부만 채운 재확인도 채택될 수 있음)
     assert _improved(report, VerificationReport(candidate=fewer, findings=[], contract_errors=[]), ["requiredDocuments"])
 

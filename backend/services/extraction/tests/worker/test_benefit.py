@@ -86,6 +86,7 @@ def payload(**changes):
         "files": [],
         "reprocess": False,
     }
+
     return base | changes
 
 
@@ -110,6 +111,7 @@ def condition(type_, evidence, **fields):
         "depositMaxWon": None,
         "monthlyMaxWon": None,
     }
+
     return empty | fields
 
 
@@ -137,12 +139,14 @@ def answer(conditions=None, supports=None, **changes):
         "contact": None,
         "conditions": conditions or [],
     }
+
     return base | changes
 
 
 def built(conditions=None, **kw):
     reading = BenefitReading(answer(conditions, **kw), truncated=False, model="recorded")
     data = payload()
+
     return build_payload(data, reading, rules_for("youth", data["record"], data["text"]), REGIONS)
 
 
@@ -152,6 +156,7 @@ def built(conditions=None, **kw):
 def test_youth_rules_move_age_and_schedule_and_skip_no_limit_codes_and_policy_region():
     rules = youth_rules(RECORD, TEXT)
     by_type = {c["type"]: c for c in rules.conditions}
+
     # 취업·학력·특화·결혼은 「제한없음」 코드라 줄 없음. zipCd는 정책 지역이라 거주 조건으로 옮기지 않음
     assert set(by_type) == {"AGE"}
     assert by_type["AGE"]["value"] == {"min": 19, "max": 39} and by_type["AGE"]["evidence"] == "지원 대상 최대 연령: 39"
@@ -174,6 +179,7 @@ def test_youth_codes_with_several_values_become_one_or_group():
     assert len({c["group"] for c in jobs}) == 1  # 「재직자 또는 영농종사자」
     assert {"type": "MARITAL", "value": {"in": ["MARRIED"]}}.items() <= next(c for c in rules.conditions if c["type"] == "MARITAL").items()
     income = next(c for c in rules.conditions if c["type"] == "INCOME_AMOUNT")
+
     # 본인·부부 기준을 몰라 값은 비우고 금액만 조립에 넘김
     assert (income["known"], income["value"], income["rawText"]) == (False, None, "연소득 5000만 원 이하")
     assert rules.income == {"max": 5000}
@@ -237,6 +243,7 @@ def test_ai_conditions_are_checked_and_converted_to_manwon():
     assert min(c["group"] for c in ai) > max(rule_groups)  # AI 묶음 번호는 규칙 뒤로
     assert ai[1]["group"] == ai[2]["group"]  # 본인 또는 부부 기준
     assert data["supports"][0]["ratePct"] == 3.5 and data["supports"][0]["amountMax"] is None
+
     # 「본인 6천 또는 부부 8천」은 기혼자의 본인 소득만 6천 이하여도 맞아 너그럽게 틀릴 수 있어 확인 필요(2026-10-26 공통 규칙)
     assert data["quality"]["needsReview"] is True and data["quality"]["reviewReasons"] == ["LOW_CONFIDENCE", "NO_DOCUMENT"]
     assert (
@@ -275,6 +282,7 @@ def test_age_is_always_filled_and_the_text_value_wins_over_the_code_field():
     differ = built([condition("AGE", "19 ~ 39세 대구시 거주 무주택 청년", min=19, max=34)])
     assert "RULE_AI_CONFLICT" not in differ["quality"]["reviewReasons"]  # 34가 근거에 없어 값이 비므로 비교하지 않음
     other = built_text(TEXT + "\n신청 자격: 만 19세 이상 34세 이하", [condition("AGE", "만 19세 이상 34세 이하", min=19, max=34)])
+
     # 원문 「만 19세 이상 34세 이하」가 코드 칸 19~39와 다름 → 원문 값을 채우고 확인 필요(나이는 비우지 않음, 2026-10-25 사용자 결정)
     assert [(c["origin"], c["known"], c["value"]) for c in other["conditions"]] == [("AI", True, {"min": 19, "max": 34})]
     assert "RULE_AI_CONFLICT" in other["quality"]["reviewReasons"] and other["quality"]["needsReview"] is True
@@ -286,7 +294,7 @@ def test_same_value_treats_region_containment_as_same():
 
 
 def test_homeless_needs_a_quote_about_owning_a_house_not_living_on_the_street():
-    # 2026-10-29: 「일정한 주거 없이 노숙…」(행려자·부랑인)을 무주택(HOMELESS)으로 읽어 노숙인 혜택이 무주택자 혜택이 됐어요.
+    # 2026-10-29: 「일정한 주거 없이 노숙…」(행려자·부랑인)을 무주택(HOMELESS)으로 읽어 노숙인 혜택이 무주택자 혜택이 됐어요
     # 근거가 주택 소유를 말하지 않으면 비우고 검수로, 주택 소유를 말하면 그대로
     text = TEXT + "\n지원 대상: 일정한 주거 없이 노숙생활을 하는 것으로 확인된 자\n모집 대상: 관내 청년 누구나"
     data = payload(text=text)
@@ -327,6 +335,7 @@ def test_text_only_conditions_are_unknown_and_source_regions_are_filled():
 def test_read_benefit_refuses_bad_shape():
     with pytest.raises(ModelError) as caught:
         read_benefit(payload(), RecordedModel({"benefit_reading": ['{"relevant": true}']}))
+
     assert caught.value.code == "BAD_SHAPE"
 
 
@@ -410,6 +419,7 @@ OR_TEXT = TEXT + "\n신청 자격: 대구광역시에 주소를 두거나 대구
 def built_text(text, conditions, record=RECORD):
     data = payload(text=text, record=record)
     reading = BenefitReading(answer(conditions), truncated=False, model="recorded")
+
     return build_payload(data, reading, rules_for("youth", data["record"], text), REGIONS)
 
 
@@ -668,6 +678,7 @@ def test_parts_of_one_sentence_share_used_amounts():
     whole = {"type": "INCOME_AMOUNT", "evidence": "연소득 6천만원(부부합산 8천만원)이하", "amountMaxWon": 60_000_000}
     part = {"type": "INCOME_AMOUNT", "evidence": "부부합산 8천만원", "amountMaxWon": 80_000_000}
     assert _leftover_amounts([whole, part]) == set()
+
     # 정말 남는 금액(조건부 금액일 수 있음)은 그대로 잡습니다
     alone = {"type": "LEASE", "evidence": "전세 보증금 5억원(지방 4억원 이하)", "depositMaxWon": 500_000_000}
     assert _leftover_amounts([alone]) == {"전세보증금5억원(지방4억원이하)"}
@@ -711,6 +722,7 @@ def test_a_looser_row_without_amount_does_not_wipe_the_amount():
     _drop_looser_rows(rows)
     assert strict["known"] is True and strict["value"]["depositMax"] == 25000
     assert loose["known"] is False and loose["value"] is None
+
     # 넓기만 한 게 아니라 다른 조건(월세만)이면 그대로 둡니다(전형별 조건 규칙이 판단)
     monthly = {"type": "LEASE", "group": 7, "known": True, "value": {"kind": ["MONTHLY"], "unit": "MANWON"}}
     rows = [dict(strict), monthly]

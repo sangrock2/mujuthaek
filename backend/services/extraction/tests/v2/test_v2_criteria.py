@@ -13,10 +13,12 @@ def criteria_text(groups=GROUPS, methods=METHODS):
     """공급유형×공급방식×외벌이·맞벌이 소득표(jbdc-16011 모양, 대상·방식 칸은 병합이라 맞벌이 행 줄이 대상마다 똑같음)와
     임대조건 표·작은 기준표. methods는 모든 대상에 같은 방식들이거나 {대상: 방식들}."""
     rows = []
+
     for group in groups:
         for m, (method, single, double) in enumerate(methods[group] if isinstance(methods, dict) else methods):
             rows.append(f"| {group if m == 0 else ''} | {method} | 외벌이 | 월평균소득 {single}% 이하 |")
             rows.append(f"|  |  | 맞벌이 | 월평균소득 {double}% 이하 |")
+
     return "\n".join(
         [
             "--- 1쪽 ---",
@@ -84,6 +86,7 @@ def test_a_method_longer_than_a_chunk_is_split_again_inside_and_no_chunk_is_over
     pieces = criteria._pieces(list(range(len(rows))), rows)
     assert all(len(piece) <= criteria.CHUNK_ROWS for piece in pieces) and [i for piece in pieces for i in piece] == list(range(len(rows)))
     assert not any(rows[piece[0]].lead == 2 for piece in pieces)  # 맞벌이 행이 앞 행과 떨어지지 않음
+
     # 단위 크기가 고르지 않아도(15·2·15행) 상한을 넘지 않음
     uneven = [SimpleNamespace(lead=0)] + [SimpleNamespace(lead=1 if i in (0, 15, 17) else 2) for i in range(32)]
     assert all(len(piece) <= criteria.CHUNK_ROWS for piece in criteria._pieces(list(range(len(uneven))), uneven))
@@ -97,5 +100,6 @@ def test_missing_rows_can_be_counted_only_among_the_rows_a_helper_was_given():
     missed, _ = missed_criteria_rows(candidate, document.source, frozenset(newborn.spots))
     assert [(gone, group) for _, gone, group in missed] == [(["140%"], "신생아특별공급"), (["120%"], "신생아특별공급"), (["200%"], "신생아특별공급")]
     everything, lacking = missed_criteria_rows(candidate, document.source)
+
     # 맡은 행을 주지 않으면 지금 검사와 같음: 작은 기준표(고령자 120%)까지 모든 기준표의 행
     assert len(everything) == 2 + 4 * 3 + 3 + 1 and set(lacking.values()) == set(GROUPS[1:4])

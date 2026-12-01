@@ -45,6 +45,7 @@ def _codes_under(issues: list[tuple[str, str]], prefix: str) -> list[str]:
 def _held_codes(candidate: dict[str, Any], pointer: str) -> list[str]:
     """부분 완료로 보류한 범위가 pointer와 겹치면(같음·안·품음, 계약 overlaps_held) 그 보류 사유.
     /schedules/i/applicationMode만 보류해도 그 일정은 쓰지 않습니다."""
+
     return sorted({code for h in candidate["quality"].get("heldItems", []) if tools().overlaps_held(pointer, [h["target"]]) for code in h["codes"]})
 
 
@@ -52,10 +53,13 @@ def conditions(candidate: dict[str, Any]) -> list[dict[str, Any]]:
     """자격 조건마다 payload 조건을 만듭니다. 검수 이슈·보류·예외 미검토가 있으면 inReview와 그 사유를 붙입니다."""
     issues = _issue_targets(candidate)
     out = []
+
     for index, item in enumerate(candidate["eligibility"]):
         reasons = sorted({*_codes_under(issues, f"/eligibility/{index}"), *_held_codes(candidate, f"/eligibility/{index}")})
+
         if item["exceptionsStatus"] == "NOT_REVIEWED":
             reasons.append("EXCEPTIONS_NOT_REVIEWED")
+
         out.append(
             {
                 **tools().condition_fields(item),
@@ -63,6 +67,7 @@ def conditions(candidate: dict[str, Any]) -> list[dict[str, Any]]:
                 "reviewReasons": reasons,
             }
         )
+
     return out
 
 
@@ -81,6 +86,7 @@ def sigungu_code(candidate: dict[str, Any]) -> str | None:
     여러 시도·코드 없는 위치·보류한 위치 지역·위치 없음이면 null.
     예전엔 코드 없는 위치를 건너뛰고 수집기 값으로 대신 채워 계약과 어긋났습니다(검토 2026-10-20)."""
     held = [h["target"] for h in candidate["quality"].get("heldItems") or []]
+
     return tools().event_region_code(candidate["locations"], held)
 
 
@@ -94,14 +100,19 @@ def source_files(raw: dict[str, Any], candidate: dict[str, Any]) -> list[dict[st
     않게), 보관 기한이 지나 위치가 없으면(null) 넣지 않습니다. api는 이 위치로 PDF를 내려주고, 없으면 기관 사이트로 보냅니다."""
     files = raw.get("files") if isinstance(raw.get("files"), list) else []
     out: list[dict[str, str]] = []
+
     for document in candidate.get("documents") or []:
         found = SOURCE_DOCUMENT.match(str(document.get("id"))) if document.get("kind") == "PDF" else None
         index = int(found.group(1)) - 1 if found else -1
+
         if not 0 <= index < len(files) or not isinstance(files[index], dict):
             continue
+
         key = files[index].get("s3Key")
+
         if isinstance(key, str) and SOURCE_KEY.match(key) and ".." not in key and files[index].get("sha256") == document.get("sha256"):
             out.append({"documentId": document["id"], "s3Key": key})
+
     return out
 
 
@@ -117,12 +128,14 @@ def completed_payload(
     files는 PDF 첨부의 S3 위치(source_files)로, 있으면 sourceFiles 칸에 싣습니다."""
     status = candidate["quality"]["verification"]["status"]
     items = conditions(candidate)
+
     if status == "PASSED" and not any(c["inReview"] for c in items):
         review = "AUTO_PASSED"
     elif status == "PARTIALLY_PASSED":
         review = "PARTIALLY_PASSED"
     else:
         review = "IN_REVIEW"
+
     return {
         "rawPostId": candidate["input"]["rawPostId"],
         "rawVersion": candidate["input"]["rawVersion"],
@@ -151,12 +164,15 @@ def approved_payload(
     """검수자가 승인한 결과. 사람이 보류 항목까지 확인했으므로 보류(heldItems)를 풀고, 조건의 inReview를 모두 내리고,
     보류 때문에 빠졌던 접수 일정도 다시 내보냅니다(계약 application_schedule(approved=True)). reviewStatus는 APPROVED입니다.
     예전엔 승인용 사본에서 보류 목록을 찾다 KeyError로 멈췄고, 고쳐도 상세에 보류 목록이 남아 계약 위반(EVENT_HELD_ITEMS_CONFLICT)이었습니다."""
-    # 자동 검증 기록·이슈는 유지합니다. 현재 보류만 해제하고 원 후보는 검수 작업 기록에 보존합니다.
+
+    # 자동 검증 기록·이슈는 유지합니다. 현재 보류만 해제하고 원 후보는 검수 작업 기록에 보존합니다
     quality = {k: v for k, v in candidate["quality"].items() if k != "heldItems"}
     reviewed = {**candidate, "quality": quality}
     payload = completed_payload(reviewed, provider=provider, regions=regions, files=files)
+
     for condition in payload["conditions"]:
         condition.update(inReview=False, reviewReasons=[])
+
     payload.update(
         reviewStatus="APPROVED",
         notice=reviewed,
@@ -166,6 +182,7 @@ def approved_payload(
         applicationWindows=tools().application_windows(reviewed, approved=True),
     )
     payload.pop("heldItems", None)
+
     return payload
 
 
@@ -191,16 +208,23 @@ REGION_GROUPS = {
 
 def _codes_of(names: list[str], regions: Any) -> list[str] | None:
     """지역 이름(권역 포함) → 시군구 5자리. 하나라도 못 찾으면 None."""
+
     if not names or regions is None:
         return None
+
     found = []
+
     for name in names:
         name = re.sub(r"[\[\]()]", "", str(name)).strip()
+
         for part in REGION_GROUPS.get(name, (name,)):
             match = regions.lookup(part)
+
             if match.code is None or match.note:
                 return None
+
             found.append(match.code[:5])
+
     return list(dict.fromkeys(found))
 
 
@@ -209,10 +233,13 @@ def _quoted_region_codes(found: dict[str, Any], policy: dict[str, Any], regions:
     names, quote = found.get("names") or [], found.get("quote")
     text = re.sub(r"\s+", "", str(policy.get("text") or ""))
     plain = re.sub(r"\s+", "", quote or "")
+
     if len(plain) < 2 or plain not in text or not names or not all(region_named(n, quote) or n in REGION_GROUPS and n in plain for n in names):
         return None
+
     if names == ["전국"]:
         return []
+
     return _codes_of(names, regions)
 
 
@@ -223,6 +250,7 @@ def narrowest(codes: list[str]) -> list[str]:
     def covered(code: str) -> bool:
         if code.endswith("000"):
             return any(other != code and other[:2] == code[:2] for other in codes)
+
         return code[4] == "0" and any(other[:4] == code[:4] and other[4] != "0" for other in codes)
 
     return [c for c in dict.fromkeys(codes) if not covered(c)]
@@ -233,14 +261,18 @@ NEAR_LINES = 3  # 공간이 여럿이면 주소가 줄마다 따로 있음: 근�
 
 def _located_near(name: str, quote: str, text: str) -> bool:
     """공간 이름이 근거 문장에, 아니면 원문에서 근거 문장이 있는 줄 앞뒤 NEAR_LINES줄 중 한 줄에 통째로 있는지."""
+
     if region_named(name, quote):
         return True
+
     target = re.sub(r"\s+", "", quote)
     lines = text.splitlines()
+
     for n, line in enumerate(lines):
         if target in re.sub(r"\s+", "", line):
             if any(region_named(name, other) for other in lines[max(0, n - NEAR_LINES) : n + NEAR_LINES + 1]):
                 return True
+
     return False
 
 
@@ -252,9 +284,12 @@ def space_location_codes(found: dict[str, Any], policy: dict[str, Any], regions:
     claimed = bool(names) and [re.sub(r"\s+", "", n) for n in names] != ["전국"]
     text = str(policy.get("text") or "")
     plain = re.sub(r"\s+", "", quote)
+
     if not claimed or len(plain) < 2 or plain not in re.sub(r"\s+", "", text):
         return None, claimed
+
     codes = [c for n in names if _located_near(n, quote, text) for c in _codes_of([n], regions) or []]
+
     return narrowest(codes) or None, True
 
 
@@ -270,21 +305,31 @@ def policy_region_codes(policy: dict[str, Any], regions: Any, reading: Any = Non
     수집기 값(코드, 없으면 이름 — K-Startup은 「서울」처럼 이름만, 기업마당은 「충청권」 같은 권역도 줌)을 먼저 쓰고, 수집기가 지역을 모르면
     AI가 글에서 읽은 지원 지역을 씁니다. AI 값은 근거 문장이 원문에 있고 그 문장에 지역 이름이 있을 때만 씁니다."""
     claimed = False
+
     if policy.get("field") == "SPACE_RECRUITMENT" and reading is not None:
         located, claimed = space_location_codes(reading.answer.get("spaceLocation") or {}, policy, regions)
+
         if located:
             return located
+
     scope = policy.get("regionScope")
+
     if scope == "NATIONWIDE":
         return None if claimed else []
+
     codes = [str(c) for c in policy.get("regionCodes") or [] if re.fullmatch(r"[0-9]{5}", str(c))]
+
     if codes:
         return list(dict.fromkeys(codes))
+
     if scope in ("SIDO", "SIGUNGU") and (found := _codes_of(policy.get("regionNames") or [], regions)) is not None:
         return found
+
     if reading is None:
         return None
+
     support = _quoted_region_codes(reading.answer.get("supportRegions") or {}, policy, regions)
+
     return None if claimed and support == [] else support
 
 
@@ -301,47 +346,62 @@ def policy_frame_detail(policy: dict[str, Any], reading: Any, regions: Any, *, t
     """policy_frame_with_reason에 더해, 보낼 틀이 구간 칸 규칙 틀(AI 틀이 아님)인지를 함께 돌려줍니다.
     구간 칸 규칙 틀은 원문 글을 읽지 않아 글에만 적힌 조건이 빠져 있을 수 있으므로 틀 전체를 검수 대기(IN_REVIEW)로 보냅니다."""
     startup = policy.get("field") == "STARTUP_SUPPORT"
+
     if reading is not None and not reading.answer["relevant"]:
         return None, NOT_RELEVANT, False
+
     reason = NO_AI
+
     if reading is not None:
         frame = startup_frame(policy, reading, regions) if startup else space_frame(policy, reading, regions, today=today)
         errors = frame_errors(frame) if frame is not None else []
+
         if frame is not None and not errors:
             return frame, None, False
+
         if errors:  # 틀 검사에 걸린 AI 틀: 위치만 남기고 구간 칸 규칙으로(값은 남기지 않음)
             log.warning("정책 AI 판정 틀이 틀 검사에 걸렸습니다", extra={"rawPolicyId": policy.get("rawPolicyId"), "errors": errors[:5]})
+
         reason = FRAME_INVALID if errors else DATE_UNVERIFIED  # 관련 공고인데 space_frame이 None이면 날짜 확인 실패뿐
+
     fallback = repair(build_startup(policy) if startup else build_space(policy))
+
     if fallback is not None and not frame_errors(fallback):
         return fallback, None, True
+
     return None, f"{reason}; {NO_FALLBACK}", False
 
 
 def policy_frame_with_reason(policy: dict[str, Any], reading: Any, regions: Any, *, today: Any = None) -> tuple[dict[str, Any] | None, str | None]:
     """policy_frame과 같고, 틀을 만들지 못했으면 그 까닭(위 문구)을 함께 돌려줍니다."""
     frame, reason, _ = policy_frame_detail(policy, reading, regions, today=today)
+
     return frame, reason
 
 
 def policy_frame(policy: dict[str, Any], reading: Any, regions: Any, *, today: Any = None) -> dict[str, Any] | None:
     """정책 판정 틀: AI 읽기가 있으면 그것으로, 없거나 틀 검사를 통과하지 못하면 K-Startup 구간 칸 규칙으로(startup·space).
     AI가 창업 지원·사업공간 모집이 아니라고 읽었으면 None(보내지 않음). today는 사업공간 공고에 기준일이 없을 때 쓰는 판정일(시험용, 기본은 지금)."""
+
     return policy_frame_with_reason(policy, reading, regions, today=today)[0]
 
 
 def not_sent_reason(policy: dict[str, Any], frame: dict[str, Any] | None, frame_reason: str | None, regions: Any, reading: Any = None) -> str:
     """policy_completed_payload가 None일 때 그 까닭."""
+
     if frame is None:
         return frame_reason or FRAME_INVALID
+
     if policy.get("field") not in POLICY_FIELDS:
         return "판정 틀이 없는 분야"
+
     return REGION_UNDECIDED if policy_region_codes(policy, regions, reading) is None else "알 수 없음"
 
 
 # 신청 기간 칸 글자 전체가 상시·수시·연중 모집이라는 말뿐일 때(「상시」, 「상시 접수」, 「연중 수시 모집」)
 _ALWAYS_TEXT = re.compile(r"[\s(]*(?:(?:상시|수시|연중)\s*)+(?:모집|접수|신청)?[\s)]*")
 YOUTH_ALWAYS_OPEN = "0057002"  # 온통청년 신청 기간 구분(aplyPrdSeCd): 0057002 상시
+
 # 계약 detailUrl은 format uri: 받는 쪽 검사기가 거절하지 않게 RFC 3986 글자만(한글·공백이 그대로 든 주소는 보내지 않음)
 URI_CHARS = re.compile(r"[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+")
 
@@ -350,8 +410,10 @@ def policy_apply_always(policy: dict[str, Any]) -> bool:
     """상시 모집인지. 출처가 칸으로 분명히 알려 준 경우만 true: 온통청년 신청 기간 구분이 상시(0057002)이거나, 신청 기간 칸 글자 전체가
     상시·수시·연중 모집이라는 말뿐일 때. 제목·본문의 「상시 모집」은 일부 모집이나 지난 안내일 수 있어 쓰지 않습니다(모르면 false)."""
     record = policy.get("record") or {}
+
     if str(record.get("aplyPrdSeCd") or "") == YOUTH_ALWAYS_OPEN:
         return True
+
     return any(_ALWAYS_TEXT.fullmatch(text) for key in PERIOD_TEXT_FIELDS if (text := str(record.get(key) or "")).strip())
 
 
@@ -363,10 +425,13 @@ UNTIL_BUDGET = "예산 소진 시까지"
 def policy_apply_note(policy: dict[str, Any]) -> str | None:
     """마감일 대신 쓰는 신청 기간 안내. 출처의 신청 기간 칸 글자 전체가 「예산 소진 시까지」류일 때만 「예산 소진 시까지」, 아니면 None.
     날짜가 있거나 상시 모집이면 None(그 칸으로 충분해요)."""
+
     if policy_apply_always(policy) or any(policy_apply_period(policy)):
         return None
+
     record = policy.get("record") or {}
     texts = [str(record.get(key) or "") for key in PERIOD_TEXT_FIELDS]
+
     return UNTIL_BUDGET if any(_UNTIL_BUDGET_TEXT.fullmatch(t) for t in texts if t.strip()) else None
 
 
@@ -374,14 +439,17 @@ def policy_detail_url(policy: dict[str, Any]) -> str | None:
     """사람이 열어볼 원문 주소(raw.policy.collected의 detailUrl). 공개 링크가 아니거나(links.public_link: http(s)·호스트·사용자 정보·
     빈칸·길이, 2026-11-16 보안 감사 L-4), URI 글자가 아닌 글자가 있거나, 인증 값이 든 주소(계약 PRIVATE_URL)면 None."""
     url = public_link(policy.get("detailUrl"))
+
     if url is None or not URI_CHARS.fullmatch(url) or tools().private_url(url):
         return None
+
     return url
 
 
 # 요약 글의 지원 금액 구절: 「최대 1억 원」「최고 5,000만원」「한도 3천만 원」
 _AMOUNT = re.compile(r"(?:최대|최고|한도|기업당|팀당|과제당)\s*[0-9][0-9,.]*\s*(?:억|천만|백만|만|천)?\s*원")
 _TAGS = re.compile(r"<[^>]+>")
+
 # 「10,000천원」처럼 천 원 단위로 적은 금액(기업마당). 10으로 나눠떨어질 때만 만 원으로 바꿔요(「최대 10,000천원」 → 「최대 1,000만원」)
 _THOUSANDS = re.compile(r"([0-9][0-9,]*)\s*천\s*원")
 
@@ -401,11 +469,14 @@ POLICY_INFO_TEXT_MAX = 1000
 
 def _text(value: Any, limit: int = POLICY_INFO_TEXT_MAX) -> str | None:
     """HTML 태그 · 이어진 빈칸을 정리한 글. 비었으면 None, 길면 limit 글자까지."""
+
     if value is None:
         return None
+
     lines = re.sub(r"(?i)</p>|<br\s*/?>", "\n", str(value))
     cleaned = re.sub(r"[ \t]+", " ", _TAGS.sub(" ", lines).replace("&nbsp;", " "))
     cleaned = re.sub(r"\s*\n\s*", "\n", cleaned).strip()
+
     return cleaned[:limit] or None
 
 
@@ -419,6 +490,7 @@ def policy_info(policy: dict[str, Any]) -> dict[str, Any] | None:
     판정 틀(AI)에 없는 값을 화면에 보여 주려고 씁니다. K-Startup · 기업마당만, 그 밖의 출처나 칸이 하나도 없으면 None."""
     record = policy.get("record") if isinstance(policy.get("record"), dict) else {}
     source = policy.get("sourceCode")
+
     if source == "kstartup":
         methods = [
             ("온라인", record.get("aply_mthd_onli_rcpt_istc")),
@@ -449,8 +521,10 @@ def policy_info(policy: dict[str, Any]) -> dict[str, Any] | None:
         }
     else:
         return None
+
     found = _AMOUNT.search(info["summary"] or "") or _AMOUNT.search(str(policy.get("text") or ""))
     info["amountText"] = _readable_amount(re.sub(r"\s+", " ", found.group(0))) if found else None
+
     return info if any(info.values()) else None
 
 
@@ -461,9 +535,12 @@ def policy_review_status(frame: dict[str, Any], *, by_rules: bool = False) -> st
     - PARTIALLY_PASSED: 틀은 쓰되 일부 조건만 확인 필요 — 확인 필요(inReview) 조건이 있거나, 원문에 기준일이 없어 판정일을 기준일로 쓴 틀(선택 B).
       판정은 inReview 조건을 확인 필요로 다룹니다. 정책 이벤트는 heldItems가 없습니다(보류는 조건마다 inReview로).
     - AUTO_PASSED: 확인 필요 조건이 없음."""
+
     if by_rules:
         return "IN_REVIEW"
+
     every = [*frame["common"], *(c for g in frame["groups"] for c in g["criteria"]), *(c for p in frame["preferences"] for c in p["criteria"])]
+
     return "PARTIALLY_PASSED" if _in_review(every) or uses_judging_date(frame) else "AUTO_PASSED"
 
 
@@ -476,9 +553,12 @@ def policy_completed_payload(
     검수 상태는 policy_review_status(by_rules: 구간 칸 규칙 틀이면 IN_REVIEW). 접수 기간은 policy_apply_period,
     원문 주소는 policy_detail_url, 상시 모집 여부는 policy_apply_always, 「예산 소진 시까지」는 policy_apply_note."""
     codes = policy_region_codes(policy, regions, reading)
+
     if frame is None or codes is None or policy.get("field") not in POLICY_FIELDS:
         return None
+
     start, end = policy_apply_period(policy)
+
     return {
         "rawPostId": policy["rawPolicyId"],
         "rawVersion": policy["version"],

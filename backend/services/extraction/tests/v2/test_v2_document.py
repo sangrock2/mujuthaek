@@ -47,12 +47,15 @@ def test_ids_follow_pages_tables_rows_and_cells_and_point_back_to_the_exact_sour
     assert doc.text("t1-1.r0") == "| 기준 | 14,202,000 | 105,200 |"
     assert doc.text("t1-1.r1.c1") == "15,622,000" and doc.text("t1-1.r1.c2") == ""
     assert doc.tables[2].caption == "공급" and doc.text("x1.t1.r1.c1") == "1001"
+
     # 인용 글은 id로 꺼내므로 원문에 그대로 있음(검증기의 원문 대조가 통과)
     pieces = [line.text for line in doc.lines] + [row for table in doc.tables for row in table.lines]
     pieces += [cell for table in doc.tables for row in table.rows for cell in row if cell]
     assert all(piece in TEXT for piece in pieces)
+
     with pytest.raises(KeyError):
         doc.text("t1-1.r9")
+
     assert not doc.exists("p9.1") and doc.exists("g1.t1.r0.c1")
 
 
@@ -72,6 +75,7 @@ def test_the_whole_source_is_rendered_with_ids_and_empty_cells_are_left_out():
     assert lines[lines.index("[x1 첨부 엑셀 목록.xlsx]") + 1] == "[표 x1.t1] 공급" and "[g1 그림 판독 3쪽]" in lines
     assert lines[lines.index("[d2.p1]") + 1] == "d2.p1.1 둘째 문서 줄"
     assert "↳" not in text and "[열 제목]" not in text  # 프로그램이 붙인 읽기 도움 줄은 원문이 아님
+
     # 원문 문장 대조는 V1 검증기와 같은 정규화(공백·표 칸 구분자 무시)
     assert doc.contains("■ 소득: 150%이하") and doc.contains("기준 14,202,000") and not doc.contains("없는 문장")
     hit = doc.search("14,202,000")[0]

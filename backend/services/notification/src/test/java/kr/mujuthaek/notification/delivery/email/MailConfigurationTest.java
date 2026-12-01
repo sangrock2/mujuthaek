@@ -13,8 +13,7 @@ class MailConfigurationTest {
       Map<?, ?> root = new Yaml().load(stream);
       Map<?, ?> notification = (Map<?, ?>) root.get("notification");
       Map<?, ?> mail = (Map<?, ?>) notification.get("mail");
-      assertThat(mail.get("consent-api-url"))
-          .isEqualTo("${NOTIFICATION_MAIL_CONSENT_API_URL:http://localhost:8080}");
+      assertThat(mail.get("consent-api-url")).isEqualTo("${NOTIFICATION_MAIL_CONSENT_API_URL:http://localhost:8080}");
     }
   }
 }

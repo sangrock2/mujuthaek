@@ -11,7 +11,7 @@ const select =
 const chip =
   "rounded-pill inline-flex min-h-[36px] min-w-0 cursor-pointer items-center gap-[4px] border-0 px-[12px] text-[13px] font-bold";
 
-/** 지역 필터: 찾아볼 지역 / 전체, 또는 시·도 → 시·군·구. 사는 곳은 배지로만 보여줘요. 찾아볼 지역을 바꾸는 건 화면 위 「조건 수정」 */
+// 지역 필터: 찾아볼 지역 / 전체, 또는 시·도 → 시·군·구. 사는 곳은 배지로만 보여줘요. 찾아볼 지역을 바꾸는 건 화면 위 「조건 수정」
 export function RegionSelect({ filter, compact }: { filter: RegionFilter; compact?: boolean }) {
   const regions = useRegions();
   const { code, mine, residence } = filter;

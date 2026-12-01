@@ -26,13 +26,16 @@ def schedules_missing(data, count=3):
     first = [item["quoteRefs"][0] for item in items]
     fresh: list[list[str]] = [[] for _ in items]
     lost = []
+
     for k in range(count):  # 항목을 돌아가며 새 ref를 붙입니다(한 항목이 여러 ref를 쓸 수 있음)
         ref = f"q{26 + k}"
         lost.append({**quotes[first[k % len(items)]], "ref": ref})
         fresh[k % len(items)].append(ref)
+
     for item, refs in zip(items, fresh, strict=True):
         if refs:
             item["quoteRefs"] = [*refs, *item["quoteRefs"][1:]]
+
     return part, lost
 
 
@@ -41,6 +44,7 @@ def run(script, parallel=1, model=None):
     source = source_for("housing", data)
     model = model or RecordedModel(script)
     result = run_extraction(RULES, source.material, model, parallel=parallel, sleep=lambda seconds: None)
+
     return source, model, result
 
 
@@ -132,6 +136,7 @@ def test_shared_schema_request_tells_the_model_to_fill_only_quotes():
     adapter = OpenAIResponsesModel("test-key", shared_schema=True)
     body, base = adapter.body(follow), adapter.body(schedules)
     assert "이번 호출은 quotes만 채웁니다" in body["input"][0]["content"][2]["text"]
+
     # 같은 공유 형식·원문·캐시 열쇠라 앞 호출이 쓴 입력 캐시를 읽습니다
     assert body["text"] == base["text"] and body["prompt_cache_key"] == base["prompt_cache_key"]
     assert body["input"][0]["content"][:2] == base["input"][0]["content"][:2]

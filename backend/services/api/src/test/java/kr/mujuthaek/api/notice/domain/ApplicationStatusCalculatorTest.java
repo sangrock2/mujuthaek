@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import kr.mujuthaek.api.notice.domain.ApplicationStatusCalculator.Result;
 import kr.mujuthaek.api.notice.domain.ApplicationStatusCalculator.Window;
+import kr.mujuthaek.api.notice.domain.enums.NoticeStatus;
 import org.junit.jupiter.api.Test;
 
 class ApplicationStatusCalculatorTest {
@@ -15,8 +16,7 @@ class ApplicationStatusCalculatorTest {
   private static final LocalDate OCT_25 = LocalDate.of(2026, 10, 25);
   private static final LocalDate OCT_26 = LocalDate.of(2026, 10, 26);
 
-  private static final List<Window> TWO_ROUNDS =
-      List.of(new Window(OCT_20, OCT_21), new Window(OCT_25, OCT_26));
+  private static final List<Window> TWO_ROUNDS = List.of(new Window(OCT_20, OCT_21), new Window(OCT_25, OCT_26));
 
   private static Result at(List<Window> windows, LocalDate today) {
     return ApplicationStatusCalculator.calculate(windows, false, today);
@@ -27,8 +27,7 @@ class ApplicationStatusCalculatorTest {
     Result result = at(TWO_ROUNDS, OCT_20.minusDays(1));
 
     assertThat(result.status()).isEqualTo(NoticeStatus.UPCOMING);
-    assertThat(result.nextCheckAt())
-        .isEqualTo(OCT_20.atStartOfDay(ApplicationStatusCalculator.KOREA).toInstant());
+    assertThat(result.nextCheckAt()).isEqualTo(OCT_20.atStartOfDay(ApplicationStatusCalculator.KOREA).toInstant());
   }
 
   @Test
@@ -42,8 +41,7 @@ class ApplicationStatusCalculatorTest {
     Result result = at(TWO_ROUNDS, LocalDate.of(2026, 10, 23));
 
     assertThat(result.status()).isEqualTo(NoticeStatus.UPCOMING);
-    assertThat(result.nextCheckAt())
-        .isEqualTo(OCT_25.atStartOfDay(ApplicationStatusCalculator.KOREA).toInstant());
+    assertThat(result.nextCheckAt()).isEqualTo(OCT_25.atStartOfDay(ApplicationStatusCalculator.KOREA).toInstant());
   }
 
   @Test
@@ -67,38 +65,29 @@ class ApplicationStatusCalculatorTest {
     List<Window> noEnd = List.of(new Window(OCT_20, null));
 
     assertThat(at(noEnd, OCT_21).status()).isEqualTo(NoticeStatus.UNKNOWN);
-    assertThat(ApplicationStatusCalculator.calculate(noEnd, true, OCT_21).status())
-        .isEqualTo(NoticeStatus.ALWAYS);
+    assertThat(ApplicationStatusCalculator.calculate(noEnd, true, OCT_21).status()).isEqualTo(NoticeStatus.ALWAYS);
   }
 
   @Test
   void 일정이_없으면_상시_모집_명시일_때만_ROLLING() {
     assertThat(at(List.of(), OCT_20).status()).isEqualTo(NoticeStatus.UNKNOWN);
-    assertThat(at(List.of(new Window(null, null)), OCT_20).status())
-        .isEqualTo(NoticeStatus.UNKNOWN);
-    assertThat(ApplicationStatusCalculator.calculate(List.of(), true, OCT_20).status())
-        .isEqualTo(NoticeStatus.ALWAYS);
+    assertThat(at(List.of(new Window(null, null)), OCT_20).status()).isEqualTo(NoticeStatus.UNKNOWN);
+    assertThat(ApplicationStatusCalculator.calculate(List.of(), true, OCT_20).status()).isEqualTo(NoticeStatus.ALWAYS);
   }
 
   @Test
   void 마감이_아니던_공고가_마감될_때만_마감_알림_대상이다() {
-    assertThat(ApplicationStatusCalculator.justClosed(NoticeStatus.APPLYING, NoticeStatus.CLOSED))
-        .isTrue();
-    assertThat(ApplicationStatusCalculator.justClosed(NoticeStatus.UPCOMING, NoticeStatus.CLOSED))
-        .isTrue();
-    assertThat(ApplicationStatusCalculator.justClosed(NoticeStatus.CLOSED, NoticeStatus.CLOSED))
-        .isFalse();
+    assertThat(ApplicationStatusCalculator.justClosed(NoticeStatus.APPLYING, NoticeStatus.CLOSED)).isTrue();
+    assertThat(ApplicationStatusCalculator.justClosed(NoticeStatus.UPCOMING, NoticeStatus.CLOSED)).isTrue();
+    assertThat(ApplicationStatusCalculator.justClosed(NoticeStatus.CLOSED, NoticeStatus.CLOSED)).isFalse();
     assertThat(ApplicationStatusCalculator.justClosed(null, NoticeStatus.CLOSED)).isFalse();
-    assertThat(ApplicationStatusCalculator.justClosed(NoticeStatus.APPLYING, NoticeStatus.APPLYING))
-        .isFalse();
+    assertThat(ApplicationStatusCalculator.justClosed(NoticeStatus.APPLYING, NoticeStatus.APPLYING)).isFalse();
   }
 
   @Test
   void 마감일은_가장_늦은_마감일이고_모르면_오늘이다() {
-    assertThat(ApplicationStatusCalculator.closedOn(TWO_ROUNDS, OCT_26.plusDays(3)))
-        .isEqualTo(OCT_26);
-    assertThat(ApplicationStatusCalculator.closedOn(List.of(new Window(OCT_20, null)), OCT_25))
-        .isEqualTo(OCT_25);
+    assertThat(ApplicationStatusCalculator.closedOn(TWO_ROUNDS, OCT_26.plusDays(3))).isEqualTo(OCT_26);
+    assertThat(ApplicationStatusCalculator.closedOn(List.of(new Window(OCT_20, null)), OCT_25)).isEqualTo(OCT_25);
   }
 
   @Test

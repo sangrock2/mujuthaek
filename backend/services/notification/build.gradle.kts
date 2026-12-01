@@ -19,10 +19,13 @@ repositories {
     mavenCentral()
 }
 
-// API와 같은 AMQP 클라이언트 보안 패치를 사용해요.
+// API와 같은 AMQP 클라이언트 보안 패치를 사용해요
 extra["rabbit-amqp-client.version"] = "5.37.1"
 
 dependencies {
+    compileOnly("org.projectlombok:lombok")
+    annotationProcessor("org.projectlombok:lombok")
+
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

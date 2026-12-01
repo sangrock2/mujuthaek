@@ -28,16 +28,17 @@ type Finish = "fix" | "same";
 const secondary =
   "rounded-control bg-fill text-text hover:text-text min-h-[52px] px-[18px] text-[15px] font-bold";
 
-/** 목록·상세 칸 높이: 화면에 고정하고 칸 안에서 스크롤해요(검수 화면과 같은 방식) */
+// 목록·상세 칸 높이: 화면에 고정하고 칸 안에서 스크롤해요(검수 화면과 같은 방식)
 const PANEL_HEIGHT = "h-[max(560px,calc(100dvh-210px))]";
 
-/** 정보 제보 (제보·신고 화면의 한 갈래). head: 제목 줄 왼쪽 */
+// 정보 제보 (제보·신고 화면의 한 갈래). head: 제목 줄 왼쪽
 export function AdminWebReports({ head }: { head: React.ReactNode }) {
   const setCounts = useSetAdminCounts();
   const queryClient = useQueryClient();
   const counts = useReportCounts();
 
   const [tab, setTab] = useState<ReportStatus>("new");
+
   // 고른 상태의 제보를 서버가 최신순으로 20건씩 줘요(공고·혜택·사업 제보와 생활권 제보를 섞어서)
   const queue = useReportQueue(tab);
   const list = queue.items;
@@ -62,24 +63,34 @@ export function AdminWebReports({ head }: { head: React.ReactNode }) {
   const { more } = queue;
   useEffect(() => {
     const end = endRef.current;
-    if (!end || !more) return;
+
+    if (!end || !more) {
+      return;
+    }
+
     const seen = new IntersectionObserver((e) => e[0]?.isIntersecting && loadMore.current(), {
       root: listRef.current,
       rootMargin: "200px",
     });
     seen.observe(end);
+
     return () => seen.disconnect();
   }, [more, list.length]);
+
   // 설명·같은 묶음 설명·답장은 고른 제보만 받아요. 받기 전에는 목록 값(요약)
   const detail = useAdminReportDetail(picked);
   const cur = picked && detail.data ? { ...picked, ...detail.data } : picked;
 
   const finish = async (kind: Finish) => {
-    if (!cur) return;
+    if (!cur) {
+      return;
+    }
+
     // 처리 끝과 답장을 실제 백엔드로 보내요(답은 알림 쪽 이벤트로 나가요)
     if (!USE_MOCKS) {
       try {
         setError(null);
+
         // 상세를 아직 못 받았으면 저장된 답장을 먼저 받아요(빈 답장으로 덮어쓰지 않게)
         const saved =
           replies[cur.id] ??
@@ -87,9 +98,11 @@ export function AdminWebReports({ head }: { head: React.ReactNode }) {
         await resolveReport(cur.id, kind === "fix", saved);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
+
         return;
       }
     }
+
     // 처리한 건은 목록에 「처리함」으로 남았다가 탭을 다시 열면 빠져요. 상태별 건수·사이드바 숫자는 다시 받아요
     setDone({ ...done, [cur.id]: kind });
     void queryClient.invalidateQueries({ queryKey: ["admin", "live", "reports", "counts"] });
@@ -104,6 +117,7 @@ export function AdminWebReports({ head }: { head: React.ReactNode }) {
           {TABS.map((t) => {
             const on = t.key === tab;
             const count = counts?.[t.key];
+
             return (
               <button
                 key={t.key}
@@ -145,6 +159,7 @@ export function AdminWebReports({ head }: { head: React.ReactNode }) {
             )}
             {list.map((r) => {
               const on = r.id === selId;
+
               return (
                 <button
                   key={r.id}
@@ -303,8 +318,12 @@ export function AdminWebReports({ head }: { head: React.ReactNode }) {
                     href={routes.adminReview}
                     onClick={async (e) => {
                       // 이 제보로 검수를 다시 연 뒤 검수 화면으로 가요
-                      if (USE_MOCKS || !cur) return;
+                      if (USE_MOCKS || !cur) {
+                        return;
+                      }
+
                       e.preventDefault();
+
                       try {
                         await reopenFromReport(cur.id);
                         setCounts({});

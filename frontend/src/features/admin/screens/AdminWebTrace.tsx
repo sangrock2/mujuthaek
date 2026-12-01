@@ -23,22 +23,28 @@ import { USE_MOCKS } from "@/shared/lib/api/config";
 import { isUuid } from "@/shared/lib/api/path";
 import { cn } from "@/shared/lib/cn";
 
-/** 근거 id → 원문 PDF 위치와 여는 함수 (차례별 대화 안의 id를 누르면 원문을 열어요) */
+// 근거 id → 원문 PDF 위치와 여는 함수 (차례별 대화 안의 id를 누르면 원문을 열어요)
 const RefsContext = createContext<{
   refs: Record<string, TraceRef>;
   documents: TraceDocument[];
   open: (ref: string) => void;
 } | null>(null);
 
-/** 글 속 근거 id를 원문 PDF 단추로 바꿔 보여요. 위치를 모르는 id는 글 그대로 */
+// 글 속 근거 id를 원문 PDF 단추로 바꿔 보여요. 위치를 모르는 id는 글 그대로
 function RefText({ text }: { text: string }) {
   const ctx = useContext(RefsContext);
+
   return (
     <>
       {splitRefs(text, ctx?.refs).map((part, i) => {
         const at = part.ref ? ctx?.refs[part.ref] : undefined;
-        if (!part.ref || !at || !ctx) return <span key={i}>{part.text}</span>;
+
+        if (!part.ref || !at || !ctx) {
+          return <span key={i}>{part.text}</span>;
+        }
+
         const name = ctx.documents.find((d) => d.id === at.documentId)?.name ?? "원문";
+
         return (
           <button
             key={i}
@@ -66,10 +72,16 @@ const secs = (n: number | null) =>
       ? `${Math.floor(n / 60)}분 ${Math.round(n % 60)}초`
       : `${n.toFixed(1)}초`;
 
-/** 도구 이름 → 화면 이름 (넣기 도구는 섹션마다 add_<섹션>) */
+// 도구 이름 → 화면 이름 (넣기 도구는 섹션마다 add_<섹션>)
 function toolLabel(name: string | null) {
-  if (!name) return "도구";
-  if (name.startsWith("add_")) return `넣기 · ${name.slice(4)}`;
+  if (!name) {
+    return "도구";
+  }
+
+  if (name.startsWith("add_")) {
+    return `넣기 · ${name.slice(4)}`;
+  }
+
   return (
     {
       update_item: "고치기",
@@ -81,7 +93,7 @@ function toolLabel(name: string | null) {
   );
 }
 
-/** 관리자 「추출 과정 보기」: 담당 에이전트들이 무엇을 넣고, 무엇이 거절돼 어떻게 고쳤고, 얼마가 들었는지 */
+// 관리자 「추출 과정 보기」: 담당 에이전트들이 무엇을 넣고, 무엇이 거절돼 어떻게 고쳤고, 얼마가 들었는지
 export function AdminWebTrace() {
   // 주소의 작업 ID는 UUID일 때만 써요 (다른 값은 작업이 없는 것으로 보여요, 2026-11-16 보안 감사 L-6)
   const requested = useSearchParams().get("job");
@@ -92,10 +104,14 @@ export function AdminWebTrace() {
   const documents = trace.data?.documents ?? [];
   const refs = trace.data?.refs ?? {};
   const file = documents.find((d) => d.id === pdf.target?.fileId) ?? documents[0];
-  /** 근거 id의 원문 PDF를 그 쪽으로 열고, 그 id의 글이 있으면 찾아 강조해요 (못 찾으면 쪽만) */
+
+  // 근거 id의 원문 PDF를 그 쪽으로 열고, 그 id의 글이 있으면 찾아 강조해요 (못 찾으면 쪽만)
   const openRef = (ref: string) => {
     const at = refs[ref];
-    if (at) pdf.show(at.page, ref, { fileId: at.documentId, quote: at.text });
+
+    if (at) {
+      pdf.show(at.page, ref, { fileId: at.documentId, quote: at.text });
+    }
   };
 
   return (
@@ -157,6 +173,7 @@ function TraceBody({
     { label: "캐시로 읽은 입력", value: pct(t.cachedTokens, t.inputTokens) },
     { label: "걸린 시간", value: secs(trace.totalSeconds) },
   ];
+
   return (
     <>
       <section aria-label="요약" className={card}>
@@ -286,6 +303,7 @@ function TraceBody({
 function AgentCard({ agent: a }: { agent: TraceAgent }) {
   const partial = Object.entries(a.coverage).filter(([, c]) => c.status !== "EXTRACTED");
   const itemTotal = Object.values(a.items).reduce((s, n) => s + n, 0);
+
   return (
     <section aria-label={a.label} className={card}>
       <div className="flex flex-wrap items-center justify-between gap-[10px]">
@@ -393,6 +411,7 @@ function Timeline({ turns }: { turns: TraceTurn[] }) {
             {turn.text && <p className="m-0 text-[14px]">{turn.text}</p>}
             {turn.calls.map((c, j) => {
               const r = turn.results[j];
+
               return (
                 <div key={j} className="flex flex-col gap-[4px]">
                   <span className="inline-flex items-center gap-[6px] text-[14px] font-bold">

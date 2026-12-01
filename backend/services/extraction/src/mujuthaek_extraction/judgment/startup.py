@@ -22,8 +22,10 @@ SCHEMA = "startup-support-judgment.v1"
 # K-Startup 창업 기간 구간(전체). 모두 고르면 업력 조건이 없습니다
 STAGES = ("예비창업자", "1년미만", "2년미만", "3년미만", "5년미만", "7년미만", "10년미만")
 PRE_FOUNDER = "예비창업자"
+
 # K-Startup 대상 연령 구간 → (최소, 최대) 만 나이
 AGE_BANDS = {"만 20세 미만": (None, 19), "만 20세 이상 ~ 만 39세 이하": (20, 39), "만 40세 이상": (40, None)}
+
 # K-Startup 신청 대상 중 틀의 유형 코드가 있는 것
 TARGET_STATUS = {"대학생": "STUDENT", "1인 창조기업": "ONE_PERSON_CREATIVE"}
 NO_LIMIT_TARGET = "일반인"
@@ -51,15 +53,19 @@ def _flag(criterion: dict[str, Any], reason: str) -> dict[str, Any]:
 
 def _values(raw: Any) -> list[str] | None:
     """「예비창업자,1년미만,3년미만」 → 목록. 칸이 비었으면 None(구간을 고르지 않음)."""
+
     if not isinstance(raw, str) or not raw.strip():
         return None
+
     return [v.strip() for v in raw.split(",") if v.strip()]
 
 
 def _clean(text: Any) -> str | None:
     if not isinstance(text, str):
         return None
+
     text = text.replace("\r\n", "\n").strip()
+
     return text or None
 
 
@@ -67,23 +73,31 @@ def _stage(record: dict[str, Any], profile: Profile) -> list[dict[str, Any]] | N
     """창업 기간 → 조건. 모르는 구간 값이 있으면 None(틀을 만들지 않음)."""
     raw = record.get("biz_enyy")
     values = _values(raw)
+
     if values is None or set(STAGES) <= set(values):
         return []
+
     if any(v not in STAGES for v in values):
         return None
+
     years = [int(v.removesuffix("년미만")) for v in values if v != PRE_FOUNDER]
     pre = profile.base("stage-pre", "BUSINESS_REGISTRATION", raw) | {"require": "NOT_REGISTERED"} | profile.registration
+
     if not years:
         return [pre]
+
     n = max(years)
     under = profile.ask(f"stage-under-{n}y", f"사업을 시작한 날(법인은 설립등기일)부터 {n}년이 지나지 않았나요?", raw, "YES")
     registered = [
         profile.base("stage-registered", "BUSINESS_REGISTRATION", raw) | {"require": "REGISTERED"} | profile.registration,
         _flag(under, profile.under_reason) if profile.under_reason else under,
     ]
+
     if PRE_FOUNDER not in values:
         return registered
+
     options = [{"label": "예비창업자", "criteria": [pre]}, {"label": f"창업 {n}년 미만", "criteria": registered}]
+
     return [profile.base("stage", "ANY_OF", raw) | {"options": options}]
 
 
@@ -91,27 +105,36 @@ def _age(record: dict[str, Any], profile: Profile) -> list[dict[str, Any]] | Non
     """대상 연령 → 조건. 이어지지 않는 구간(20세 미만 + 40세 이상)은 ANY_OF."""
     raw = record.get("biz_trgt_age")
     values = _values(raw)
+
     if values is None or set(AGE_BANDS) <= set(values):
         return []
+
     if any(v not in AGE_BANDS for v in values):
         return None
+
     bands = sorted((AGE_BANDS[v] for v in dict.fromkeys(values)), key=lambda b: -1 if b[0] is None else b[0])
     merged: list[list[int | None]] = []
+
     for low, high in bands:
         if merged and merged[-1][1] is not None and low is not None and low == merged[-1][1] + 1:
             merged[-1][1] = high
         else:
             merged.append([low, high])
+
     ages = [profile.base(f"age-{i + 1}" if len(merged) > 1 else "age", "AGE", raw) | {"minAge": lo, "maxAge": hi} for i, (lo, hi) in enumerate(merged)]
+
     if len(ages) == 1:
         return ages
+
     options = [{"label": _age_label(a["minAge"], a["maxAge"]), "criteria": [a]} for a in ages]
+
     return [profile.base("age", "ANY_OF", raw) | {"options": options}]
 
 
 def _age_label(low: int | None, high: int | None) -> str:
     if low is None:
         return f"만 {high}세 이하"
+
     return f"만 {low}세 이상" if high is None else f"만 {low}세 이상 {high}세 이하"
 
 
@@ -119,10 +142,13 @@ def _target(record: dict[str, Any], profile: Profile) -> list[dict[str, Any]]:
     """신청 대상 → 조건. 「일반인」이 있으면 누구나라 조건 없음."""
     raw = record.get("aply_trgt")
     values = _values(raw)
+
     if values is None or NO_LIMIT_TARGET in values:
         return []
+
     if all(v in profile.statuses for v in values):
         return [profile.base("target", "STATUS", raw) | {"anyOf": list(dict.fromkeys(profile.statuses[v] for v in values))}]
+
     return [profile.ask("target", f"다음 신청 대상 중 하나에 해당하나요? 「{raw}」", raw, "YES")]
 
 
@@ -132,29 +158,41 @@ STARTUP = Profile(_criterion, TARGET_STATUS, NO_REFERENCE_DATE)
 def kstartup_parts(record: dict[str, Any], profile: Profile) -> tuple[list[dict[str, Any]], list[dict[str, Any]]] | None:
     """K-Startup 응답 → (공통 조건, 안내). 모르는 구간 값이 있으면 None. 창업지원·사업공간 틀이 함께 씁니다."""
     stage, age = _stage(record, profile), _age(record, profile)
+
     if stage is None or age is None:
         return None
+
     common = [*stage, *age, *_target(record, profile)]
     content = _clean(record.get("aply_trgt_ctnt"))
+
     if content:
         # 「…기업(예비창업자 포함)」「旣 선정된 … 중복 지원 불가」처럼 대상 설명·제한·안내가 한 글에 섞여 있어 원문 전체를 묻습니다
         common.append(_flag(profile.ask("target-detail", f"다음 신청 대상 내용에 맞나요? 「{content}」", content, "YES"), UNREAD_TEXT))
+
     excluded = _clean(record.get("aply_excl_trgt_ctnt"))
+
     if excluded:
         common.append(_flag(profile.ask("excluded", f"다음 신청 제외 대상에 해당하나요? 「{excluded}」", excluded, "NO"), UNREAD_TEXT))
+
     preference = _clean(record.get("prfn_matr"))
     notes = [{"kind": "OTHER", "groupId": None, "text": f"우대 사항: {preference}", "quote": preference, "page": None}] if preference else []
+
     return common, notes
 
 
 def build_startup(payload: dict[str, Any]) -> dict[str, Any] | None:
     """raw.policy.collected payload → 창업지원 판정 틀. K-Startup 창업지원이 아니거나 모르는 구간 값이 있으면 None."""
+
     if payload.get("field") != "STARTUP_SUPPORT" or payload.get("provider") != "KSTARTUP":
         return None
+
     parts = kstartup_parts(payload.get("record") or {}, STARTUP)
+
     if parts is None:
         return None
+
     common, notes = parts
+
     return {
         "schema": SCHEMA,
         "rawPolicyId": payload["rawPolicyId"],

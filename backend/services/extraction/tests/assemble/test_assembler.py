@@ -18,6 +18,7 @@ def rename_evidence(original, candidate):
     """
     ours = {(e["sourceId"], e["locator"]["start"]): e for e in candidate["evidence"]}
     mapping = {}
+
     for e in original["evidence"]:
         mine = ours[(e["sourceId"], e["locator"]["start"])]
         assert mine["locator"]["end"] <= e["locator"]["end"] and mine["quote"] == e["quote"]
@@ -26,8 +27,10 @@ def rename_evidence(original, candidate):
     def walk(node):
         if isinstance(node, dict):
             return {k: ([mapping[x] for x in v] if k == "evidenceIds" else walk(v)) for k, v in node.items()}
+
         if isinstance(node, list):
             return [walk(x) for x in node]
+
         return node
 
     return walk(original)
@@ -41,8 +44,10 @@ def test_round_trip_reproduces_contract_example(name):
     assert result.contract_errors == [] and result.issues == []
     candidate = result.candidate
     expected = rename_evidence(data, candidate)
+
     for key in (*SECTIONS, "input", "sourceReferences", "documents"):
         assert candidate[key] == expected[key], key
+
     assert candidate["quality"]["coverage"] == data["quality"]["coverage"]
     assert candidate["quality"]["verification"]["status"] == "NOT_RUN"
     assert "fieldAssessments" not in candidate["quality"]
@@ -63,8 +68,10 @@ def test_section_calls_are_merged_like_one_call():
 
 def test_ai_cannot_supply_trusted_or_computed_fields():
     schema_text = json.dumps(ai_output.schema(), ensure_ascii=False)
+
     for name in ("evidenceIds", "amountKrw", "regionCode", "sourceReference", "verification", "locator"):
         assert name not in schema_text
+
     data = example("housing")
     part = ai_part(data)
     part["input"] = data["input"]  # 신뢰 문맥을 AI가 넣으려 하면 응답 전체를 쓰지 않습니다
@@ -85,6 +92,7 @@ def test_quote_not_in_source_drops_only_that_record_and_marks_partial():
     assert result.candidate["quality"]["coverage"]["supplyGroups"]["status"] == "PARTIAL"
     issues = {i["code"]: i for i in result.issues}
     assert issues["EVIDENCE_QUOTE_NOT_FOUND"]["target"] == issues["ITEM_DROPPED_NO_EVIDENCE"]["target"] == "/supplyGroups/0/prices"
+
     # 빠진 항목은 목록을 가리키므로, 어떤 항목·어떤 인용문인지 설명에 남깁니다
     dropped = data["supplyGroups"][0]["prices"][0]["id"]
     not_found = issues["EVIDENCE_QUOTE_NOT_FOUND"]["description"]
@@ -234,7 +242,8 @@ def test_ambiguous_and_nearest_quotes():
     part["notice"] = notice
     part["notice"]["quoteRefs"] = [*notice["quoteRefs"], "rep"]
     result = assemble([part], source)
-    # 기준 인용(원문 전체)이 모든 후보를 덮어 거리가 같으므로 고르지 않고 검수로 남깁니다. 다른 근거로 항목은 유지됩니다.
+
+    # 기준 인용(원문 전체)이 모든 후보를 덮어 거리가 같으므로 고르지 않고 검수로 남깁니다. 다른 근거로 항목은 유지됩니다
     assert result.candidate is not None
     assert ("EVIDENCE_AMBIGUOUS", "/notice") in {(i["code"], i["target"]) for i in result.issues}
     assert ("EVIDENCE_QUOTE_TOO_SHORT", "/notice") not in {(i["code"], i["target"]) for i in result.issues}
@@ -276,6 +285,7 @@ def test_broken_count_grouping_is_ungrouped_but_values_kept():
     assert fixed["aggregationComplete"] is False and fixed["value"] == count["value"]
     orphan = result.candidate["supplyGroups"][0]["counts"][0]
     assert orphan["parentCountId"] is None and orphan["aggregationRole"] == "STANDALONE"
+
     # 조용히 바꾸지 않고 검수로 가는 표시를 남겨요(2026-10-26 공통 검사)
     changed = [i for i in result.issues if i["code"] == "AI_OUTPUT_VALUE_CHANGED"]
     assert {i["target"] for i in changed} == {"/notice/counts/0", "/supplyGroups/0/counts/0"}
@@ -291,6 +301,7 @@ def test_recruitment_stage_written_as_count_target_is_cleared():
     def count(count_id, kind, value, groups):
         made = {**copy.deepcopy(base), "id": count_id, "kind": kind, "value": value, "aggregationRole": "STANDALONE", "parentCountId": None}
         made.update(aggregationComplete=False, scope={**base["scope"], "targetGroups": groups})
+
         return made
 
     def targets(counts):
@@ -298,12 +309,15 @@ def test_recruitment_stage_written_as_count_target_is_cleared():
         result = assemble([copy.deepcopy(part)], source_for("housing", data))
         assert result.contract_errors == []
         changed = [i["target"] for i in result.issues if i["code"] == "AI_OUTPUT_VALUE_CHANGED"]
+
         return [c["scope"]["targetGroups"] for c in result.candidate["notice"]["counts"]], changed
 
     staged = [count("c1", "OFFERED", 2, ["우선 입주자"]), count("c2", "RESERVE", 15, ["예비 입주자"]), count("c3", "OFFERED", 3, ["청년"])]
     assert targets(staged) == ([[], [], ["청년"]], ["/notice/counts/0", "/notice/counts/1"])  # 신청 계층(청년)은 그대로
+
     # 예비입주자만 모집하는 공고는 예비자 수가 OFFERED라 비웁니다
     assert targets([count("c1", "TOTAL_HOUSING", 1650, []), count("c2", "OFFERED", 280, ["예비입주자"])])[0] == [[], []]
+
     # 즉시·예비를 함께 뽑으며 예비자 수를 OFFERED로 적었으면(다른 OFFERED가 있음) 대상이 두 수를 가르므로 두고,
     # 비우면 같은 종류의 대상 없는 수량과 겹칠 때도 둡니다
     assert targets([count("c1", "OFFERED", 2, []), count("c2", "OFFERED", 15, ["예비입주자"])])[0] == [[], ["예비입주자"]]
@@ -388,11 +402,13 @@ def test_duplicate_ids_are_renamed_and_application_end_is_read_from_source():
     result = assemble([part], source_for("housing", data))
     schedules = result.candidate["schedules"]
     assert [s["id"] for s in schedules] == [first["id"], f"{first['id']}.2"]
+
     # 시작이 시각(MINUTE)이면 끝으로 복사하지 않습니다(「10:00 이후」가 「10:00~10:00」으로 보임). 끝은 원문에 없음으로
     assert first["startsAt"]["precision"] == "MINUTE"
     assert (schedules[1]["endsAt"], schedules[1]["endStatus"]) == (None, "NOT_IN_SOURCE")
     assert ("AI_OUTPUT_ID_RENAMED", "/schedules") in {(i["code"], i["target"]) for i in result.issues}
-    # 접수 시작이 날짜만 있어도 같은 날 끝난다고 가정하지 않고 원문 마감을 복원합니다.
+
+    # 접수 시작이 날짜만 있어도 같은 날 끝난다고 가정하지 않고 원문 마감을 복원합니다
     day = {"precision": "DAY", "value": first["startsAt"]["value"][:10]}
     part["schedules"][-1] = {**copy.deepcopy(first), "id": "missing-end", "startsAt": day, "endStatus": "FIXED", "endsAt": None}
     recovered = assemble([part], source_for("housing", data)).candidate["schedules"][-1]
@@ -451,10 +467,12 @@ def test_document_name_repeated_in_two_tables_takes_the_first_place():
     name = next(d["name"] for d in data["requiredDocuments"] if text.count(d["name"]) >= 1)
     doubled = dataclasses.replace(source.material, text=text + "\n" + name + " 서류표 되풀이\n")
     part = copy.deepcopy(ai_part(data))
+
     for d in part["requiredDocuments"]:
         if d["name"] == name:
             part["quotes"].append({"ref": "q-dup", "documentId": source.material.text_document_id, "text": name})
             d["quoteRefs"] = ["q-dup"]
+
     result = assemble([part], dataclasses.replace(source, material=doubled))
     assert name in {d["name"] for d in result.candidate["requiredDocuments"]}
     assert "EVIDENCE_AMBIGUOUS" not in {i["code"] for i in result.issues if i["target"].startswith("/requiredDocuments")}
@@ -493,9 +511,11 @@ def _stage_band(note, exception_band=True):
     item["originalText"] = STAGE_BAND
     atom = item["rule"]["expression"]
     item["rule"]["expression"] = {"kind": "ALL", "children": [{**atom, "operator": "GT", "value": 100}, {**atom, "value": 130}]}
+
     if exception_band:
         atom = item["exceptions"][0]["effectExpression"]
         item["exceptions"][0]["effectExpression"] = {"kind": "ALL", "children": [{**atom, "operator": "GT", "value": 120}, {**atom, "value": 140}]}
+
     return index, assemble([part], dataclasses.replace(source, material=material))
 
 
@@ -579,6 +599,7 @@ def _scattered_asset_quote(quote):
     part["quotes"].append({"ref": "row", "documentId": "text1", "text": quote})
     index = _income_index(part)
     part["eligibility"][index]["quoteRefs"] = ["row"]
+
     return index, assemble([part], dataclasses.replace(source, material=material))
 
 
@@ -620,6 +641,7 @@ def test_scrambled_flowchart_quote_locates_evidence_but_judgment_items_are_revie
     assert evidence["quote"].startswith("동일순위") and candidate["guidance"][0]["evidenceIds"] == [evidence_id]
     assert [(i["code"], i["target"]) for i in result.issues if i["code"] != "DETAIL_UNVERIFIED_CLEARED"] == [("EVIDENCE_SCATTERED", "/schedules/0")]
     assert any(n.startswith("/guidance/0") and "뒤섞여" in n for n in result.notes)
+
     # 바뀐 근거에는 신청 방법(온라인)·시각이 없어 그 값은 비웁니다(날짜만 남김)
     schedule = candidate["schedules"][0]
     assert schedule["channels"] == [] and schedule["startsAt"]["precision"] == "DAY" and candidate["notice"]["applicationChannels"] == []

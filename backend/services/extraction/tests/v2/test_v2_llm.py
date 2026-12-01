@@ -34,6 +34,7 @@ USAGE = {
 def agent_with(model, budget):
     agent = create_agent(model, tools=[], middleware=[BudgetMiddleware("planner")], context_schema=V2Context)
     context = V2Context(document=parse(TEXT), budget=budget)
+
     return agent, context
 
 
@@ -51,8 +52,10 @@ def test_actual_usage_is_charged_and_recorded_after_the_reservation():
 def test_a_call_that_could_pass_the_notice_cap_is_not_sent():
     model = ToolCallingFake(messages=iter([AIMessage(content="부르면 안 됨", usage_metadata=USAGE)]))
     agent, context = agent_with(model, Budget(model="gpt-6-luna", limit_usd=0.000_001))
+
     with pytest.raises(BudgetExceeded):
         agent.invoke({"messages": [HumanMessage("계획")]}, context=context)
+
     assert next(model.messages).content == "부르면 안 됨" and context.usage == []  # 모델의 답은 쓰이지 않음
 
 
@@ -93,10 +96,12 @@ class TurnModel(CountingModel):
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         self.calls += 1
+
         if any(m.type == "tool" for m in messages):
             message = AIMessage(content="끝", usage_metadata=USAGE)
         else:
             message = AIMessage(content="", tool_calls=[{"name": "note", "args": {"text": "메모"}, "id": "call-1"}], usage_metadata=USAGE)
+
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
@@ -111,6 +116,7 @@ def test_every_turn_of_the_same_conversation_is_reused_not_only_the_first(tmp_pa
     def run(model):
         agent = create_agent(model, tools=[note], middleware=[BudgetMiddleware("schedules")], context_schema=V2Context)
         context = V2Context(document=parse(TEXT), budget=Budget(model="gpt-6-luna", limit_usd=0.5))
+
         return agent.invoke({"messages": [HumanMessage("일정")]}, context=context), context
 
     first = TurnModel(cache=FileLLMCache(tmp_path))
@@ -137,6 +143,7 @@ def test_langsmith_settings_in_env_file_are_handed_to_the_environment_without_ov
         # os.environ에 넣은 LANGSMITH_API_KEY가 뒤 시험으로 새었음(2026-11-10 코드 검토)
         monkeypatch.setenv(name, "")
         monkeypatch.delenv(name)
+
     monkeypatch.setenv("LANGSMITH_PROJECT", "already-set")
     env = tmp_path / ".env"
     env.write_text("OPENAI_API_KEY=sk-test\nLANGSMITH_TRACING=true\nLANGSMITH_API_KEY=lsv2_pt_test\nLANGSMITH_PROJECT=from-file\n", encoding="utf-8")
@@ -153,6 +160,7 @@ class FlakyFake(ToolCallingFake):
         if self.__dict__.setdefault("failures", 0) < self.__dict__.get("fail_times", 1):
             self.__dict__["failures"] += 1
             raise openai.APITimeoutError(request=httpx.Request("POST", "https://api.openai.com/v1/responses"))
+
         return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
 
 
@@ -191,6 +199,8 @@ def test_only_failures_that_may_have_been_billed_are_settled_at_worst_case():
     budget = Budget("gpt-6-luna", 0.5)
     context = V2Context(document=parse(TEXT), budget=budget)
     agent = create_agent(RateLimited(messages=iter([])), tools=[], middleware=[BudgetMiddleware("schedules")], context_schema=V2Context)
+
     with pytest.raises(openai.RateLimitError):
         agent.invoke({"messages": [HumanMessage("일정")]}, context=context)
+
     assert budget.spent_usd == 0 and context.usage[0]["maybeBilledUsd"] == 0

@@ -7,24 +7,16 @@ import kr.mujuthaek.api.notice.controller.spec.AdminPolicyDuplicateApiSpec;
 import kr.mujuthaek.api.notice.dto.request.AdminPolicyDuplicateDecideRequest;
 import kr.mujuthaek.api.notice.dto.response.AdminPolicyDuplicateResponse;
 import kr.mujuthaek.api.notice.service.internal.PolicyDuplicateService;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import lombok.*;
+import org.springframework.web.bind.annotation.*;
 
-/** 관리자 「제보·신고」의 「중복 의심」 (설명은 {@link AdminPolicyDuplicateApiSpec}). */
+// 관리자 「제보·신고」의 「중복 의심」 (설명은 {@link AdminPolicyDuplicateApiSpec})
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/admin/policy-duplicates")
 class AdminPolicyDuplicateController implements AdminPolicyDuplicateApiSpec {
 
   private final PolicyDuplicateService duplicates;
-
-  AdminPolicyDuplicateController(PolicyDuplicateService duplicates) {
-    this.duplicates = duplicates;
-  }
 
   @Override
   @GetMapping
@@ -40,13 +32,9 @@ class AdminPolicyDuplicateController implements AdminPolicyDuplicateApiSpec {
 
   @Override
   @PostMapping("/{later}/{earlier}/decide")
-  public AdminPolicyDuplicateResponse.Counts decide(
-      @PathVariable UUID later,
-      @PathVariable UUID earlier,
-      @Valid @RequestBody AdminPolicyDuplicateDecideRequest request,
-      Principal principal) {
-    duplicates.decide(
-        later, earlier, request.action(), principal == null ? null : principal.getName());
+  public AdminPolicyDuplicateResponse.Counts decide(@PathVariable UUID later, @PathVariable UUID earlier, @Valid @RequestBody AdminPolicyDuplicateDecideRequest request, Principal principal) {
+    duplicates.decide(later, earlier, request.action(), principal == null ? null : principal.getName());
+
     return duplicates.counts();
   }
 }

@@ -4,6 +4,7 @@ from mujuthaek_collector.config import Settings
 def test_local_defaults_need_no_env(monkeypatch):
     for name in ("DB_URL", "RABBITMQ_URL", "S3_ENDPOINT", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
         monkeypatch.delenv(name, raising=False)
+
     settings = Settings.from_env()
     assert settings.db_url.endswith("@localhost:5432/collector")
     assert settings.s3_endpoint == "http://localhost:9000"  # 로컬 MinIO

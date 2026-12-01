@@ -3,10 +3,8 @@ package kr.mujuthaek.api.common.exception;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
 
-/**
- * 우리 오류 코드. 응답의 {@code code}에 그대로 나가고 화면이 이걸로 문구를 골라요. 모듈마다 필요한 코드를 여기에 추가해요 (접두어로 모듈 구분, 예:
- * NOTICE_NOT_FOUND).
- */
+// 우리 오류 코드. 응답의 {@code code}에 그대로 나가고 화면이 이걸로 문구를 골라요. 모듈마다 필요한 코드를 여기에 추가해요 (접두어로 모듈 구분, 예:
+// NOTICE_NOT_FOUND)
 public enum ErrorCode {
   VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "입력값이 올바르지 않아요"),
   INVALID_CURSOR(HttpStatus.BAD_REQUEST, "목록 위치(cursor)가 올바르지 않아요. 처음부터 다시 받아 주세요"),
@@ -16,8 +14,10 @@ public enum ErrorCode {
   NOT_FOUND(HttpStatus.NOT_FOUND, "대상을 찾을 수 없어요"),
   METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "이 주소에서 지원하지 않는 요청 방식이에요"),
   UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 본문 형식이에요"),
-  /** 위 코드에 없는 그 밖의 4xx 표준 오류 (예: 406). 응답 status는 실제 상태 코드예요. */
+
+  // 위 코드에 없는 그 밖의 4xx 표준 오류 (예: 406). 응답 status는 실제 상태 코드예요
   REQUEST_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "처리할 수 없는 요청이에요"),
+
   CONFLICT(HttpStatus.CONFLICT, "이미 처리된 요청과 겹쳐요"),
   RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 잦아요. 잠시 뒤에 다시 해 주세요"),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 났어요"),
@@ -25,6 +25,7 @@ public enum ErrorCode {
 
   // notice
   NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없어요"),
+
   NOTICE_COLLECTOR_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "수집기에 연결하지 못했어요. 잠시 뒤에 다시 해 주세요"),
   NOTICE_REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "제보를 찾을 수 없어요"),
   NOTICE_REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "검수 항목을 찾을 수 없어요"),
@@ -42,15 +43,18 @@ public enum ErrorCode {
 
   // user
   UNSUPPORTED_SOCIAL_PROVIDER(HttpStatus.BAD_REQUEST, "지원하지 않는 소셜 로그인이에요"),
+
   INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "로그인이 만료됐어요. 다시 로그인해 주세요"),
   WITHDRAWAL_PROVIDER_NOT_LINKED(HttpStatus.BAD_REQUEST, "연결되지 않은 소셜 계정이에요"),
   WITHDRAWAL_TICKET_INVALID(HttpStatus.BAD_REQUEST, "탈퇴 요청이 만료됐어요. 다시 시도해 주세요"),
   WITHDRAWAL_ACCOUNT_MISMATCH(HttpStatus.BAD_REQUEST, "탈퇴하려는 계정과 다시 로그인한 계정이 달라요"),
-  /** 관리자는 일반 회원으로 바뀐 뒤에 탈퇴해요 (2026-11-16 보안 감사 L-9) */
-  WITHDRAWAL_ADMIN_NOT_ALLOWED(
-      HttpStatus.CONFLICT, "관리자는 일반 회원으로 바뀐 뒤에 탈퇴할 수 있어요. 최상위 관리자는 먼저 다른 관리자에게 넘겨 주세요"),
-  /** 가입 필수 동의 전에는 회원 기능을 쓸 수 없어요 (2026-11-16 보안 감사 L-2) */
+
+  // 관리자는 일반 회원으로 바뀐 뒤에 탈퇴해요 (2026-11-16 보안 감사 L-9)
+  WITHDRAWAL_ADMIN_NOT_ALLOWED(HttpStatus.CONFLICT, "관리자는 일반 회원으로 바뀐 뒤에 탈퇴할 수 있어요. 최상위 관리자는 먼저 다른 관리자에게 넘겨 주세요"),
+
+  // 가입 필수 동의 전에는 회원 기능을 쓸 수 없어요 (2026-11-16 보안 감사 L-2)
   TERMS_NOT_AGREED(HttpStatus.FORBIDDEN, "서비스 이용약관과 개인정보 수집·이용에 동의해야 쓸 수 있어요"),
+
   FAVORITE_TARGET_NOT_FOUND(HttpStatus.NOT_FOUND, "관심으로 저장할 공고·정책을 찾을 수 없어요"),
   FAVORITE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "관심 공고는 200개까지 저장할 수 있어요"),
   PREPARATION_NOT_FOUND(HttpStatus.NOT_FOUND, "준비 기록을 찾을 수 없어요"),
@@ -69,16 +73,19 @@ public enum ErrorCode {
 
   // notification
   PUSH_NOT_CONFIGURED(HttpStatus.SERVICE_UNAVAILABLE, "웹 푸시 알림을 아직 쓸 수 없어요"),
+
   PUSH_SUBSCRIPTION_NOT_FOUND(HttpStatus.NOT_FOUND, "등록된 기기를 찾을 수 없어요"),
   NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없어요"),
 
   // eligibility
   CRITERIA_NOT_FOUND(HttpStatus.NOT_FOUND, "그 연도의 판정 기준값이 아직 없어요"),
+
   ELIGIBILITY_FIELD_MISMATCH(HttpStatus.BAD_REQUEST, "판정하려는 분야와 판정 틀의 분야(schema)가 달라요"),
   ELIGIBILITY_INVALID_FRAME(HttpStatus.BAD_REQUEST, "판정 틀 형식이 올바르지 않아요"),
 
   // chat
   CHAT_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "메시지를 찾을 수 없어요"),
+
   CHAT_INVALID_CONTENT(HttpStatus.BAD_REQUEST, "메시지는 1~500자로 써 주세요"),
   CHAT_PERSONAL_INFO(HttpStatus.BAD_REQUEST, "휴대폰 번호·주민등록번호는 채팅에 올릴 수 없어요"),
   CHAT_REPLY_DEPTH(HttpStatus.BAD_REQUEST, "답장에는 답장할 수 없어요"),
@@ -102,12 +109,12 @@ public enum ErrorCode {
     return status;
   }
 
-  /** 응답의 title. */
+  // 응답의 title
   public String message() {
     return message;
   }
 
-  /** 응답의 type. 예: VALIDATION_FAILED → https://mujuthaek.kr/problems/validation-failed */
+  // 응답의 type. 예: VALIDATION_FAILED → https://mujuthaek.kr/problems/validation-failed
   public String type() {
     return TYPE_BASE + name().toLowerCase(Locale.ROOT).replace('_', '-');
   }

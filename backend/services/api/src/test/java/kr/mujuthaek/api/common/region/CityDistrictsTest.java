@@ -2,46 +2,44 @@ package kr.mujuthaek.api.common.region;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 
-/** 일반구가 있는 시 목록이 법정동코드표(빌드 리소스 common/regions)와 맞는지, 시·구 판정이 맞는지. */
+// 일반구가 있는 시 목록이 법정동코드표(빌드 리소스 common/regions)와 맞는지, 시·구 판정이 맞는지
 class CityDistrictsTest {
 
   @Test
   void theCityListMatchesTheLegalDongCodeTable() throws Exception {
     // 지금 있는 시군구 중, 같은 앞 4자리의 지금 있는 시군구가 「그 시 이름 + 구 이름」인 시만 일반구가 있는 시예요(영동군 다음 증평군은 아님)
     Map<String, String> sigungu = new HashMap<>();
+
     try (var in = getClass().getResourceAsStream("/common/regions/legal_dong_20260929.csv");
         var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
       reader.readLine();
+
       for (String line; (line = reader.readLine()) != null; ) {
         String[] cells = line.split(",");
-        if (cells.length >= 3
-            && "존재".equals(cells[2].strip())
-            && cells[0].endsWith("00000")
-            && !cells[0].startsWith("000", 2)) {
+
+        if (cells.length >= 3 && "존재".equals(cells[2].strip()) && cells[0].endsWith("00000") && !cells[0].startsWith("000", 2)) {
           sigungu.put(cells[0].substring(0, 5), cells[1].strip());
         }
       }
     }
+
     Set<String> cities = new TreeSet<>();
-    sigungu.forEach(
-        (code, name) -> {
-          if (code.charAt(4) != '0') {
-            String city = code.substring(0, 4) + "0";
-            String cityName = sigungu.get(city);
-            if (cityName != null && name.startsWith(cityName + " ")) {
-              cities.add(city);
-            }
+    sigungu.forEach((code, name) -> {
+        if (code.charAt(4) != '0') {
+          String city = code.substring(0, 4) + "0";
+          String cityName = sigungu.get(city);
+
+          if (cityName != null && name.startsWith(cityName + " ")) {
+            cities.add(city);
           }
-        });
+        }
+    });
+
     assertThat(cities).isEqualTo(new TreeSet<>(CityDistricts.CITIES));
   }
 

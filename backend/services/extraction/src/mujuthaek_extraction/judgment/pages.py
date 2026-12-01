@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 PAGE_MARK = re.compile(r"^--- (\d+)쪽(?: 왼쪽| 오른쪽)? ---$", re.M)
+
 # 첨부 경계(「=== 첨부 …」)와 원문 끝의 그림 판독 묶음(「=== 그림 판독 …」, image_reading.py): 그 뒤 근거는 앞 PDF 쪽이 아님(리뷰 2026-10-22)
 FILE_MARK = re.compile(r"^=== (?:첨부|그림 판독) .* ===$", re.M)
 ATTACHMENT_MARK = re.compile(r"^=== 첨부 (.*) ===$", re.M)  # 첨부 머리(이름). 엑셀 머리는 「첨부 엑셀 이름」
@@ -20,23 +21,33 @@ ATTACHMENT_MARK = re.compile(r"^=== 첨부 (.*) ===$", re.M)  # 첨부 머리(�
 def evidence_pages(candidate: dict[str, Any], texts: dict[str, str]) -> dict[str, int]:
     """근거 ID → 쪽 번호. 쪽을 정할 수 없는 근거는 넣지 않습니다."""
     marks: dict[str, tuple[list[int], list[int], list[int]]] = {}
+
     for source_id, text in texts.items():
         found = [(m.start(), int(m.group(1))) for m in PAGE_MARK.finditer(text)]
         files = [m.start() for m in FILE_MARK.finditer(text)]
         marks[source_id] = ([p for p, _ in found], [n for _, n in found], files)
+
     pages: dict[str, int] = {}
+
     for evidence in candidate.get("evidence") or []:
         locator = evidence.get("locator") or {}
+
         if locator.get("kind") != "TEXT_RANGE" or evidence.get("sourceId") not in marks:
             continue
+
         positions, numbers, files = marks[evidence["sourceId"]]
         at = bisect.bisect_right(positions, locator.get("start", -1)) - 1
+
         if at < 0:
             continue
+
         boundary = bisect.bisect_right(files, locator["start"]) - 1
+
         if boundary >= 0 and files[boundary] > positions[at]:
             continue  # 쪽 표시 뒤에 다른 첨부가 시작됨
+
         pages[evidence["id"]] = numbers[at]
+
     return pages
 
 
@@ -49,17 +60,24 @@ def page_documents(candidate: dict[str, Any], pages: dict[str, int], text: str, 
     marks = [(m.start(), m.group(1)) for m in ATTACHMENT_MARK.finditer(text) if not m.group(1).startswith("엑셀 ")]
     starts = [at for at, _ in marks]
     out: dict[str, str] = {}
+
     for evidence in candidate.get("evidence") or []:
         locator = evidence.get("locator") or {}
+
         if evidence.get("id") not in pages or evidence.get("sourceId") != source_id or locator.get("kind") != "TEXT_RANGE":
             continue
+
         at = bisect.bisect_right(starts, locator.get("start", -1)) - 1
+
         if at < 0:
             if len(pdfs) == 1 and not marks:
                 out[evidence["id"]] = pdfs[0][0]
+
             continue
+
         if at < len(pdfs) and pdfs[at][1] == marks[at][1]:
             out[evidence["id"]] = pdfs[at][0]
+
     return out
 
 
@@ -68,16 +86,21 @@ def attach_locator_pages(candidate: dict[str, Any], pages: dict[str, int], sourc
     쪽 표시가 있는 PDF 글자 원문(source_id) 근거만 받고, 쪽을 정하지 못한 근거(그림 판독 묶음 안·첨부 머리말)와
     다른 원문(수집 글자·호별 표) 근거는 쪽 칸을 넣지 않습니다. 인쇄된 쪽 번호는 알 수 없어 넣지 않습니다.
     documents(page_documents)에 있는 근거는 그 쪽이 어느 첨부 PDF의 쪽인지(pageDocumentId)도 싣습니다."""
+
     for evidence in candidate.get("evidence") or []:
         locator = evidence.get("locator") or {}
+
         if locator.get("kind") != "TEXT_RANGE" or evidence.get("sourceId") != source_id:
             continue
+
         page = pages.get(evidence.get("id"))
         document = (documents or {}).get(evidence.get("id"))
+
         if page is None:
             locator.pop("page", None)  # 예전 값이 남아 다른 쪽을 가리키지 않게 합니다
         else:
             locator["page"] = page
+
         if page is None or document is None:
             locator.pop("pageDocumentId", None)
         else:
@@ -89,11 +112,14 @@ def quote_pages(candidate: dict[str, Any], pages: dict[str, int]) -> dict[str, i
     out: dict[str, int] = {}
     items = [*(candidate.get("eligibility") or []), *(candidate.get("selectionRules") or [])]
     items += [e for item in candidate.get("eligibility") or [] for e in item.get("exceptions") or []]
+
     for item in items:
         text = item.get("originalText")
         found = [pages[e] for e in item.get("evidenceIds") or [] if e in pages]
+
         if text and found and text not in out:
             out[text] = min(found)
+
     return out
 
 
@@ -103,16 +129,20 @@ def fill_pages(frame: dict[str, Any], by_quote: dict[str, int]) -> None:
     def visit(node: dict[str, Any]) -> None:
         if node.get("page") is None and node.get("quote") in by_quote:
             node["page"] = by_quote[node["quote"]]
+
         for option in node.get("options") or []:
             for inner in option["criteria"]:
                 visit(inner)
+
         for inner in node.get("criteria") or []:
             visit(inner)
 
     for criterion in frame.get("common") or []:
         visit(criterion)
+
     for group in frame.get("groups") or []:
         for criterion in group["criteria"]:
             visit(criterion)
+
     for entry in [*(frame.get("preferences") or []), *(frame.get("notes") or [])]:
         visit(entry)

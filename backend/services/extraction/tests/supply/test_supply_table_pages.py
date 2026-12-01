@@ -29,7 +29,7 @@ def table(block_id, columns, rows, cells):
 
 
 def sale_table_pages():
-    # 2쪽: 열 제목이 모두 표 위 큰 제목, 첫 행이 공고 설명 한 칸, 둘째 행이 머리. 본문 빈 칸이 설명 칸(0번)과 같은 병합 번호를 받음.
+    # 2쪽: 열 제목이 모두 표 위 큰 제목, 첫 행이 공고 설명 한 칸, 둘째 행이 머리. 본문 빈 칸이 설명 칸(0번)과 같은 병합 번호를 받음
     # 맨 오른쪽 열은 어디에도 글자가 없음. 3쪽: 머리 없이 이어지고 맨 왼쪽에 빈 열이 하나 더 있음
     page2 = table(
         "2-2",
@@ -49,6 +49,7 @@ def sale_table_pages():
         [["", "", "", "", "마이너스옵션", "321,050,000", "10,000,000"], ["", "", "", "3층", "기본형", "358,700,000", "10,000,000"]],
         [[0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 7, 8, 9, 10]],
     )
+
     return material((2, [page2]), (3, [page3]))
 
 
@@ -108,7 +109,7 @@ def test_narrower_next_page_line_is_not_padded_into_a_continuation():
 
 
 def test_zero_price_cell_is_no_plan_and_two_housing_type_cells_are_joined():
-    # 실측 LH 대구경북 엑셀: 무보증월세여부 N 행의 무보증전환임대료 「0」은 그 안이 없는 행(월임대료 0원으로 게시되면 틀린 값).
+    # 실측 LH 대구경북 엑셀: 무보증월세여부 N 행의 무보증전환임대료 「0」은 그 안이 없는 행(월임대료 0원으로 게시되면 틀린 값)
     # 실측 대전대동2: 주택형 칸 「059.8900A」와 타입 칸 「59A」를 둘 다 주택형으로 답하면 이어 써야 코드의 면적(59.89)이 남음
     rows = (("주택형", "타입", "보증금", "무보증전환임대료"), ("059.8900A", "59A", "8,831,000", "0"))
     table = st.Table("엑셀1", 0, "", rows[0], rows[1:], None)
@@ -142,6 +143,7 @@ def unit_list(rows):
             }
         ]
     }
+
     return st.build_part([table], mapping, "pdf-text")
 
 
@@ -158,6 +160,7 @@ def test_address_cells_become_one_location_per_address_and_split_same_unit_numbe
         ("loc-addr1", "경상북도 경산시 경안로 261-1", "BUILDING"),
         ("loc-addr2", "대구광역시 북구 대학로 1", "BUILDING"),
     ]
+
     # 호 번호가 같아도 주소가 다르면 다른 호실입니다
     assert [(g["unitLabel"], g["locationId"]) for g in part["supplyGroups"]] == [("201", "loc-addr1"), ("202", "loc-addr1"), ("201", "loc-addr2")]
 
@@ -203,6 +206,7 @@ def named_unit_list(rows):
     table = st.Table("엑셀1", 0, "", header, rows, None)
     columns = [column(1, "ADDRESS"), column(2, "UNIT"), column(3, "COMPLEX"), column(4, "PRICE", "DEPOSIT")]
     mapping = {"tables": [{"table": "엑셀1", "role": "SUPPLY", "rowUnit": "HOUSING_UNIT", "complex": None, "columns": columns}]}
+
     return st.build_part([table], mapping, "pdf-text")
 
 
@@ -258,7 +262,7 @@ def test_complex_name_shared_by_two_addresses_is_not_merged():
 
 
 def test_structure_supply_counts_are_kept_beside_price_only_code_groups():
-    # 실측 LH 대전대동2: 코드는 층별 분양가 표만 옮겨 수량이 없고, 주택형별 공급 호수는 구조 호출이 원문에서 뽑음.
+    # 실측 LH 대전대동2: 코드는 층별 분양가 표만 옮겨 수량이 없고, 주택형별 공급 호수는 구조 호출이 원문에서 뽑음
     # 구조 호출 묶음의 금액이 코드가 옮긴 금액과 같으면 겹치므로 뺍니다
     tables = st.candidates(sale_table_pages())
     table_part = st.build_part(tables, MAPPING, "pdf-text")

@@ -35,8 +35,10 @@ class SlowModel:
         with self.lock:
             self.active += 1
             self.most = max(self.most, self.active)
+
         try:
             time.sleep(self.delay)
+
             return self.inner.complete(request)
         finally:
             with self.lock:
@@ -60,6 +62,7 @@ def timed_run(script, parallel, **kwargs):
     model = SlowModel(script, **kwargs)
     start = time.perf_counter()
     result = run_extraction(RULES, material(), model, parallel=parallel, sleep=lambda seconds: None)
+
     return result, model, time.perf_counter() - start
 
 
@@ -96,6 +99,7 @@ def test_retries_repairs_and_truncation_behave_the_same_in_parallel():
 
     def script():
         cut = ModelResponse('{"quotes": [', "m", StopReason.MAX_TOKENS)
+
         return good | {
             names[1]: ["{잘못된 JSON", *good[names[1]]],  # 형식 재요청
             names[2]: [ModelError("HTTP 503", transient=True), *good[names[2]]],  # 일시 오류 재시도
@@ -122,9 +126,11 @@ def test_unexpected_error_in_a_parallel_call_is_raised():
         def complete(self, request):
             if request.call_name == call_names()[2]:
                 raise RuntimeError("결함")
+
             return super().complete(request)
 
     model = Boom(script_for(example("housing")), delay=0)
+
     with pytest.raises(RuntimeError, match="결함"):
         run_extraction(RULES, material(), model, parallel=4)
 
@@ -138,6 +144,7 @@ def test_pipeline_outcome_is_the_same_with_parallel_calls():
 
         models = NoticeModels(RecordedModel(answers(), "local"), None, names={"primary": "local"})
         clock = lambda: datetime(2026, 10, 15, tzinfo=UTC)  # noqa: E731
+
         return process(
             raw_event(),
             models=models,
@@ -171,7 +178,9 @@ def test_concurrent_calls_cannot_jointly_exceed_the_limit():
         def complete(self, request):
             with lock:
                 entered.append(1)
+
             time.sleep(0.2)
+
             # 최악에 가까운 실제 사용량 (입력 전부 캐시 쓰기 + 출력 한도 전부)
             return ModelResponse("{}", "gpt-6-luna", StopReason.END, input_tokens=4001, cache_write_tokens=4001, output_tokens=8_000)
 
@@ -180,16 +189,20 @@ def test_concurrent_calls_cannot_jointly_exceed_the_limit():
 
     def call():
         start.wait()
+
         try:
             model.complete(REQUEST)
         except ModelError as error:
             refused.append(error.code)
 
     threads = [threading.Thread(target=call) for _ in range(20)]
+
     for t in threads:
         t.start()
+
     for t in threads:
         t.join(10)
+
     assert len(entered) == 3 and refused == ["BUDGET"] * 17  # 확인만 하고 잡아 두지 않으면 20개가 모두 나갑니다
     assert budget.spent_usd <= budget.limit_usd and len(budget.calls) == 3
 
@@ -205,11 +218,15 @@ def test_released_and_billed_failures_settle_reservations():
             raise ModelError("실패", transient=True, maybe_billed=self.billed)
 
     budget = Budget("gpt-6-luna", limit_usd=worst * 2.5)
+
     with pytest.raises(ModelError):
         BudgetedModel(Fails(False), budget).complete(REQUEST)
+
     assert budget.spent_usd == 0 and budget.allow(REQUEST)  # 청구되지 않은 실패는 잡아 둔 것을 풉니다
+
     with pytest.raises(ModelError):
         BudgetedModel(Fails(True), budget).complete(REQUEST)
+
     assert budget.spent_usd == pytest.approx(worst) and budget.calls == [pytest.approx(worst)]
 
 
@@ -221,14 +238,18 @@ def test_recorded_model_hands_out_each_answer_once_across_threads():
     def take():
         for _ in range(50):
             text = model.complete(request).raw_text
+
             with lock:
                 got.append(text)
 
     threads = [threading.Thread(target=take) for _ in range(4)]
+
     for t in threads:
         t.start()
+
     for t in threads:
         t.join(10)
+
     assert sorted(got, key=int) == [str(i) for i in range(200)] and len(model.requests) == 200
 
 
@@ -252,6 +273,7 @@ class ArrivalModel(SlowModel):
     def complete(self, request):
         with self.lock:
             self.arrived.append(request.call_name)
+
         return super().complete(request)
 
 
@@ -265,8 +287,10 @@ class LaunchClock:
     def __call__(self, seconds):
         expected = 2 + len(self.waits)  # 구조 호출 + 지금까지 내보낸 섹션 호출
         deadline = time.monotonic() + 5
+
         while len(self.model.arrived) < expected and time.monotonic() < deadline:
             time.sleep(0.001)
+
         with self.model.lock:
             self.waits.append((seconds, list(self.model.arrived)))
 
@@ -275,16 +299,20 @@ def staggered_run(stagger, parallel=4):
     model = ArrivalModel(script_for(example("housing")), delay=0.2)
     clock = LaunchClock(model)
     result = run_extraction(RULES, material(), model, parallel=parallel, stagger=stagger, sleep=clock)
+
     return result, model, clock
 
 
 def test_section_calls_are_launched_one_stagger_apart_in_call_order():
     names = call_names()
     result, model, clock = staggered_run(1.5)
+
     # 섹션 호출 사이마다 한 번씩 1.5초를 기다리고, 기다릴 때마다 앞 호출까지만 나가 있습니다(호출 순서대로)
     assert [seconds for seconds, _ in clock.waits] == [1.5] * (len(names) - 2)
+
     for number, (_, started) in enumerate(clock.waits, start=2):
         assert started == names[:number]
+
     assert model.arrived == names
     assert model.most == min(4, len(names) - 1)  # 응답을 기다리지 않고 내보내므로 여전히 함께 처리됩니다
     same_run(result, staggered_run(0)[0])  # 간격이 있어도 결과는 같습니다

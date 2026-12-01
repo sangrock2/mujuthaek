@@ -2,13 +2,12 @@ package kr.mujuthaek.api.area.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Duration;
-import java.time.LocalDate;
+import java.time.*;
 import kr.mujuthaek.api.area.AreaTestDatabase;
-import kr.mujuthaek.api.area.domain.AreaLoadRequest;
-import kr.mujuthaek.api.area.domain.AreaSource;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import kr.mujuthaek.api.area.domain.*;
+import kr.mujuthaek.api.area.domain.enums.AreaSource;
+import kr.mujuthaek.api.area.domain.model.AreaLoadRequest;
+import org.junit.jupiter.api.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class AreaLoadQueueTest {
@@ -39,6 +38,7 @@ class AreaLoadQueueTest {
   @Test
   void release_waitsBeforeTryingAgain_thenFailsAfterMaxAttempts() {
     queue.request(request("11", "a"));
+
     var job = queue.claimNext().orElseThrow();
 
     assertThat(queue.release(job.runId(), job.attempts(), "S3 끊김", Duration.ofMinutes(1))).isTrue();
@@ -46,6 +46,7 @@ class AreaLoadQueueTest {
     assertThat(queue.claimNext()).as("1분 뒤에 다시 꺼내요").isEmpty();
 
     jdbc.update("update area.load_runs set next_attempt_at = now(), attempts = 2");
+
     var last = queue.claimNext().orElseThrow();
     assertThat(last.attempts()).isEqualTo(AreaLoadQueue.MAX_ATTEMPTS);
     assertThat(queue.release(last.runId(), last.attempts(), "S3 끊김", Duration.ZERO)).isFalse();
@@ -61,31 +62,33 @@ class AreaLoadQueueTest {
     queue.claimNext();
     queue.claimNext();
     jdbc.update("update area.load_runs set attempts = 3 where load_scope = '26'");
+
     jdbc.update(
         "insert into area.load_runs (source, load_scope, file_key, file_sha256, data_date, status)"
             + " values ('ADDRESS_ENTRANCE', '27', 'k', ?, date '2026-09-30', 'SUCCEEDED')",
-        "c".repeat(64));
+        "c".repeat(64)
+    );
 
     var recovered = queue.recoverStale("api가 멈췄어요");
 
     assertThat(recovered).hasSize(3);
+
     assertThat(
-            jdbc.queryForObject(
-                "select string_agg(load_scope || ':' || status, ',' order by load_scope, status)"
-                    + " from area.load_runs",
-                String.class))
-        .isEqualTo("11:FAILED,11:PENDING,26:FAILED,27:FAILED,27:SUCCEEDED");
+        jdbc.queryForObject(
+            "select string_agg(load_scope || ':' || status, ',' order by load_scope, status)"
+                + " from area.load_runs",
+            String.class
+        )
+    ).isEqualTo("11:FAILED,11:PENDING,26:FAILED,27:FAILED,27:SUCCEEDED");
+
     assertThat(
-            jdbc.queryForObject(
-                "select attempts from area.load_runs where load_scope = '11' and status = 'PENDING'",
-                Integer.class))
-        .as("다시 넣어도 횟수는 이어서 세요")
+        jdbc.queryForObject("select attempts from area.load_runs where load_scope = '11' and status = 'PENDING'", Integer.class)
+    ).as("다시 넣어도 횟수는 이어서 세요")
         .isEqualTo(1);
   }
 
   private String status(AreaLoadQueue.Claimed job) {
-    return jdbc.queryForObject(
-        "select status from area.load_runs where id = ?", String.class, job.runId());
+    return jdbc.queryForObject("select status from area.load_runs where id = ?", String.class, job.runId());
   }
 
   private static AreaLoadRequest request(String scope, String sha) {
@@ -95,6 +98,7 @@ class AreaLoadQueueTest {
         "area/ADDRESS_ENTRANCE/2026-09-30/" + scope + ".txt",
         sha.repeat(64),
         LocalDate.of(2026, 9, 30),
-        false);
+        false
+    );
   }
 }

@@ -42,9 +42,11 @@ class RawResponse:
 
 def redact(text: str, secret: str) -> str:
     """메시지에 들어간 인증키(원래 값과 주소에 넣은 값)를 지워요."""
+
     for value in {secret, urllib.parse.quote(secret, safe=""), urllib.parse.quote_plus(secret)}:
         if value:
             text = text.replace(value, "***")
+
     return text
 
 
@@ -53,6 +55,7 @@ def fetch_json(client: Fetcher, api: str, url: str, service_key: str, params: di
     차단(403·429·robots)은 BlockedError, 연결 오류는 httpx.HTTPError, JSON이 아니면 NotJson."""
     full_url = f"{url}?{urllib.parse.urlencode({'serviceKey': service_key, **params})}"
     text = ""
+
     for _ in range(EMPTY_RETRIES):
         try:
             text = client.text(full_url)
@@ -60,14 +63,17 @@ def fetch_json(client: Fetcher, api: str, url: str, service_key: str, params: di
             raise BlockedError(redact(str(error), service_key)) from None
         except httpx.HTTPError as error:
             raise httpx.HTTPError(redact(str(error), service_key)) from None
+
         if text.strip():
             break
     else:
         raise httpx.HTTPError(f"빈 응답이 {EMPTY_RETRIES}번 왔어요: {url}")
+
     try:
         body = json.loads(text)
     except ValueError:
         raise NotJson(f"JSON이 아닌 응답이 왔어요 (인증키·활용신청 확인): {url} {redact(text[:200], service_key)}") from None
+
     return RawResponse(
         api=api,
         url=url,
@@ -98,7 +104,10 @@ class PublicDataClient(PoliteClient):
     def _wait(self, host: str) -> None:
         if host not in self.api_hosts:
             super()._wait(host)
+
             return
+
         elapsed = time.time() - self._last_request.get(host, 0.0)
+
         if elapsed < API_DELAY_SECONDS:
             self._sleep(API_DELAY_SECONDS - elapsed)

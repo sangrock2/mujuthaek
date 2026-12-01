@@ -5,9 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import kr.mujuthaek.api.eligibility.MigrationDeposits;
+import kr.mujuthaek.api.eligibility.rule.enums.DepositRegion;
 import org.junit.jupiter.api.Test;
 
-/** 청약 예치기준금액 (주택공급에 관한 규칙 별표 2): 지역 열 고르기와 면적 칸 고르기. 값은 마이그레이션에 넣은 그대로예요. */
+// 청약 예치기준금액 (주택공급에 관한 규칙 별표 2): 지역 열 고르기와 면적 칸 고르기. 값은 마이그레이션에 넣은 그대로예요
 class SubscriptionDepositsTest {
 
   private static final LocalDate DAY = LocalDate.of(2026, 10, 16);
@@ -36,8 +37,7 @@ class SubscriptionDepositsTest {
 
   @Test
   void beforeTheTableTookEffectThereIsNoAmount() {
-    assertThat(TABLE.find(LocalDate.of(2019, 10, 31), DepositRegion.OTHER, BigDecimal.TEN))
-        .isEmpty();
+    assertThat(TABLE.find(LocalDate.of(2019, 10, 31), DepositRegion.OTHER, BigDecimal.TEN)).isEmpty();
   }
 
   @Test

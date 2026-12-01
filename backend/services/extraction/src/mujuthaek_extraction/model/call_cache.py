@@ -31,6 +31,7 @@ from mujuthaek_extraction.model.base import ExtractionModel, ModelRequest, Model
 
 log = logging.getLogger(__name__)
 FORMAT = 1  # 저장 형식·열쇠 규칙을 바꾸면 올립니다(옛 행은 열쇠가 달라 쓰이지 않음)
+
 # 제공자 응답을 다듬는 코드(엄격 형식 null 걷기·공유 형식 칸 거르기). 고치면 같은 요청이라도 옛 응답을 쓰지 않게 열쇠에 넣습니다
 _RESPONSE_CODE = ("openai_responses.py", "local_ai.py", "strict_schema.py", "base.py")
 
@@ -39,9 +40,11 @@ _RESPONSE_CODE = ("openai_responses.py", "local_ai.py", "strict_schema.py", "bas
 def response_code_hash() -> str:
     folder = Path(__file__).resolve().parent
     digest = hashlib.sha256()
+
     for name in _RESPONSE_CODE:
         # 줄바꿈 방식(체크아웃 설정에 따른 CRLF·LF)만 다른 같은 코드는 같은 해시로 봅니다
         digest.update(name.encode() + b"\0" + (folder / name).read_bytes().replace(b"\r\n", b"\n"))
+
     return digest.hexdigest()
 
 
@@ -65,6 +68,7 @@ def request_fingerprint(request: ModelRequest) -> dict[str, Any]:
         ],
         **({"parallelTools": True} if request.parallel_tools else {}),
     }
+
     return {
         **({"toolUse": tools} if request.tools or request.turns else {}),
         "callName": request.call_name,
@@ -85,14 +89,18 @@ def cache_key(request: ModelRequest, identity: dict[str, Any]) -> str:
 
 def reusable(request: ModelRequest, response: ModelResponse) -> bool:
     """다시 써도 되는 응답인지: 정상 종료 + JSON 객체 + 그 호출의 출력 형식 통과."""
+
     if response.stop_reason is not StopReason.END or response.cache_hit or response.tool_calls:
         return False
+
     try:
         value = json.loads(response.raw_text)
     except ValueError:
         return False
+
     if not isinstance(value, dict):
         return False
+
     return not any(True for _ in Draft202012Validator(request.output_schema, format_checker=FormatChecker()).iter_errors(value))
 
 
@@ -111,6 +119,7 @@ def to_record(response: ModelResponse) -> dict[str, Any]:
 
 def hit_response(record: dict[str, Any]) -> ModelResponse:
     """저장한 응답을 다시 쓸 때: 글자·모델·종료 사유는 그대로, 이번 사용량(토큰·비용)은 0."""
+
     return ModelResponse(
         raw_text=record["rawText"],
         model_id=record["modelId"],
@@ -144,6 +153,7 @@ class MemoryCallCache:
     def get(self, key: str) -> dict[str, Any] | None:
         with self._lock:
             row = self.rows.get(key)
+
             return dict(row["response"]) if row else None
 
     def put(self, key: str, model: str, call_name: str, response: dict[str, Any], usage: dict[str, Any] | None) -> None:
@@ -152,10 +162,13 @@ class MemoryCallCache:
 
     def purge(self, older_than_days: int) -> int:
         limit = self._clock() - older_than_days * 86_400
+
         with self._lock:
             old = [key for key, row in self.rows.items() if row["createdAt"] < limit]
+
             for key in old:
                 del self.rows[key]
+
         return len(old)
 
 
@@ -174,8 +187,10 @@ class FileCallCache:
 
     def get(self, key: str) -> dict[str, Any] | None:
         path = self._path(key)
+
         if not path.exists():
             return None
+
         try:
             return dict(json.loads(path.read_text(encoding="utf-8"))["response"])
         except (OSError, ValueError, KeyError):
@@ -183,6 +198,7 @@ class FileCallCache:
 
     def put(self, key: str, model: str, call_name: str, response: dict[str, Any], usage: dict[str, Any] | None) -> None:
         row = {"model": model, "callName": call_name, "response": dict(response), "usage": usage, "createdAt": self._clock()}
+
         with self._lock:
             if not self._path(key).exists():
                 self._path(key).write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
@@ -190,8 +206,10 @@ class FileCallCache:
     def purge(self, older_than_days: int) -> int:
         limit = self._clock() - older_than_days * 86_400
         old = [p for p in self.folder.glob("*.json") if json.loads(p.read_text(encoding="utf-8")).get("createdAt", 0) < limit]
+
         for path in old:
             path.unlink(missing_ok=True)
+
         return len(old)
 
 
@@ -232,17 +250,22 @@ class CachedModel:
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         key = cache_key(request, self.identity(request))
+
         try:
             stored = self.cache.get(key)
         except Exception as error:  # 저장소 장애는 추출을 멈추지 않습니다
             log.warning("호출 캐시를 읽지 못해 실제로 호출합니다", extra={"call": request.call_name, "error": type(error).__name__})
             stored = None
+
         if stored is not None:
             return hit_response(stored)
+
         response = self.model.complete(request)
+
         if reusable(request, response):
             try:
                 self.cache.put(key, self.label, request.call_name, to_record(response), response.usage)
             except Exception as error:
                 log.warning("호출 캐시에 저장하지 못했습니다", extra={"call": request.call_name, "error": type(error).__name__})
+
         return response

@@ -28,21 +28,27 @@ function hide() {
   } catch {
     // 저장하지 못해도 이번 화면에서는 닫아요
   }
+
   window.dispatchEvent(new Event(EVENT));
 }
 
-/**
- * 목업(시연) 모드에서만 화면 맨 위에 「예시 데이터로 보여 주는 시연 화면」이라고 알려요. 실제 API 모드에서는 아무것도 그리지 않아요.
- * 닫으면 이 탭에서는 다시 보이지 않아요(sessionStorage). 서버 렌더와 첫 화면은 보이는 상태라 자리가 밀리지 않아요
- */
+// 목업(시연) 모드에서만 화면 맨 위에 「예시 데이터로 보여 주는 시연 화면」이라고 알려요. 실제 API 모드에서는 아무것도 그리지 않아요
+// 닫으면 이 탭에서는 다시 보이지 않아요(sessionStorage). 서버 렌더와 첫 화면은 보이는 상태라 자리가 밀리지 않아요
 export function DemoNotice() {
-  if (!USE_MOCKS) return null;
+  if (!USE_MOCKS) {
+    return null;
+  }
+
   return <DemoNoticeBar />;
 }
 
 function DemoNoticeBar() {
   const hidden = useSyncExternalStore(subscribe, readHidden, () => false);
-  if (hidden) return null;
+
+  if (hidden) {
+    return null;
+  }
+
   return (
     <div
       role="note"

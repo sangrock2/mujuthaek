@@ -34,8 +34,10 @@ FILE_EXT = re.compile(r"\.(?:pdf|hwpx?|docx?|xlsx?|xlsm|zip)\b", re.I)  # FILE_N
 NOT_NAME_CHARS = '\\/:*?"<>|\r\n'  # FILE_NAME의 [^…]: 파일 이름에 못 쓰는 글자
 DOWNLOAD_HREF = re.compile(r"download|filedown|file_down|atchfile|attach|fileid|getfile|fn_?down", re.I)
 VIEWER = re.compile(r"미리\s*보기|바로\s*보기|뷰어|viewer|preview", re.I)
+
 # (?<!\s): 공백 덩어리 가운데서는 시작하지 않아요(결과는 같아요). 공백 수만 자짜리 title 속성에서 제곱으로 느려졌어요
 SIZE_SUFFIX = re.compile(r"(?<!\s)\s*[\[(]\s*[\d.,]+\s*(?:[KMG]?B|bytes?|byte)\s*[\])]\s*$", re.I)
+
 # 신청(변경)서, [별지 1], 수령증, 입주기업 현황 …
 FORM_FILE = re.compile(r"신청\s*(?:\([^)]*\))?\s*서|별지|서식|양식|동의서|위임장|서약서|확인서|계획서|신고서|명세서|증명|수\s*령\s*증|현\s*황")
 EMPTY_FILE = re.compile(r"^\s*(?:첨부\s*파일\s*)?없음\s*\.")  # 복지로가 '첨부 없음'을 빈 한글 파일로 올려 둔 경우 (2026-10-19 27개)
@@ -62,12 +64,17 @@ def file_name(text: str) -> str | None:
     """글자 속 첫 파일 이름 (FILE_NAME.search(text)의 글자를 strip한 것과 같아요).
     확장자를 먼저 찾고 거기서 앞으로 이름 첫 글자를 찾아요. FILE_NAME.search는 시작 글자마다 끝까지 다시 훑어서
     파일 이름 없는 긴 링크 글자(3만 자)에 몇 초씩 걸렸어요."""
+
     for ext in FILE_EXT.finditer(text):
         dot = ext.start()
+
         if dot == 0 or text[dot - 1] in NOT_NAME_CHARS:
             continue  # 확장자 바로 앞에 이름 글자가 없어요
+
         start = max(text.rfind(c, 0, dot) for c in NOT_NAME_CHARS) + 1
+
         return text[start : ext.end()].strip()
+
     return None
 
 
@@ -77,28 +84,40 @@ def file_links(html: str, page_url: str) -> list[FileRef]:
     near = NearNames()
     found: list[FileRef] = []
     seen: set[str] = set()
+
     for anchor in doc.find_all("a", href=True):
         href = anchor["href"].strip()
+
         if not href or href.startswith(("#", "mailto:", "tel:")) or href.lower().startswith("javascript"):
             continue
+
         label = SIZE_SUFFIX.sub("", text_of(anchor) or anchor.get("title") or "").strip()
+
         if VIEWER.search(label) or VIEWER.search(href):
             continue
+
         url = abs_url(page_url, href)
         path_name = urllib.parse.unquote(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1])
         name = next((n for n in map(file_name, (label, anchor.get("download") or "", path_name)) if n), None)
+
         if name is None and DOWNLOAD_HREF.search(href) and GENERIC_LABEL.match(label or ""):
             name = near.name(anchor)
+
         if name is None:
             continue  # 파일 이름이 안 보이는 다운로드 링크는 무엇인지 몰라서 받지 않아요
+
         if not (file_name(path_name) or DOWNLOAD_HREF.search(href) or FILE_NAME.fullmatch(label)):
             continue  # 글자에 파일 이름만 적힌 일반 링크 (예: 게시판 글 제목)
+
         if url in seen:
             continue
+
         seen.add(url)
         found.append(FileRef(name, url, len(found)))
+
         if len(found) >= MAX_LINKS:
             break
+
     return found
 
 
@@ -114,26 +133,34 @@ class NearNames:
     def name(self, anchor: Tag) -> str | None:
         """'충청남도 청년농업인 지원정책(pdf) - 배포.pdf [3,345,415byte] 내려받기 미리보기'처럼 바깥 칸에 적힌 파일 이름."""
         scope = self._scope(anchor)
+
         if scope is None:
             return None
+
         text = self._text(scope)
+
         return file_name(text) if text is not None else None  # 칸이 너무 크면 다른 파일 이름을 잘못 잡을 수 있어요
 
     def _scope(self, anchor: Tag) -> Tag | None:
         """anchor.find_parent(NAME_SCOPE)와 같아요. 지나간 태그마다 답을 적어 둬요."""
         walked: list[int] = []
         node, found = anchor.parent, None
+
         while node is not None:
             if id(node) in self.scopes:
                 found = self.scopes[id(node)]
                 break
+
             if node.name in NAME_SCOPE:
                 found = node
                 break
+
             walked.append(id(node))
             node = node.parent
+
         for key in walked:
             self.scopes[key] = found
+
         return found
 
     def _text(self, scope: Tag) -> str | None:
@@ -141,33 +168,41 @@ class NearNames:
         kinds = string_kinds(scope)
         texts = self.texts.setdefault(frozenset(kinds), {})
         stack = [(scope, False)]
+
         while stack:
             node, ready = stack.pop()
+
             if ready:
                 texts[id(node)] = _joined(node, kinds, texts)
             elif id(node) not in texts:
                 stack.append((node, True))
                 stack.extend((c, False) for c in node.contents if isinstance(c, Tag))
+
         return texts[id(scope)]
 
 
 def _joined(node: Tag, kinds, texts: dict[int, str | None]) -> str | None:
     parts: list[str] = []
     size = -1
+
     for child in node.contents:
         if isinstance(child, Tag):
             part = texts[id(child)]
+
             if part is None:
                 return None
         elif type(child) in kinds:
             part = " ".join(child.split())
         else:
             continue
+
         if part:
             parts.append(part)
             size += len(part) + 1
+
             if size > 300:
                 return None
+
     return " ".join(parts)
 
 
@@ -184,18 +219,23 @@ class _Page:
         index = {id(t): i for i, t in enumerate(self.tags)}
         self.parents = [index.get(id(t.parent), -1) for t in self.tags]
         self.inner = [0] * len(self.tags)
+
         for i in reversed(range(len(self.tags))):
             if self.parents[i] >= 0:
                 self.inner[self.parents[i]] += 1 + self.inner[i]
+
         self.depth = [0] * len(self.tags)  # len(list(tag.parents))
+
         for i, p in enumerate(self.parents):
             self.depth[i] = (self.depth[p] if p >= 0 else 0) + 1
+
         self.removed: set[int] = set()  # 지운 태그 번호 (안쪽도 함께 없는 셈)
         self.recount()
 
     def remove(self, i: int) -> int:
         """태그를 지운 셈 치고, 건너뛸 범위의 끝 번호를 돌려줘요. 글자 수는 recount()를 불러야 다시 세요."""
         self.removed.add(i)
+
         return i + 1 + self.inner[i]
 
     def recount(self) -> None:
@@ -205,38 +245,49 @@ class _Page:
     def alive(self) -> list[int]:
         """지운 태그와 그 안쪽을 뺀 태그 번호, 앞에서부터."""
         out, end = [], 0
+
         for i in range(len(self.tags)):
             if i < end:
                 continue
+
             if i in self.removed:
                 end = i + 1 + self.inner[i]
             else:
                 out.append(i)
+
         return out
 
     def plain_chars(self, i: int) -> tuple[int, int]:
         """(전체 글자, 링크가 아닌 글자): tags[i].get_text()와 그 안 <a>들의 get_text() 글자 수(공백 빼고)."""
         total = self._total(i)
+
         return total, total - self._link_chars()[i]
 
     def _total(self, i: int) -> int:
         kinds = string_kinds(self.tags[i])
         key = frozenset(kinds)
+
         if key not in self._sizes:
             sizes = [sum(_chars(s) for s in t.contents if type(s) in kinds) for t in self.tags]
+
             for j in reversed(range(len(self.tags))):
                 if self.parents[j] >= 0 and j not in self.removed:
                     sizes[self.parents[j]] += sizes[j]
+
             self._sizes[key] = sizes
+
         return self._sizes[key][i]
 
     def _link_chars(self) -> list[int]:
         if self._links is None:
             links = [0] * len(self.tags)
+
             for j in reversed(range(len(self.tags))):
                 if self.parents[j] >= 0 and j not in self.removed:
                     links[self.parents[j]] += links[j] + (self._total(j) if self.tags[j].name == "a" else 0)
+
             self._links = links
+
         return self._links
 
 
@@ -244,36 +295,51 @@ def main_text(html: str) -> str | None:
     """원문 화면의 본문 글자. 본문다운 곳을 못 찾으면 None (사이트 첫 화면, 스크립트로 그리는 화면 등).
     트리에서 태그를 떼어 내지 않고 지운 셈만 쳐요 (태그를 하나씩 떼면 형제가 많을 때 제곱으로 느려져요)."""
     page = _Page(soup(html))
+
     for i, tag in enumerate(page.tags):
         if tag.name in ("script", "style", "noscript", "iframe"):
             page.remove(i)
+
     page.recount()
     noise = [i for i in page.alive() if page.tags[i].name in NOISE_TAGS or NOISE_ATTR.search(_id_and_class(page.tags[i]))]
     end = 0
+
     for i in noise:  # 앞에서 지운 메뉴는 이 태그의 바깥이거나(건너뜀) 앞쪽이라, 처음 센 글자 수를 그대로 써도 같아요
         if i < end:
             continue  # 바깥이 이미 지워짐
+
         total, plain = page.plain_chars(i)
+
         if total == 0 or plain < 0.5 * total:
             end = page.remove(i)  # 링크가 대부분이면 메뉴
+
     page.recount()
     candidates = []
+
     for i in page.alive():
         if page.tags[i].name in TEXT_BLOCKS:
             total, plain = page.plain_chars(i)
+
             if total >= MIN_TEXT_CHARS and plain >= 0.7 * total:
                 candidates.append((plain, i))
+
     if not candidates:
         return None
+
     starts = [i for _, i in candidates]
     best_plain, best = max(candidates, key=lambda c: c[0])
+
     while True:  # 글자의 85% 이상을 가진 안쪽 덩어리로 내려가서 바깥 틀의 잡음을 줄여요
         inside = candidates[bisect.bisect_right(starts, best) : bisect.bisect_right(starts, best + page.inner[best])]
         inner = [(p, b) for p, b in inside if p >= 0.85 * best_plain]
+
         if not inner:
             break
+
         best_plain, best = max(inner, key=lambda c: page.depth[c[1]])
+
     text = body_text(page.tags[best], skip={id(page.tags[i]) for i in page.removed})
+
     return text[:MAX_TEXT_CHARS] if _chars(text) >= MIN_TEXT_CHARS else None
 
 
@@ -284,40 +350,54 @@ def _id_and_class(tag: Tag) -> str:
 def keywords(title: str) -> list[str]:
     """정책 이름의 핵심 단어: 두 글자 이상, 연도·흔한 단어(청년, 지원, 사업 …) 빼고."""
     words = re.findall(r"[가-힣A-Za-z]{2,}", re.sub(r"\d{2,4}\s*년", " ", title))
+
     return [w for w in dict.fromkeys(words) if w not in GENERIC_WORDS]
 
 
 def relevant(title: str, text: str) -> bool:
     """본문에 정책 이름의 핵심 단어가 절반 이상 있는지. 핵심 단어가 없는 이름이면 판단하지 않고 통과."""
     words = keywords(title)
+
     if not words:
         return True
+
     compact = re.sub(r"\s", "", text)
+
     return sum(1 for w in words if w in compact) >= (len(words) + 1) // 2
 
 
 def sniff_ext(data: bytes) -> str:
     """이름에 확장자가 없는 첨부(복지로 서식 등)는 내용 앞부분으로 형식을 알아내요."""
+
     if data.startswith(b"%PDF"):
         return "pdf"
+
     if data.startswith(b"\xd0\xcf\x11\xe0"):  # OLE 복합 문서: 한글(HWP) 또는 예전 오피스
         return "hwp" if b"H\x00W\x00P\x00" in data[:4096] or b"HWP Document" in data[:4096] else "doc"
+
     if data.startswith(b"PK"):
         head = data[:4096]
+
         if b"hwpml" in head or b"Contents/" in head or b"mimetypeapplication/hwp" in head:
             return "hwpx"
+
         if b"word/" in head:
             return "docx"
+
         if b"xl/" in head:
             return "xlsx"
+
         return "zip"
+
     return ""
 
 
 def with_ext(file: FileRef, data: bytes) -> FileRef:
     if file.ext:
         return file
+
     ext = sniff_ext(data) or urllib.parse.urlsplit(file.url).path.rsplit(".", 1)[-1].lower()
+
     return FileRef(f"{file.name}.{ext}", file.url, file.index, file.size) if re.fullmatch(r"[a-z]{2,5}", ext or "") else file
 
 
@@ -328,6 +408,7 @@ def is_form(file: FileRef) -> bool:
 def is_statute(file: FileRef) -> bool:
     """국가 법령·훈령·고시·예규·업무 편람 ('주택도시기금법(법률)(제17453호).hwp', '2015년_국민주택기금_업무_편람.pdf').
     이름에 조례가 있으면 지자체 정책 내용이라 받아요 ('… 안내 및 봉화군 공영장례 지원에 관한 조례.pdf')."""
+
     return bool(STATUTE_FILE.search(file.name)) and not ORDINANCE.search(file.name)
 
 
@@ -336,8 +417,10 @@ def origin_file_ok(file: FileRef, title: str, page_relevant: bool) -> bool:
     - 게시판 다운로드 주소이거나 한글 이름인 파일만. 사이트 공통 정적 파일('/images/…/WA2026.pdf' 접근성 인증서,
       'telephone202608.pdf' 전화번호부, 'UserGuideForeigners_ko.pdf')은 영문·숫자 이름이에요
     - 화면 본문이 정책과 관련 없으면(사이트 첫 화면 등) 파일 이름에 정책 핵심 단어가 있을 때만"""
+
     if not (DOWNLOAD_HREF.search(file.url) or HANGUL.search(file.name)):
         return False
+
     return page_relevant or relevant(title, file.name)
 
 
@@ -345,14 +428,17 @@ def explains(file: FileRef) -> bool:
     """AI 추출에 넘길 만한 첨부인지: 공고문·안내문·지침 같은 설명 문서(pdf·hwp·hwpx).
     신청서·서식·동의서·수령증, 포스터·홍보물, 명단·현황, 국가 법령·훈령·고시·업무 편람, '첨부파일없음' 빈 파일,
     그림·압축·엑셀 파일은 받지 않아요. 지자체 조례·시행규칙은 받아요. 확장자가 없으면 받아서 내용으로 형식을 확인해요."""
+
     if file.personal or is_form(file) or is_statute(file) or POSTER_FILE.search(file.name) or EMPTY_FILE.search(file.name):
         return False
+
     return file.ext in DOC_EXTS or not file.ext
 
 
 def text_order(files: list[FileRef]) -> list[FileRef]:
     """글자를 뽑을 문서 순서: 공고·안내·지침 → 그 밖의 문서."""
     docs = [f for f in files if f.ext in DOC_EXTS and explains(f)]
+
     return sorted(docs, key=lambda f: (not MAIN_DOC.search(f.name), f.ext != "pdf", f.index))
 
 
@@ -368,13 +454,17 @@ def focus(text: str, title: str, limit: int = DOC_FOCUS_CHARS) -> str | None:
        ('국가유공자등대부지원'의 '대부'처럼 수백 번 나오는 단어보다 '사할린'처럼 드문 단어가 관련 부분을 잘 짚어요)
     3. 첫 조각(표지·목차·개요)과, 점수 높은 조각을 앞뒤 조각과 함께 limit까지 골라 문서 순서대로 이어요. 빠진 곳은 '[… 생략 …]'
     핵심 단어가 한 번도 안 나오면 정책과 관계없는 문서로 보고 None (예: '행려자 보호 및 지원'에 붙은 '장사등에관한법령집')."""
+
     if len(text) <= limit:
         return text
+
     chunks = _chunks(text)
     compact = [re.sub(r"\s", "", c) for c in chunks]
     words = search_words(keywords(title), compact)
+
     if not words:
         return None
+
     spread = {w: sum(1 for c in compact if w in c) for w in words}
     scores = [sum(c.count(w) / spread[w] for w in words) for c in compact]
     chosen: set[int] = set()
@@ -382,26 +472,36 @@ def focus(text: str, title: str, limit: int = DOC_FOCUS_CHARS) -> str | None:
 
     def take(i: int) -> bool:
         nonlocal used
+
         if i in chosen or not 0 <= i < len(chunks):
             return True
+
         if used + len(chunks[i]) > limit:
             return False
+
         chosen.add(i)
         used += len(chunks[i])
+
         return True
 
     take(0)
+
     for i in sorted((i for i, score in enumerate(scores) if score > 0), key=lambda i: -scores[i]):
         if not all(take(j) for j in (i, i - 1, i + 1)):
             break
+
     parts, last = [], -1
+
     for i in sorted(chosen):
         if i != last + 1:
             parts.append(OMITTED)
+
         parts.append(chunks[i])
         last = i
+
     if last != len(chunks) - 1:
         parts.append(OMITTED)
+
     return "\n".join(parts)
 
 
@@ -409,11 +509,13 @@ def search_words(words: list[str], compact: list[str]) -> list[str]:
     """문서에 나오는 핵심 단어. 붙여 쓴 긴 단어('영구임대주택공급', '국가유공자등대부지원')가 그대로 안 나오면
     4글자 조각('영구임대', '임대주택' …)으로 찾아요."""
     found: list[str] = []
+
     for word in words:
         if any(word in c for c in compact):
             found.append(word)
         elif len(word) >= 5:
             found += [g for g in (word[i : i + 4] for i in range(len(word) - 3)) if g not in GENERIC_WORDS and any(g in c for c in compact)]
+
     return list(dict.fromkeys(found))
 
 
@@ -424,18 +526,24 @@ def garbled(text: str | None) -> bool:
 
 def _chunks(text: str) -> list[str]:
     chunks, current, size = [], [], 0
+
     for line in text.splitlines():
         while len(line) > FOCUS_CHUNK_CHARS:  # 줄바꿈 없이 아주 긴 줄
             if current:
                 chunks.append("\n".join(current))
                 current, size = [], 0
+
             chunks.append(line[:FOCUS_CHUNK_CHARS])
             line = line[FOCUS_CHUNK_CHARS:]
+
         if size + len(line) > FOCUS_CHUNK_CHARS and current:
             chunks.append("\n".join(current))
             current, size = [], 0
+
         current.append(line)
         size += len(line) + 1
+
     if current:
         chunks.append("\n".join(current))
+
     return chunks

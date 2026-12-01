@@ -1,16 +1,16 @@
 package kr.mujuthaek.api.benefit.service.internal;
 
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import kr.mujuthaek.api.benefit.domain.BenefitStatus;
+import java.time.*;
+import kr.mujuthaek.api.benefit.domain.enums.BenefitStatus;
 import kr.mujuthaek.api.benefit.repository.BenefitRepository;
 import kr.mujuthaek.api.common.event.BenefitClosed;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 날짜가 지나 바뀐 혜택 상태를 다시 저장해요. 새로 마감된 혜택은 BenefitClosed로 알려요. */
+// 날짜가 지나 바뀐 혜택 상태를 다시 저장해요. 새로 마감된 혜택은 BenefitClosed로 알려요
+@RequiredArgsConstructor
 @Service
 public class BenefitStatusService {
 
@@ -20,27 +20,31 @@ public class BenefitStatusService {
   private final ApplicationEventPublisher events;
   private final Clock clock;
 
-  public BenefitStatusService(
-      BenefitRepository benefits, ApplicationEventPublisher events, Clock clock) {
-    this.benefits = benefits;
-    this.events = events;
-    this.clock = clock;
-  }
-
-  /** 바뀐 혜택 수. */
+  // 바뀐 혜택 수
   @Transactional
   public int refresh() {
     LocalDate today = LocalDate.now(clock.withZone(KOREA));
     int changed = 0;
+
     for (var row : benefits.visibleStatuses()) {
-      BenefitStatus next =
-          BenefitStatus.of(true, row.applyAlways(), row.applyStart(), row.applyEnd(), today);
-      if (next.name().equals(row.status())) continue;
+      BenefitStatus next = BenefitStatus.of(true, row.applyAlways(), row.applyStart(), row.applyEnd(), today);
+
+      if (next.name().equals(row.status())) {
+        continue;
+      }
+
       // 읽은 뒤 숨김 처리됐거나 다른 곳에서 바뀌었으면 건너뛰어요 (숨김을 되돌리지 않게, 보안 감사 L-23)
-      if (!benefits.updateStatus(row.id(), row.status(), next, clock.instant())) continue;
-      if (next == BenefitStatus.CLOSED) events.publishEvent(new BenefitClosed(row.id(), today));
+      if (!benefits.updateStatus(row.id(), row.status(), next, clock.instant())) {
+        continue;
+      }
+
+      if (next == BenefitStatus.CLOSED) {
+        events.publishEvent(new BenefitClosed(row.id(), today));
+      }
+
       changed++;
     }
+
     return changed;
   }
 }

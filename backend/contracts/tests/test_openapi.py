@@ -16,6 +16,7 @@ METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 
 def refs(node, found=None):
     found = [] if found is None else found
+
     if isinstance(node, dict):
         for key, value in node.items():
             if key == "$ref":
@@ -25,14 +26,17 @@ def refs(node, found=None):
     elif isinstance(node, list):
         for value in node:
             refs(value, found)
+
     return found
 
 
 def resolve(document, ref):
     """이 문서 안의 참조(#/...)만 씁니다."""
     node = document
+
     for part in [p for p in ref.removeprefix("#").split("/") if p]:
         node = node[part.replace("~1", "/").replace("~0", "~")]
+
     return node
 
 
@@ -73,11 +77,13 @@ class OpenApiTest(unittest.TestCase):
 
     def test_operations_have_unique_ids_and_json_success_response(self):
         seen = set()
+
         for path, method, operation in operations(self.document):
             with self.subTest(operation=f"{method.upper()} {path}"):
                 self.assertNotIn(operation["operationId"], seen)
                 seen.add(operation["operationId"])
                 success = operation["responses"]["200"]
+
                 # 원문 PDF 내려받기(application/pdf)만 JSON이 아닌 성공 응답입니다
                 self.assertTrue({"application/json", "application/pdf"} & set(success["content"]), success["content"])
 
@@ -94,10 +100,12 @@ class OpenApiTest(unittest.TestCase):
     def test_errors_are_problem_details_with_known_codes(self):
         codes = set(self.document["components"]["schemas"]["Problem"]["properties"]["code"]["enum"])
         self.assertTrue({"VALIDATION_FAILED", "INVALID_CURSOR", "NOT_FOUND", "NOTICE_NOT_FOUND", "METHOD_NOT_ALLOWED"} <= codes)
+
         for path, method, operation in operations(self.document):
             for status, response in operation["responses"].items():
                 if status.startswith("2") or status == "304":  # 304(ETag 같음)는 본문이 없습니다
                     continue
+
                 with self.subTest(operation=f"{method.upper()} {path}", status=status):
                     response = resolve(self.document, response["$ref"]) if "$ref" in response else response
                     schema = response["content"]["application/problem+json"]["schema"]

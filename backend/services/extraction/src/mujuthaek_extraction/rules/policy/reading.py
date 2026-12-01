@@ -334,15 +334,20 @@ def read_policy(payload: dict[str, Any], model: ExtractionModel) -> PolicyReadin
         max_output_tokens=MAX_OUTPUT_TOKENS,
     )
     response = model.complete(request)
+
     if response.stop_reason is not StopReason.END:
         raise ModelError(f"정책 글 읽기가 끝나지 않았습니다: {response.stop_reason.value}", transient=False, code="INCOMPLETE")
+
     try:
         answer = json.loads(response.raw_text)
     except json.JSONDecodeError as error:
         raise ModelError("정책 글 읽기 답이 JSON이 아닙니다", transient=False, code="BAD_JSON") from error
+
     from jsonschema import Draft202012Validator
 
     errors = sorted(Draft202012Validator(OUTPUT_SCHEMA).iter_errors(answer), key=lambda e: list(e.absolute_path))
+
     if errors:
         raise ModelError(f"정책 글 읽기 답이 형식에 맞지 않습니다: {errors[0].message[:200]}", transient=False, code="BAD_SHAPE")
+
     return PolicyReading(answer, truncated)

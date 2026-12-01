@@ -5,10 +5,12 @@ API_KEY_ENV = "LH_API_KEY"  # 공공데이터포털 인증키 (LH API 3종 + 마
 LIST_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"
 DETAIL_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1"
 SUPPLY_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1"
+
 # 상세·공급정보 API는 목록 항목의 이 다섯 값이 모두 있어야 응답해요 (하나라도 빠지면 빈 응답)
 DETAIL_KEYS = ("PAN_ID", "SPL_INF_TP_CD", "CCR_CNNT_SYS_DS_CD", "UPP_AIS_TP_CD", "AIS_TP_CD")
 PAGE_SIZE = 100
 MAX_LIST_PAGES = 20  # 마감 전 공고는 400건 안팎(4페이지). 응답이 이상해 끝없이 넘기는 일을 막는 상한
+
 # 목록 API는 기간을 안 주면 최근 2개월 게시분만 줘요. 오래 열려 있는 상시모집을 놓치지 않게 3년 전부터 조회해요
 LIST_LOOKBACK_DAYS = 365 * 3
 
@@ -19,6 +21,7 @@ MYHOME_LISTS = {"rent": "rsdtRcritNtcList", "sale": "ltRsdtRcritNtcList"}  # 공
 MYHOME_PAGE_SIZE = 100
 MYHOME_LH_ORG = "LH"  # 마이홈 목록에는 다른 기관 공고도 있어요. 지방 공사 공고는 각 게시판 수집기가 맡아서 LH 줄만 써요
 MYHOME_CACHE_SECONDS = 30 * 60  # 한 회차 안에서는 마이홈 목록을 한 번만 받아요
+
 # 마이홈에만 보이는 LH 공고를 LH 목록에서 다시 찾을 때: 공고명 단어 몇 개로, 단어마다 몇 페이지까지 찾을지
 LOOKUP_KEYWORDS = 3
 LOOKUP_MAX_PAGES = 3

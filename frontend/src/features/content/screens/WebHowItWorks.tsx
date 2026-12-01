@@ -16,9 +16,10 @@ import { WebContentMain, WebContentShell } from "@/features/content/components/W
 import { routes } from "@/shared/lib/routes";
 import { ScrollToTop } from "@/shared/ui/ScrollToTop";
 
-/** 「무주택자들은 어떻게 만들었나요」 (PC) */
+// 「무주택자들은 어떻게 만들었나요」 (PC)
 export function WebHowItWorks() {
   const web = true;
+
   return (
     <WebContentShell current={routes.howItWorks}>
       <WebContentMain className="max-w-[960px] gap-7 lg:pt-8">

@@ -2,25 +2,17 @@ package kr.mujuthaek.api.notice.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.UUID;
+import java.time.*;
+import java.util.*;
 import kr.mujuthaek.api.notice.NoticeFixtures;
-import kr.mujuthaek.api.notice.dto.response.NoticeDetailResponse;
+import kr.mujuthaek.api.notice.dto.response.*;
 import kr.mujuthaek.api.notice.dto.response.NoticeDetailResponse.UnitType;
-import kr.mujuthaek.api.notice.dto.response.NoticeUnitResponse;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.node.ArrayNode;
-import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.*;
 
-/**
- * 공급 묶음의 보류 범위에 따라 가리는 값: 묶음 전체(또는 수량·가격 밖의 칸)를 보류하면 그 주택형·호를 빼고, 수량만 보류하면 공급 호수만, 가격만 보류하면 그 가격만
- * 비워요.
- *
- * <p>공급 묶음: 0번은 예시의 호(20A, 보증금 100만·월임대료 10만, 근거 e1), 1번은 이 시험에서 넣는 주택형 묶음(30B, 모집 5호, 보증금
- * 200만·월임대료 20만).
- */
+// 공급 묶음의 보류 범위에 따라 가리는 값: 묶음 전체(또는 수량·가격 밖의 칸)를 보류하면 그 주택형·호를 빼고, 수량만 보류하면 공급 호수만, 가격만 보류하면 그 가격만 비워요
+// <p>공급 묶음: 0번은 예시의 호(20A, 보증금 100만·월임대료 10만, 근거 e1), 1번은 이 시험에서 넣는 주택형 묶음(30B, 모집 5호, 보증금
+// 200만·월임대료 20만)
 class NoticeDetailMapperSupplyHeldTest {
 
   private static final LocalDate TODAY = LocalDate.of(2026, 10, 22);
@@ -31,17 +23,17 @@ class NoticeDetailMapperSupplyHeldTest {
       NoticeDetailResponse detail = map(target);
 
       assertThat(detail.unitTypes()).extracting(UnitType::houseType).containsExactly("20A", "30B");
+
       UnitType b = type(detail, "30B");
       assertThat(b.supplyCount()).as(target).isNull();
       assertThat(b.depositWon()).isEqualTo(2_000_000L);
       assertThat(b.rentWon()).isEqualTo(200_000L);
       assertThat(b.exclusiveM2()).isEqualByComparingTo("30");
       assertThat(type(detail, "20A").supplyCount()).isEqualTo(1);
+
       // 수량을 모르는 묶음이 있어 주택형별 합을 공고 모집 수로 쓰지 않아요
       assertThat(detail.summary().supplyTotal()).as(target).isNull();
-      assertThat(detail.heldItems())
-          .extracting(NoticeDetailResponse.HeldItem::target)
-          .containsExactly(target);
+      assertThat(detail.heldItems()).extracting(NoticeDetailResponse.HeldItem::target).containsExactly(target);
     }
   }
 
@@ -56,18 +48,18 @@ class NoticeDetailMapperSupplyHeldTest {
     assertThat(a.supplyCount()).isEqualTo(1);
     assertThat(a.exclusiveM2()).isEqualByComparingTo("20");
     assertThat(type(detail, "30B").depositWon()).isEqualTo(2_000_000L);
+
     // 수량은 확정이라 주택형별 합을 써요
     assertThat(detail.summary().supplyTotal()).isEqualTo(6);
 
     assertThat(NoticeDetailMapper.units(detail("/supplyGroups/0/prices"), null))
         .singleElement()
-        .satisfies(
-            u -> {
-              assertThat(u.unitLabel()).isNotNull();
-              assertThat(u.depositWon()).isNull();
-              assertThat(u.rentWon()).isNull();
-              assertThat(u.evidence()).isEmpty();
-            });
+        .satisfies(u -> {
+            assertThat(u.unitLabel()).isNotNull();
+            assertThat(u.depositWon()).isNull();
+            assertThat(u.rentWon()).isNull();
+            assertThat(u.evidence()).isEmpty();
+        });
   }
 
   @Test
@@ -78,6 +70,7 @@ class NoticeDetailMapperSupplyHeldTest {
     assertThat(a.depositWon()).isEqualTo(1_000_000L);
     assertThat(a.rentWon()).isNull();
     assertThat(a.evidence()).isNotEmpty(); // 보증금의 근거
+
     NoticeUnitResponse unit = NoticeDetailMapper.units(detail(rentAmount), null).getFirst();
     assertThat(unit.depositWon()).isEqualTo(1_000_000L);
     assertThat(unit.rentWon()).isNull();
@@ -99,8 +92,10 @@ class NoticeDetailMapperSupplyHeldTest {
           .as(target)
           .extracting(UnitType::houseType)
           .doesNotContain("30B");
+
       assertThat(detail.summary().supplyTotal()).as(target).isNull();
     }
+
     assertThat(NoticeDetailMapper.units(detail("/supplyGroups/0/floor"), null)).isEmpty();
   }
 
@@ -121,6 +116,7 @@ class NoticeDetailMapperSupplyHeldTest {
 
   private static NoticeDetailResponse map(String... targets) {
     ObjectNode p = payload(targets);
+
     return NoticeDetailMapper.map(
         null,
         p,
@@ -129,32 +125,43 @@ class NoticeDetailMapperSupplyHeldTest {
         1,
         false,
         OffsetDateTime.parse("2026-10-22T09:00:00+09:00"),
-        TODAY);
+        TODAY
+    );
   }
 
   private static ObjectNode detail(String... targets) {
     return (ObjectNode) payload(targets).get("notice");
   }
 
-  /** 예시 공고에 주택형 묶음(30B)을 하나 더 넣고 보류 항목을 붙여요. 공고에 적힌 모집 수는 지워 주택형별 합을 쓰게 해요. */
+  // 예시 공고에 주택형 묶음(30B)을 하나 더 넣고 보류 항목을 붙여요. 공고에 적힌 모집 수는 지워 주택형별 합을 쓰게 해요
   private static ObjectNode payload(String... targets) {
     ObjectNode p = NoticeFixtures.payload(UUID.randomUUID(), 1);
     ObjectNode notice = (ObjectNode) p.get("notice");
     ((ObjectNode) notice.get("notice")).putArray("counts");
+
     ObjectNode group = ((ArrayNode) notice.get("supplyGroups")).addObject();
+
     group.put("id", "type-30b");
     group.put("locationId", "building-a");
     group.put("housingTypeCode", "30B");
     group.put("itemKind", "HOUSING_TYPE");
     group.put("exclusiveAreaSqm", 30);
-    group.putArray("counts").addObject().put("kind", "OFFERED").put("value", 5);
+
+    group.putArray("counts")
+        .addObject()
+        .put("kind", "OFFERED")
+        .put("value", 5);
+
     ArrayNode prices = group.putArray("prices");
     prices.addObject().put("kind", "DEPOSIT").put("amountKrw", 2_000_000);
     prices.addObject().put("kind", "MONTHLY_RENT").put("amountKrw", 200_000);
+
     ArrayNode held = ((ObjectNode) notice.get("quality")).putArray("heldItems");
+
     for (String target : targets) {
       held.addObject().put("target", target).put("description", "원문 확인 필요: " + target);
     }
+
     return p;
   }
 }

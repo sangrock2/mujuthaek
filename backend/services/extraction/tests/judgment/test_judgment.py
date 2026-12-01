@@ -79,12 +79,15 @@ def criteria(frame):
     def walk(items):
         for c in items:
             out.append(c)
+
             for option in c.get("options") or []:
                 walk(option["criteria"])
 
     walk(frame["common"])
+
     for group in frame["groups"]:
         walk(group["criteria"])
+
     return out
 
 
@@ -157,6 +160,7 @@ def test_rank_items_become_their_own_groups_and_an_umbrella_group_is_asked():
     frame = build_judgment(candidate([seventy, hundred], target_groups=["저소득계층"]))
     assert frame["common"] == []
     by_name = {g["name"]: g["criteria"] for g in frame["groups"]}
+
     # 신분은 닫힌 목록 밖이라 대상 해당 여부를 묻습니다(2026-10-21)
     member, income = by_name["1순위 일반 장애인"]
     assert (member["kind"], member["question"]) == ("ASK", "「1순위 일반 장애인」 대상에 해당하나요?")
@@ -164,6 +168,7 @@ def test_rank_items_become_their_own_groups_and_an_umbrella_group_is_asked():
     assert [(c["kind"], c.get("percent")) for c in by_name["2순위"]] == [("INCOME", 100)]
     [umbrella] = by_name["저소득계층"]
     assert umbrella["kind"] == "ASK" and umbrella["inReview"]
+
     # 대상군의 신청 순위(판정 틀 rank, 2026-10-22): 순위가 없는 상위 묶음은 null
     assert {g["name"]: g["rank"] for g in frame["groups"]} == {"저소득계층": None, "1순위 일반 장애인": 1, "2순위": 2}
 
@@ -243,6 +248,7 @@ def test_benefit_list_definition_is_asked_as_written_in_housing():
     text = "「국민기초생활보장법」 제7조제1항제1호~제7조제1항제4호에 따른 생계·주거· 의료·교육급여 수급자"
     frame = build_judgment(candidate([item("recipient", "OTHER", text, groups=["수급자"])], target_groups=["수급자"]))
     [made] = {g["name"]: g for g in frame["groups"]}["수급자"]["criteria"]
+
     # 주거 틀은 신분을 코드로 판정하지 않고 원문 그대로 묻습니다(닫힌 목록, 2026-10-21). 급여 종류가 다 적혀 있어 확인 필요는 아님
     assert made["kind"] == "ASK" and text in made["question"] and not made["inReview"]
 
@@ -277,6 +283,7 @@ def business(eligibility, target_groups=(), selection=()):
     made = candidate(eligibility, target_groups)
     made["input"]["field"] = "BUSINESS_SPACE"
     made["selectionRules"] = list(selection)
+
     return made
 
 
@@ -361,14 +368,17 @@ def test_question_direction_is_decided_only_for_clear_qualification_endings():
         "신청일로부터 최근 2년이내 출산한 자녀(태아, 2년이내 출생한 입양자를 포함)가 있는 가구",
         "신청자는 무주택세대구성원, 소득·자산기준을 충족하고, 다음의 입주자격 구분별 신청자격을 갖추어야합니다.",
     ]
+
     for text in clear:
         [made] = build_judgment(candidate([item("who", "OTHER", text)]))["common"]
         assert (made["metWhen"], made["inReview"]) == ("YES", False), text
+
     unclear = [
         "세대구성원(자격검증대상)",  # 머리글
         "또한 배우자가 국내 거주하지 않는 재외국민이거나 외국인 등록을 하지 않은 외국인인 경우(국내거소신고를 하지 않은 외국국적동포 포함)",
         "본 공고에 따라 신청하여 서류제출까지 완료한 경우, 예비입주자 순번 발표 시까지",
     ]
+
     for text in unclear:
         [made] = build_judgment(candidate([item("who", "OTHER", text)]))["common"]
         assert made["inReview"] and "자격인지 신청 제한인지" in made["reviewReason"], text
@@ -390,6 +400,7 @@ def test_duties_after_selection_and_household_scope_are_notes_and_disqualificati
     frame = build_judgment(candidate([item(f"t{i}", "OTHER", t) for i, t in enumerate([*duties, *scope])]))
     assert frame["common"] == []
     assert [n["kind"] for n in frame["notes"]] == ["OBLIGATION"] * len(duties) + ["OTHER"] * len(scope)
+
     for text in ["※ 주거약자 아닌 자가 주거약자용을 신청할 경우 탈락처리 됨", "다만, 세대 구성원 중 유주택자인 부모님이 포함될 경우 부적격자로 처리됩니다."]:
         [made] = build_judgment(candidate([item("no", "OTHER", text)]))["common"]
         assert (made["kind"], made["metWhen"], made["inReview"]) == ("ASK", "NO", False), text
@@ -439,6 +450,7 @@ def test_supply_group_condition_becomes_its_own_group():
     groups = {g["name"]: [c["kind"] for c in g["criteria"]] for g in frame["groups"]}
     assert groups == {"그 밖의 주택형·단지": [], "59A": ["INCOME"]}
     assert frame_errors(frame) == []
+
     # 모든 주택형에 한정 조건이 있으면 「그 밖의」 대상군은 만들지 않습니다
     other = item("e3", "INCOME", "전용 84㎡ 주택형은 소득 120% 이하", atom("INCOME_BENCHMARK_PERCENT", "LTE", 120, benchmark=URBAN))
     other["scope"] = {**limited["scope"], "supplyGroupIds": ["sg-84B"], "description": "84B"}
@@ -461,12 +473,14 @@ def test_supply_group_condition_for_one_target_group_is_split_with_that_group():
 
 def test_not_required_sentence_with_other_requirement_stays_a_question():
     """「거주지역 불문, 만 19세 이상 39세 이하」를 안내로 넘기면 나이 요건이 사라집니다."""
+
     for text, description in (
         ("거주지역 불문, 만 19세 이상 39세 이하인 자", None),
         ("만 19세 이상 39세 이하인 자", "거주지역은 따지지 않고 만 19~39세면 돼요"),
     ):
         frame = build_judgment(candidate([item("e3", "AGE", text, description=description)]))
         assert [c["kind"] for c in frame["common"]] == ["ASK"] and frame["notes"] == []
+
     only = build_judgment(candidate([item("e4", "RESIDENCE", "거주지역 불문")]))
     assert only["common"] == [] and [n["kind"] for n in only["notes"]] == ["OTHER"]
 
@@ -496,6 +510,7 @@ def test_approved_frame_drops_extraction_review_reasons_but_keeps_its_own():
     assert build_judgment(base)["common"][0]["inReview"]
     approved = build_judgment(base, approved=True)["common"][0]
     assert approved["kind"] == "AGE" and not approved["inReview"]
+
     # 틀 자체의 사유(코드로 정하지 못함)는 승인해도 남습니다
     vague = candidate([item("e2", "OTHER", "그 밖에 공사가 정하는 요건")])
     assert build_judgment(vague, approved=True)["common"][0]["inReview"]
@@ -547,6 +562,7 @@ def test_child_count_with_an_age_limit_is_asked_whole():
     [made] = build_judgment(candidate([minors]))["common"]
     assert made["kind"] == "ASK" and made["inReview"] and "미성년자인 자녀" in made["question"]
     young = item("young", "CHILDREN", "6세 이하 자녀가 있는 혼인가구", atom("CHILD_COUNT", "GTE", 1, unit="COUNT"))
+
     # 자녀 조건은 닫힌 목록 밖이라 원문 질문입니다. 칸으로 정확히 담을 수 있는 「6세 이하 자녀가 있는」은 확인 필요가 아닙니다
     [kept] = build_judgment(candidate([young]))["common"]
     assert (kept["kind"], kept["inReview"]) == ("ASK", False) and "6세 이하 자녀" in kept["question"]
@@ -689,6 +705,7 @@ def test_duty_wording_does_not_hide_a_current_requirement_or_a_limit():
     ]:
         frame = build_judgment(candidate([item("x", "OTHER", text)]))
         assert frame["notes"] == [] and len(frame["common"]) == 1, text
+
     duty = build_judgment(candidate([item("x", "OTHER", "현재 임대주택에 거주하고 있는 자는 이 주택에 입주하기 전에 기존 임대주택을 명도하여야 합니다.")]))
     assert [n["kind"] for n in duty["notes"]] == ["OBLIGATION"]
 
@@ -811,6 +828,7 @@ def test_all_required_list_and_limit_list_stay_separate():
     frame = build_judgment(candidate(required))
     assert frame_errors(frame) == [] and len(frame["common"]) >= 2
     assert not any(c["kind"] == "ANY_OF" or str(c["id"]).endswith("one-of") for c in criteria(frame))
+
     # 「아래 중 하나에 해당하면 신청 불가」는 줄마다 「해당하면 안 됨」으로 따로 묻는 것이 맞음
     limits = [
         item("lead", "OTHER", "아래 중 어느 하나에 해당하는 자는 신청할 수 없습니다."),
@@ -829,6 +847,7 @@ def test_list_lead_saying_both_one_and_all_is_one_question_in_review():
     ]
     [asked] = build_judgment(candidate(items))["common"]
     assert asked["kind"] == "ASK" and asked["inReview"] and "정하지 못해" in asked["reviewReason"]
+
     # 머리 문장과 목록을 한 항목에 담은 경우(계약이 허락하는 모양)는 「하나에 해당하나요?」로 묻습니다
     single = item("one", "OTHER", "다음 중 하나에 해당하는 자\n- 대학 재학생\n- 취업 준비 중인 졸업생")
     [asked] = build_judgment(candidate([single]))["common"]
@@ -855,6 +874,7 @@ def test_group_left_without_criteria_asks_membership_instead_of_passing_everyone
     # 실측 2026-10-26 LH 청년 매입임대: 「수급자 가구」를 가리킨 자격 문장이 모두 안내(순위·정의)로 빠져 조건 0개 →
     # 판정이 공통 조건만 보고 누구나 「지원 가능」. 빈 대상군은 해당 여부를 묻고 검수 표시해요
     youth = item("age", "AGE", "19세 이상 39세 이하인 사람", atom("AGE_YEARS", "GTE", 19, subject="APPLICANT", unit="YEAR"), groups=["청년"])
+
     for text in ("수급자 가구는 1순위로 공급합니다", "수급자 가구란 생계급여 수급자를 말합니다"):
         recipient = item("recipient", "OTHER", text, groups=["수급자 가구"])
         frame = build_judgment(candidate([recipient, youth], target_groups=["청년"]))

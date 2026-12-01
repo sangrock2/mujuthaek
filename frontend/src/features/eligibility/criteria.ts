@@ -1,24 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
-import { endpoints } from "@/shared/lib/api/endpoints";
+import { endpoints } from "@/shared/lib/api/constants/endpoints";
 
-/** GET /api/v1/eligibility/criteria. 금액은 원, 가구원 수("1"·"2" …)별 월액 */
+// GET /api/v1/eligibility/criteria. 금액은 원, 가구원 수("1"·"2" …)별 월액
 export type Criteria = {
   year: number;
   validFrom: string;
   medianIncomeMonthlyWon: Record<string, number> | null;
   urbanWorkerIncomeMonthlyWon: Record<string, number> | null;
-  /** 도시근로자 소득 값의 연도 (그해 값이 없으면 앞 해) */
+  // 도시근로자 소득 값의 연도 (그해 값이 없으면 앞 해)
   urbanWorkerIncomeYear: number | null;
   rankCriteria: unknown;
-  /** 총자산 구간 경계 (작은 순) */
+  // 총자산 구간 경계 (작은 순)
   assetCutsWon: number[];
-  /** 자동차가액 구간 경계 (작은 순) */
+  // 자동차가액 구간 경계 (작은 순)
   carCutsWon: number[];
 };
 
-/** 목업용 기준값 (실제 값은 API에서 받아요) */
+// 목업용 기준값 (실제 값은 API에서 받아요)
 export const mockCriteria: Criteria = {
   year: 2026,
   validFrom: "2026-01-01",
@@ -32,7 +32,7 @@ export const mockCriteria: Criteria = {
 
 export const criteriaKeys = { latest: ["eligibility", "criteria"] as const };
 
-/** 판정 입력의 구간을 계산할 기준값. 하루 한 번 받아요 */
+// 판정 입력의 구간을 계산할 기준값. 하루 한 번 받아요
 export function useCriteria() {
   return useQuery({
     queryKey: criteriaKeys.latest,

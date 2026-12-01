@@ -2,17 +2,14 @@ package kr.mujuthaek.api.common.region;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 import kr.mujuthaek.api.TestDatabase;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 빌드에 들어간 실제 법정동코드표를 넣고 이름 → 코드를 확인해요. */
+// 빌드에 들어간 실제 법정동코드표를 넣고 이름 → 코드를 확인해요
 class RegionResolveTest {
 
   private static final JdbcTemplate jdbc = new JdbcTemplate(TestDatabase.dataSource());
@@ -59,6 +56,7 @@ class RegionResolveTest {
   void oldNamesGoToTheirCurrentCode() {
     assertThat(service.resolve("광주광역시", "동구").code()).isEqualTo("12210");
     assertThat(service.resolve("강원도", "춘천시").code()).isEqualTo("51110");
+
     // 인천 중구는 제물포구·영종구로 갈라져 하나로 못 정하고 둘을 후보로
     RegionQueryService.RegionMatch incheonJunggu = service.resolve("인천광역시", "중구");
     assertThat(incheonJunggu.code()).isNull();
@@ -84,21 +82,24 @@ class RegionResolveTest {
   void resolvesEverySigunguInRealNoticeAddresses() throws Exception {
     // 실제 공고 주소 정답 케이스(area 주소 → 좌표)의 시도·시군구 이름과 기대 코드
     List<String> wrong = new ArrayList<>();
-    try (BufferedReader reader =
-        new BufferedReader(
-            new InputStreamReader(
-                getClass().getClassLoader().getResourceAsStream("common/region_name_cases.csv"),
-                StandardCharsets.UTF_8))) {
+
+    try (BufferedReader reader = new BufferedReader(
+        new InputStreamReader(getClass().getClassLoader().getResourceAsStream("common/region_name_cases.csv"), StandardCharsets.UTF_8)
+    )) {
       reader.readLine();
+
       String line;
+
       while ((line = reader.readLine()) != null) {
         String[] c = line.split(",", -1);
         String code = service.resolve(c[0].isEmpty() ? null : c[0], c[1]).code();
+
         if (!c[2].equals(code)) {
           wrong.add(line + " → " + code);
         }
       }
     }
+
     assertThat(wrong).isEmpty();
   }
 }

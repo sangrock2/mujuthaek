@@ -34,22 +34,27 @@ KIND_WORDS = {
 }
 KIND_NAMES = {"DEPOSIT": "보증금", "MONTHLY_RENT": "월임대료", "SALE_PRICE": "분양가"}
 ANY_KIND_WORD = re.compile("|".join(p.pattern for p in KIND_WORDS.values()))
+
 # 보증금이지만 가격이 아닌 것(입찰·계약·하자 보증금)과 전환 금액
 NOT_PRICE_BEFORE = re.compile(r"(?:입찰|계약|하자|이행|낙찰|전환)\s*$")
+
 # 낱말과 금액 사이(최대 12자): 숫자·줄바꿈·표 칸·「/」·「;」 없이
 GAP = r"(?P<gap>[^\d\n|/;]{0,12}?)"
 AMOUNT = re.compile(
     r"(?P<amount>\d[\d,]*(?:\.\d+)?\s*억(?:\s*\d[\d,]*\s*(?:천\s*)?만)?|\d[\d,]*(?:\.\d+)?)\s*(?P<unit>백\s*만\s*원|천\s*만\s*원|천\s*원|만\s*원|억\s*원|원)"
 )
 AFTER_WORD = re.compile(GAP + AMOUNT.pattern)  # 금액 낱말 바로 뒤의 금액 (자리를 정해 match로만 써요)
+
 # 글 속 어디든 금액이 있는지(search)만 볼 때는 AMOUNT 대신 이것을 써요: 숫자 덩어리(숫자·쉼표) 첫머리에서만 찾아요. 덩어리 가운데서 시작해도
 # 같은 끝에 닿아 결과는 같은데, AMOUNT.search는 시작 숫자마다 덩어리 끝까지 다시 훑어서 긴 숫자(2만 4천 자리에 20초)에서 제곱으로 느려졌어요
 ANY_AMOUNT = re.compile(r"(?<![\d,]),*+" + AMOUNT.pattern)
 BARE_NUMBER = re.compile(GAP + r"\d")
+
 # 금액 뒤에서 이 금액 설명이 끝나는 곳: 다른 금액 낱말(보증금·월임대료·분양가·관리비·계약금 등)이나 면적·기간 낱말
 NEXT_WORD = re.compile(ANY_KIND_WORD.pattern + r"|관리비|계약금|중도금|잔금|부가(?:가치)?세|공용|전용|면적|기간|입찰|예정\s*가격")
 UNCLEAR_GAP = re.compile(r"최대|최고|최저|한도|약|평균|전환|기준|합계|총")
 UNCLEAR_TAIL = re.compile(r"\s*(?:이하|이내|미만|초과|이상|까지|한도|[~∼～〜]|-\s*\d|부터)")
+
 # AI가 원문을 보고 비운 사유 중 채우지 않는 것: 추후 안내·별첨·해당 없음(「원문에 없음」은 표 칸이 빈 경우가 많아 글에서 찾아 봅니다)
 KEEP_REASONS = {"TO_BE_ANNOUNCED", "SOURCE_ATTACHMENT_REQUIRED", "NOT_APPLICABLE"}
 EXPLAINED_REASONS = {*KEEP_REASONS, "NOT_IN_SOURCE"}  # AI가 원문을 확인하고 비운 사유(못 채워도 새 검수 이슈를 만들지 않음)
@@ -80,8 +85,10 @@ def _table_line(line: str) -> bool:
 
 def _label_pattern(label: str) -> re.Pattern[str]:
     core = r"\s*".join(re.escape(part) for part in label.split())
+
     if re.fullmatch(r"\d+", label):  # 숫자만인 이름은 「115호」「84형」처럼 붙어 나올 때만
         return re.compile(rf"(?<![\d,.])0*{core}\s*(?:호|형)")
+
     return re.compile(rf"(?<![0-9A-Za-z.,\-]){core}(?![0-9A-Za-z])")
 
 
@@ -98,23 +105,33 @@ def _windows(text: str, label: str, others: list[re.Pattern[str]]) -> tuple[list
     이름이 나온 줄에 다른 묶음 이름도 있으면 금액이 어느 묶음 것인지 정할 수 없어 그 줄은 쓰지 않고 섞인 줄로 돌려줍니다."""
     pattern = _label_pattern(label)
     lines, offset = [], 0
+
     for line in text.split("\n"):
         lines.append((offset, line))
         offset += len(line) + 1
+
     out, shared = [], []
+
     for i, (start, line) in enumerate(lines):
         match = pattern.search(line)
+
         if not match or _table_line(line):
             continue
+
         if any(o.search(line) for o in others):
             shared.append((start, start + len(line), start + match.start()))
             continue
+
         end = start + len(line)
+
         for nxt_start, nxt in lines[i + 1 : i + 1 + WINDOW_LINES]:
             if not nxt.strip() or _table_line(nxt) or NEW_SECTION.match(nxt) or pattern.search(nxt) or any(o.search(nxt) for o in others):
                 break
+
             end = nxt_start + len(nxt)
+
         out.append((start, end, start + match.start()))
+
     return out, shared
 
 
@@ -123,36 +140,48 @@ def _amounts(text: str, span: tuple[int, int, int]) -> dict[str, Found]:
     found = {kind: Found() for kind in MAIN_KINDS}
     piece = text[start:end]
     label_line_end = text.find("\n", label_at)  # 이름이 나온 줄의 끝 (없으면 -1)
+
     for kind, word in KIND_WORDS.items():
         for m in word.finditer(piece):
             amount = AFTER_WORD.match(piece, m.end())
+
             if amount is None:
                 if BARE_NUMBER.match(piece, m.end()):
                     found[kind].unclear += 1  # 단위 없는 숫자(「보증금 12,000」): 단위를 짐작하지 않습니다
+
                 continue
+
             gap = amount["gap"]
+
             # 앞·뒤 글은 필요한 만큼만 잘라 봅니다(줄 전체를 금액마다 복사하면 금액 낱말이 많은 긴 줄에서 제곱으로 느려졌어요)
             if NOT_PRICE_BEFORE.search(piece[max(0, m.start() - 6) : m.start()]) or UNCLEAR_GAP.search(gap) or ANY_KIND_WORD.search(gap):
                 found[kind].unclear += 1
                 continue
+
             if UNCLEAR_TAIL.match(piece, amount.end()):
                 found[kind].unclear += 1
                 continue
+
             # 다음 금액 낱말 전까지 금액이 또 있으면(「보증금 12,000천원(일반) 또는 9,000천원(청년)」) 어느 것인지 정하지 않습니다
             stop = NEXT_WORD.search(piece, amount.end())
+
             if ANY_AMOUNT.search(piece[amount.end() : stop.start() if stop else len(piece)]):
                 found[kind].unclear += 1
                 continue
+
             source, unit = amount["amount"].strip(), re.sub(r"\s+", "", amount["unit"])
             krw = to_krw(source, unit).amount_krw
+
             if krw is None or krw == 0:
                 found[kind].unclear += 1
                 continue
+
             # 근거: 이름이 같은 줄에 있으면 이름부터 금액 끝까지(한 줄), 아니면 금액 낱말부터
             first = start + m.start()
             same_line = label_line_end < 0 or label_line_end >= first  # text[label_at:first]에 줄바꿈이 없음 (금액마다 잘라 보지 않아요)
             quote_start = label_at if same_line and label_at <= first else first
             found[kind].values.setdefault(krw, (source, unit, (quote_start, start + amount.end())))
+
     return found
 
 
@@ -165,14 +194,18 @@ def _explained(groups: list[dict[str, Any]], missing: dict[str, str], g: int) ->
     """AI 누락 기록이 이 묶음 가격에 적은 사유: 종류 → 사유. 묶음 전체·가격 전체를 가리키면 모든 종류."""
     prices = groups[g].get("prices") or []
     out: dict[str, str] = {}
+
     for target, reason in missing.items():
         parts = target.lstrip("/").split("/")
+
         if parts[:2] != ["supplyGroups", str(g)]:
             continue
+
         if len(parts) == 2 or (len(parts) == 3 and parts[2] == "prices"):
             out.update({kind: reason for kind in MAIN_KINDS})
         elif len(parts) >= 4 and parts[2] == "prices" and parts[3].isdigit() and int(parts[3]) < len(prices):
             out[prices[int(parts[3])]["kind"]] = reason
+
     return out
 
 
@@ -187,21 +220,26 @@ def fill_missing_prices(
     missing = missing or {}
     used_ids = {e["id"] for e in evidence}
     label_count: dict[str, int] = {}
+
     for group in groups:
         for label in set(labels_of(group)):
             label_count[label] = label_count.get(label, 0) + 1
+
     # 가격만 따로 남은 묶음(수량 없음)의 주택형 번호: 같은 번호의 수량만 있는 묶음은 가격이 거기 따로 있으므로 빈칸으로 보지 않습니다
     # (V8 SUPPLY_PRICE_UNATTACHED와 같은 기준)
     priced_apart = {_numbers(label) for g in groups if g.get("prices") and not g.get("counts") for label in labels_of(g)} - {None}
 
     def new_evidence(span: tuple[int, int]) -> str:
         number = len(used_ids) + 1
+
         while f"ev-{number}" in used_ids:
             number += 1
+
         evidence_id = f"ev-{number}"
         used_ids.add(evidence_id)
         locator = {"kind": "TEXT_RANGE", "start": span[0], "end": span[1]}
         result.evidence.append({"id": evidence_id, "sourceId": document_id, "locator": locator, "quote": text[span[0] : span[1]]})
+
         return evidence_id
 
     for g, group in enumerate(groups):
@@ -216,47 +254,63 @@ def fill_missing_prices(
             for p in other.get("prices") or []
             if _has_value(p) and p["kind"] in MAIN_KINDS
         }
+
         # 같은 이름의 다른 묶음에 금액이 있으면(수량 표와 가격 표가 따로 묶임) 이 묶음의 빈칸이 아닙니다
         priced_twin = any(
             set(labels) & set(labels_of(other)) and any(_has_value(p) and p["kind"] in MAIN_KINDS for p in other.get("prices") or [])
             for other in groups
             if other is not group
         )
+
         if priced_twin or (not prices and group.get("counts") and any(_numbers(label) in priced_apart for label in labels)):
             continue
+
         explained = _explained(groups, missing, g)
+
         # 찾을 종류: 값 없는 가격 칸, 다른 묶음에 있는 종류(이 묶음에 금액이 하나도 없을 때), 공고 어디에도 금액이 없으면 세 종류 모두
         searched = blank | ((others_have if not have else set()) - have)
+
         if not prices and not others_have:
             searched = set(MAIN_KINDS)
+
         searched -= {kind for kind, reason in explained.items() if reason in KEEP_REASONS}
+
         if not searched:
             continue
+
         offered = group.get("itemKind") in ("HOUSING_UNIT", "BUSINESS_UNIT") or any(c.get("kind") == "OFFERED" for c in group.get("counts") or [])
         name = labels[0] if labels else group.get("id")
         unique = [label for label in labels if label_count.get(label) == 1]
         others = [_label_pattern(label) for other in groups if other is not group for label in labels_of(other) if label not in labels]
         spans, mixed = [], []
+
         for label in unique:
             found_spans, shared_lines = _windows(text, label, others)
             spans += found_spans
             mixed += shared_lines
+
         per_kind = {kind: Found() for kind in MAIN_KINDS}
+
         for span in spans:
             for kind, found in _amounts(text, span).items():
                 per_kind[kind].unclear += found.unclear
+
                 for krw, value in found.values.items():
                     per_kind[kind].values.setdefault(krw, value)
+
         for span in mixed:  # 다른 묶음 이름과 한 줄에 있는 금액은 쓰지 않고 확인 필요의 근거로만 셉니다
             for kind, found in _amounts(text, span).items():
                 per_kind[kind].unclear += found.unclear + len(found.values)
+
         plans = {p.get("pricePlanId") for p in prices}
         stages = {p.get("priceStage") for p in prices if _has_value(p)}
         layered = any(p["scope"].get("targetGroups") for p in prices) or len(plans - {None}) > 1
+
         for kind in sorted(searched, key=MAIN_KINDS.index):
             found = per_kind[kind]
             word = KIND_NAMES[kind]
             reason = None
+
             if len(found.values) > 1:
                 shown = ", ".join(f"{v[0]}{v[1]}" for v in list(found.values.values())[:3])
                 reason = f"공고문 글에 {word} 후보 금액이 여럿이라 고르지 않았습니다({shown})"
@@ -266,17 +320,22 @@ def fill_missing_prices(
                 reason = f"공고문 글에서 이 묶음의 {word} 금액을 찾지 못했습니다" if unique else "묶음 이름이 없거나 다른 묶음과 같아 글에서 찾을 수 없습니다"
             elif layered:
                 reason = f"이 묶음 가격이 계층·요금안별로 나뉘어 있어 글의 {word} 하나를 어느 안에 넣을지 정할 수 없습니다"
+
             if reason is not None:
                 # 확인 필요로 남기는 경우: 글에 후보가 있는데 고르지 못함, 또는 값 없는 가격 칸이나 (모집하는 묶음인데) 다른 묶음에는 있는 금액이
                 # 비었고 AI도 「원문에 없음」으로 적지 않음. 공고 전체에 금액이 없거나(별첨) AI가 사유를 적은 빈칸은 지금처럼 둡니다
                 evidence_seen = bool(found.values or found.unclear)
                 unexplained = explained.get(kind) not in EXPLAINED_REASONS and (kind in blank or (not have and offered and kind in others_have))
+
                 if evidence_seen or unexplained:
                     result.issues.append((["supplyGroups", g], ISSUE_CODE, f"「{name}」 {word}이(가) 비었습니다: {reason}. 원문 확인이 필요합니다"))
+
                 continue
+
             [(krw, (source, unit, span))] = found.values.items()
             evidence_id = new_evidence(span)
             nulls = [p for p in prices if p["kind"] == kind and not _has_value(p) and p.get("sourceAmount") in (None, "")]
+
             if len(nulls) == 1:
                 price, p = nulls[0], prices.index(nulls[0])
                 price.update(sourceAmount=source, sourceUnit=unit, amountKrw=krw)
@@ -307,7 +366,9 @@ def fill_missing_prices(
                 }
                 prices.append(price)
                 group["prices"] = prices
+
             pointer = f"/supplyGroups/{g}/prices/{p}"
             result.filled += [pointer, f"{pointer}/sourceAmount", f"{pointer}/sourceUnit", f"{pointer}/amountKrw"]
             result.notes.append(f"{pointer}: 공급표에 「{name}」 {word}이(가) 비어 공고문 글 「{text[span[0] : span[1]][:60]}」에서 채웠습니다")
+
     return result

@@ -22,15 +22,19 @@ def saved(code):
 @pytest.mark.parametrize("code", sorted(SOURCES))
 def test_saved_pages_parse(code):
     lists = saved(code)
+
     if not lists:
         pytest.skip(f"{code}: 저장한 화면이 없어요 (save-fixtures {code})")
+
     source = SOURCES[code]
+
     for path in lists:
         board_key = path.name.split("-list.")[0]
         board = next(b for b in source.boards if b.key == board_key)
         items = source.parse_list(board, path.read_text(encoding="utf-8"), source.list_request(board, 1).url)
         assert items, f"{path.name}: 목록이 비어 있어요"
         assert all(i.post_key and i.title for i in items), f"{path.name}: 글 키나 제목이 빈 글이 있어요"
+
         for detail_path in sorted(path.parent.glob(f"{board_key}-detail-*.html")):
             post_key = detail_path.stem.split("-detail-", 1)[1]
             item = next((i for i in items if i.post_key == post_key), None) or ListItem(board_key, post_key, "", None, None)

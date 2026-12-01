@@ -20,6 +20,7 @@ class MemoryStore:
     posts: dict[UUID, PostRow] = field(default_factory=dict)
     versions: list[NewVersion] = field(default_factory=list)
     deleted_files: list[UUID] = field(default_factory=list)
+
     # 처음 수집 개수 제한: 묶음별 고른 결과. 기본은 모두 고른 것(기준일 없음)이라 지금처럼 동작해요. None이면 고르기 전
     intakes: dict[str, Intake | None] = field(default_factory=dict)
 
@@ -36,6 +37,7 @@ class MemoryStore:
     def start_run(self, source_code):
         run_id = uuid7()
         self.runs[run_id] = {"source": source_code, "status": "RUNNING"}
+
         return run_id
 
     def finish_run(self, run_id, status, new_count, warnings):
@@ -73,6 +75,7 @@ class MemoryStore:
             if p.source_code == source_code and p.board_key == board_key and (p.status == "PENDING" or (p.status == "FAILED" and p.attempts < MAX_ATTEMPTS))
         ]
         queued.sort(key=lambda p: (p.status != "PENDING", -(p.posted_on or date.min).toordinal()))
+
         return queued[:limit]
 
     def notices_posted_on(self, source_code, posted_on):
@@ -84,8 +87,10 @@ class MemoryStore:
 
     def requeue_open_posts(self, source_code, today, since_days):
         count = 0
+
         for p in self.posts.values():
             exhausted = p.status == "FAILED" and p.attempts >= MAX_ATTEMPTS
+
             if (
                 p.source_code == source_code
                 and (p.status == "DONE" or exhausted)
@@ -93,6 +98,7 @@ class MemoryStore:
                 and (p.deadline_on is None or p.deadline_on >= today)
             ):
                 p.status, count = "PENDING", count + 1
+
         return count
 
     def orphan_follow_ups(self, source_code, since):
@@ -109,6 +115,7 @@ class MemoryStore:
 
     def link_follow_up(self, post_id, parent_post_id, status, reason):
         post = self.posts[post_id]
+
         if post.status == "SKIPPED" and post.parent_post_id is None:
             post.parent_post_id, post.status, post.last_error = parent_post_id, status, reason
 
@@ -134,6 +141,7 @@ class MemoryStore:
 
     def reopen_scope(self, post_id, status, reason):
         post = self.posts[post_id]
+
         if post.status == "SKIPPED" and post.last_error == SCOPE_UNVERIFIED:
             post.status, post.last_error = status, reason
 
@@ -165,6 +173,7 @@ class MemoryFileStore:
     def put_file(self, key, path, content_type, metadata):
         self.objects[key] = path.read_bytes()
         self.metadatas[key] = dict(metadata)
+
         return key
 
     def metadata(self, key):
@@ -182,20 +191,28 @@ class FakeClient:
 
     def text(self, url, *, data=None, referer=None):
         self.requested.append(url)
+
         if url not in self.pages:
             raise AssertionError(f"예상하지 않은 요청: {url}")
+
         page = self.pages[url]
+
         if isinstance(page, Exception):
             raise page
+
         return page
 
     def download(self, url, *, referer=None):
         self.requested.append(url)
+
         if url in self.rejected:
             raise FileRejected("robots.txt가 막은 주소")
+
         data = self.files[url]
+
         if isinstance(data, Exception):  # 받기 오류 흉내 (연결 끊김 등)
             raise data
+
         return data
 
     def close(self):

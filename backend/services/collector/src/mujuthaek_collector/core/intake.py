@@ -49,10 +49,13 @@ def policy_group(field: str | None) -> str:
 def open_status(store: Any, group: str, on: date | None) -> str:
     """열 글(PENDING이 될 글)을 지금 어떤 상태로 둘지: 고르기 전 HELD, 기준일보다 오래되면 IGNORED, 아니면 PENDING."""
     decided = store.intake(group)
+
     if decided is None:
         return HELD
+
     if decided.cutoff_on and on and on < decided.cutoff_on:
         return IGNORED
+
     return PENDING
 
 
@@ -68,19 +71,26 @@ class Decision:
 def decide(conn: Any, limits: dict[str, int]) -> list[Decision]:
     """아직 고르지 않은 묶음 중 HELD 글이 있는 묶음을 골라요. HELD가 없으면(아직 아무것도 못 읽음) 다음 차례로 미뤄요."""
     decisions = []
+
     for group in GROUPS:
         table, day, where = _TABLES[group]
         limit = limits.get(group, DEFAULT_LIMITS[group])
+
         if limit < -1:
             raise ValueError("처음 수집 개수는 -1(전체) 또는 0 이상의 정수여야 합니다")
+
         with conn.transaction():
             # 같은 묶음을 두 곳에서 동시에 고르지 않게 (수집기가 뜰 때·매일 고르기)
             conn.execute("select pg_advisory_xact_lock(hashtext('intake:' || %s))", (group,))
+
             if conn.execute("select 1 from intake_decisions where group_code = %s", (group,)).fetchone():
                 continue
+
             held = conn.execute(f"select count(*) from {table} where status = %s and {where}", (HELD,)).fetchone()[0]
+
             if not held:
                 continue
+
             limit_sql = " limit %s" if limit >= 0 else ""
             kept_days = conn.execute(
                 f"update {table} set status = %s, updated_at = now() where id in ("
@@ -98,18 +108,21 @@ def decide(conn: Any, limits: dict[str, int]) -> list[Decision]:
                 "insert into intake_decisions (group_code, limit_count, kept, ignored, cutoff_on) values (%s, %s, %s, %s, %s)",
                 (group, limit, len(kept_days), ignored, cutoff),
             )
+
         decision = Decision(group, limit, len(kept_days), ignored, cutoff)
         log.info(
             "처음 수집 고르기",
             extra={"group": group, "limit": limit, "kept": decision.kept, "ignored": ignored, "cutoff": str(cutoff) if cutoff else None},
         )
         decisions.append(decision)
+
     return decisions
 
 
 def undecided(conn: Any) -> list[str]:
     """아직 고르지 않은 묶음."""
     done = {row[0] for row in conn.execute("select group_code from intake_decisions").fetchall()}
+
     return [g for g in GROUPS if g not in done]
 
 
@@ -122,9 +135,11 @@ def summary(conn: Any) -> list[str]:
         ).fetchall()
     }
     lines = []
+
     for group in GROUPS:
         if group in rows:
             limit, kept, ignored, cutoff, at = rows[group]
+
             if limit == -1 or (not limit and not kept and not ignored):
                 lines.append(f"{group:14} 제한 없음 (이미 데이터가 있던 DB)")
             else:
@@ -133,4 +148,5 @@ def summary(conn: Any) -> list[str]:
             table, _, where = _TABLES[group]
             held = conn.execute(f"select count(*) from {table} where status = %s and {where}", (HELD,)).fetchone()[0]
             lines.append(f"{group:14} 고르기 전  기다리는 글 {held}")
+
     return lines

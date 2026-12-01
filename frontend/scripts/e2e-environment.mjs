@@ -1,4 +1,4 @@
-// Only tools and OS paths cross into disposable E2E processes, never ambient provider credentials.
+// Only tools and OS paths cross into disposable E2E processes, never ambient provider credentials
 const INHERITED = new Set([
   "PATH",
   "PATHEXT",

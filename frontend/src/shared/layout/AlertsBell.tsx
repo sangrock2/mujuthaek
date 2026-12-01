@@ -6,10 +6,11 @@ import { useUnreadCount } from "@/features/alerts/queries";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
 
-/** 헤더의 알림 아이콘. 읽지 않은 알림이 있을 때만 초록 점 (알림 화면에서는 점 없음) */
+// 헤더의 알림 아이콘. 읽지 않은 알림이 있을 때만 초록 점 (알림 화면에서는 점 없음)
 export function AlertsBell({ className, current }: { className: string; current?: boolean }) {
   const unread = useUnreadCount();
   const showDot = unread > 0 && !current;
+
   return (
     <Link
       href={routes.alerts}

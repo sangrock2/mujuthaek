@@ -27,6 +27,7 @@ class MemoryOutbox:
     def execute(self, sql, params):
         new = params[0] not in self.events
         self.events.setdefault(params[0], params[3].obj)
+
         return type("Cursor", (), {"rowcount": 1 if new else 0})()
 
 
@@ -80,10 +81,12 @@ def test_manifest_records_events_for_files_already_in_s3(tmp_path):
         ["STORES", "강원", "area/STORES/2026-06-30/stores_gangwon.csv", "b" * 64, "2026-06-30", "상가_강원.csv", "7"],
         ["STORES", "경기", "area/STORES/2026-06-30/stores_gyeonggi.csv", "c" * 64, "2026-06-30", "상가_경기.csv", "7"],
     ]
+
     with manifest.open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["source", "scope", "s3Key", "sha256", "dataDate", "fileName", "rows"])
         writer.writerows(rows)
+
     files.objects = {r[2]: b"" for r in rows}
     files.metadatas = {rows[0][2]: {"sha256": "a" * 64}, rows[1][2]: {"sha256": "b" * 64}, rows[2][2]: {"sha256": "x" * 64}}
 
@@ -100,7 +103,9 @@ class ResendOutbox(MemoryOutbox):
     def execute(self, sql, params):
         if "published_at = null" in sql:
             self.events[params[0]] = params[3].obj
+
             return type("Cursor", (), {"rowcount": 1})()
+
         return super().execute(sql, params)
 
 
@@ -123,6 +128,7 @@ def write_manifest(path: Path, rows: list[list[str]]) -> Path:
         writer = csv.writer(f)
         writer.writerow(["source", "scope", "s3Key", "sha256", "dataDate", "fileName", "rows"])
         writer.writerows(rows)
+
     return path
 
 
@@ -139,6 +145,7 @@ def test_local_minio_skip_upload_records_only_events_and_rejects_a_different_sha
     bus = write_csv(tmp_path / "bus.csv", 3)
     store = tmp_path / "store.csv"
     store.write_text("상가업소번호,상호명\nMA0001,가게\n", encoding="utf-8")
+
     try:
         # 먼저 올려 둠 (메타데이터 source·data-date·sha256)
         upload_once(files, bus_key, bus, "BUS_STOP", data_date, sha256_of(bus))
@@ -170,7 +177,9 @@ def test_the_manifest_in_the_repo_follows_the_key_rule():
     # 2026-10-22에 실제로 올린 21개 목록
     with MANIFEST.open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
+
     assert len(rows) == 21
+
     for row in rows:
         assert row["s3Key"] == sources.s3_key(row["source"], date.fromisoformat(row["dataDate"]), row["scope"])
 
@@ -179,8 +188,10 @@ def test_the_address_manifest_in_the_repo_follows_the_key_rule():
     # 2026-10-22에 개발 S3에 올린 도로명주소 출입구 16개 목록
     with ADDRESS_MANIFEST.open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
+
     assert len(rows) == 16
     assert {row["scope"] for row in rows} == set(sources.ADDRESS_SCOPES)
+
     for row in rows:
         assert row["source"] == "ADDRESS_ENTRANCE"
         assert row["s3Key"] == sources.s3_key(row["source"], date.fromisoformat(row["dataDate"]), row["scope"])
@@ -191,9 +202,11 @@ def test_the_boundary_manifest_records_two_csvs_and_skips_raw_zips():
     # 2026-10-22에 개발 S3에 올린 구역 경계 CSV 2개 + 원본 zip 16개(보관만)
     with BOUNDARY_MANIFEST.open(encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
+
     loadable = [r for r in rows if r["source"] not in sources.ARCHIVE_ONLY]
     assert [(r["source"], r["rows"]) for r in loadable] == [("REGION_BOUNDARY_SIG", "256"), ("REGION_BOUNDARY_EMD", "5067")]
     assert len(rows) - len(loadable) == 16
+
     for row in loadable:
         assert row["s3Key"] == sources.s3_key(row["source"], date.fromisoformat(row["dataDate"]), row["scope"])
 

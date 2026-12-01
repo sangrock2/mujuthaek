@@ -2,23 +2,17 @@ package kr.mujuthaek.api.notice.controller;
 
 import kr.mujuthaek.api.notice.client.CollectorAdminClient;
 import kr.mujuthaek.api.notice.controller.spec.AdminSourceApiSpec;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import lombok.*;
+import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.JsonNode;
 
-/** 관리자 수집 현황 (설명은 {@link AdminSourceApiSpec}). */
+// 관리자 수집 현황 (설명은 {@link AdminSourceApiSpec})
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/admin/sources")
 class AdminSourceController implements AdminSourceApiSpec {
 
   private final CollectorAdminClient collector;
-
-  AdminSourceController(CollectorAdminClient collector) {
-    this.collector = collector;
-  }
 
   @Override
   @GetMapping

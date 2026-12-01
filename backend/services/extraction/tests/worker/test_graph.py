@@ -25,6 +25,7 @@ def _broken_answers():
     part["quotes"].append({"ref": "fake", "documentId": "text", "text": FAKE_QUOTE})
     part["eligibility"][1]["quoteRefs"].append("fake")
     script["eligibility"] = [json.dumps(part, ensure_ascii=False)]
+
     return script, part
 
 
@@ -38,28 +39,37 @@ def _fixed_recheck():
     fixed = json.loads(json.dumps(to_ai(data["eligibility"][1])).replace('"e1"', '"q1"'))
     quote = {"ref": "q1", "documentId": "text", "text": data["evidence"][0]["quote"]}
     script["recheck"] = [_recheck_answer(fixed, [quote])]
+
     return script
 
 
 def _unhelpful_recheck():
     script, part = _broken_answers()
     script["recheck"] = [_recheck_answer(part["eligibility"][1], part["quotes"])]
+
     return script
 
 
 def _models(name):
     down = ModelError("로컬 AI 연결 실패", transient=False)
+
     if name == "clean":
         return NoticeModels(RecordedModel(answers(), "local"), None, names={"primary": "local"})
+
     if name == "fallback":
         local = RecordedModel({call: [down] for call in answers()}, "local")
+
         return NoticeModels(local, RecordedModel(answers(), "paid"), names={"primary": "local", "fallback": "paid"})
+
     if name == "all_down":
         return NoticeModels(RecordedModel({call: [down] for call in answers()}), None)
+
     if name == "recheck_accepted":
         return NoticeModels(RecordedModel(_fixed_recheck()), None)
+
     if name == "recheck_rejected":
         return NoticeModels(RecordedModel(_unhelpful_recheck()), None)
+
     return NoticeModels(RecordedModel({}), None)
 
 
@@ -83,10 +93,12 @@ def test_each_situation_ends_on_its_path(scenario):
     assert outcome.status == status
     assert ((outcome.event or {}).get("payload") or {}).get("reviewStatus") == review_status
     assert len(outcome.attempts) == attempts
+
     if first_repair is None:
         assert outcome.repairs == []
     else:
         assert outcome.repairs[0].startswith(first_repair)
+
     assert outcome.usage["stages"]  # 단계 시간 기록이 그래프에서도 남음
 
 
@@ -104,6 +116,7 @@ def test_contract_errors_left_after_recheck_go_through_quarantine(monkeypatch):
     def broken_recheck(*args, **kwargs):
         result, repairs = recheck_step(*args, **kwargs)
         result.report = dataclasses.replace(result.report, contract_errors=["/eligibility/0 오류"])
+
         return result, repairs
 
     def quarantine_step(report, recheck, material, context, rt):

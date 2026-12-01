@@ -73,6 +73,7 @@ type ReviewReceipt = { text: string; eventId?: string | null; kind?: "notice" | 
 function ReviewReceiptStatus({ receipt }: { receipt: ReviewReceipt }) {
   const publication = useReviewPublication(receipt.kind, receipt.eventId);
   const result = publication.data;
+
   return (
     <div className="bg-ok-bg text-ok-text rounded-control flex flex-wrap items-center gap-[10px] px-[16px] py-[12px]">
       <span role="status">
@@ -115,6 +116,7 @@ function ReviewReceiptStatus({ receipt }: { receipt: ReviewReceipt }) {
 
 export function AdminWebReview() {
   const [filter, setFilter] = useState<"all" | ReviewReason>("all");
+
   // 사유로 거르기는 서버가 해요(대기열을 20건씩 이어 받아서, 받은 것만 거르면 뒤 페이지의 건이 빠져요)
   const queue = useReviewQueue(filter === "all" ? null : filter);
   const decided = useReviewDecided();
@@ -137,6 +139,7 @@ export function AdminWebReview() {
   const members = row.reviewMembers?.filter((member) => !done.has(member.id)) ?? [];
   const member = members.find((i) => i.id === selection?.member) ?? members[0];
   const memberId = member?.id ?? row.id;
+
   // 대기열 아래 끝이 보이면 다음 20건을 받아요
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -146,26 +149,34 @@ export function AdminWebReview() {
   const { more, loadMore } = queue;
   useEffect(() => {
     const end = endRef.current;
-    if (!end || !more) return;
+
+    if (!end || !more) {
+      return;
+    }
+
     const seen = new IntersectionObserver((e) => e[0]?.isIntersecting && loadMore(), {
       root: listRef.current,
       rootMargin: "200px",
     });
     seen.observe(end);
+
     return () => seen.disconnect();
   }, [more, loadMore, items.length]);
+
   // 대기열 줄에는 원문·추출 결과가 없어요. 고른 건만 상세를 받아 채워요(목업은 줄에 다 있어요)
   const detail = useReviewDetail(memberId);
   const cur =
     detail.data ??
     (member ? { ...row, id: member.id, title: member.title, version: member.version } : row);
-  /** 상세(승인·반려에 쓰는 칸 정보)를 받기 전에는 처리하지 않아요 */
+
+  // 상세(승인·반려에 쓰는 칸 정보)를 받기 전에는 처리하지 않아요
   const ready = USE_MOCKS || !!detail.data;
   const curEdits = edits[cur.id] ?? {};
   const edited = Object.keys(curEdits).length > 0;
   const pending = Math.max(0, queue.total - (items.length - shown.length));
   const meta = reviewMeta.get(cur.id);
-  /** 건을 바꾸면 반려 사유·오류도 그 건 것이 아니므로 비워요 */
+
+  // 건을 바꾸면 반려 사유·오류도 그 건 것이 아니므로 비워요
   const select = (group: ReviewItem, id?: string) => {
     setSelection({
       group: groupKey(group),
@@ -175,22 +186,28 @@ export function AdminWebReview() {
     setError(null);
   };
 
-  /** 승인·반려는 되돌릴 수 없어 한 번 더 물어요 */
+  // 승인·반려는 되돌릴 수 없어 한 번 더 물어요
   const confirmText = (kind: Done) => {
     const changed = Object.keys(curEdits);
+
     return kind === "ok"
       ? `「${cur.title}」을(를) ${changed.length ? `고친 ${changed.length}칸(${changed.join(", ")})으로 ` : ""}승인할까요? 승인 결과를 저장하고 발행해요. 기존 공고 수정·후속 안내는 새 공고 수를 늘리지 않고, 마감 공고는 기본 목록에 나오지 않아요.`
       : `「${cur.title}」을(를) ${rejectReason ? `「${rejectReason}」 사유로 ` : "사유 없이 "}반려할까요?`;
   };
 
   const finish = async (kind: Done) => {
-    if (busy || done.has(cur.id) || !window.confirm(confirmText(kind))) return;
+    if (busy || done.has(cur.id) || !window.confirm(confirmText(kind))) {
+      return;
+    }
+
     setBusy(true);
     setError(null);
+
     try {
       const result = USE_MOCKS
         ? undefined
         : await decideReview(cur.id, kind === "ok", curEdits, rejectReason);
+
       setDone((previous) => new Set([...previous, cur.id]));
       setReceipt({
         text:
@@ -202,17 +219,25 @@ export function AdminWebReview() {
       });
       const nextMember = members.find((item) => item.id !== cur.id);
       const nextRow = shown[shown.indexOf(row) + 1] ?? shown.find((item) => item !== row);
-      if (nextMember) select(row, nextMember.id);
-      else if (nextRow) select(nextRow);
-      else setSelection(null);
+
+      if (nextMember) {
+        select(row, nextMember.id);
+      } else if (nextRow) {
+        select(nextRow);
+      } else {
+        setSelection(null);
+      }
+
       decided(pending - (nextMember ? 0 : 1));
       void queue.refreshAfterDecision(cur.id).then((confirmed) => {
-        if (confirmed)
+        if (confirmed) {
           setDone((previous) => {
             const next = new Set(previous);
             next.delete(cur.id);
+
             return next;
           });
+        }
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -221,18 +246,25 @@ export function AdminWebReview() {
     }
   };
 
-  /** 다음 건. 받은 마지막 건이면 다음 20건을 받고(받으면 그때 다시 눌러요), 다 받았으면 처음으로 */
+  // 다음 건. 받은 마지막 건이면 다음 20건을 받고(받으면 그때 다시 눌러요), 다 받았으면 처음으로
   const goNext = () => {
     const idx = shown.indexOf(row);
+
     if (idx === shown.length - 1 && more) {
       loadMore();
+
       return;
     }
+
     const next = shown[(idx + 1) % shown.length];
-    if (next) select(next);
+
+    if (next) {
+      select(next);
+    }
   };
 
   const reason = REASON[cur.reason];
+
   // 원문 주소는 수집한 값이라 http·https일 때만 열어요 (2026-11-16 보안 감사 L-4)
   const sourceUrl = safeExternalUrl(reviewMeta.get(cur.id)?.detailUrl);
 
@@ -269,6 +301,7 @@ export function AdminWebReview() {
             <div role="group" aria-label="검수 사유" className="flex flex-wrap gap-[6px]">
               {FILTERS.map((f) => {
                 const on = f.key === filter;
+
                 return (
                   <button
                     key={f.key}
@@ -308,6 +341,7 @@ export function AdminWebReview() {
               const on = groupKey(q) === groupKey(row);
               const r = REASON[q.reason];
               const groupMembers = q.reviewMembers ?? [];
+
               return (
                 <button
                   key={groupKey(q)}
@@ -479,8 +513,10 @@ export function AdminWebReview() {
                       // 신뢰도 숫자 대신 백엔드 칸 상태(보류·확인 필요)로 표시해요
                       const low = f.status ? true : f.conf < 0.7;
                       const value = curEdits[f.label] ?? f.value;
+
                       // 백엔드가 칸별 수정을 받지 않는 칸(목록·묶음 등)은 읽기만
                       const readOnly = meta ? meta.fields[f.label]?.editable === false : false;
+
                       return (
                         <label
                           key={f.label}

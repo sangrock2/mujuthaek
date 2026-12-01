@@ -2,7 +2,7 @@
 import type { NearMiss } from "@/shared/states/NoMatchState";
 import { routes } from "@/shared/lib/routes";
 
-/* 공지사항 */
+// 공지사항
 
 export type AnnouncementCategory = "업데이트" | "점검" | "안내";
 
@@ -12,11 +12,11 @@ export type Announcement = {
   pinned: boolean;
   date: string;
   title: string;
-  /** PC 본문 문단 */
+  // PC 본문 문단
   body: string[];
-  /** PC 본문 아래 요점 목록 */
+  // PC 본문 아래 요점 목록
   points: string[];
-  /** 모바일 본문 문단(짧게 줄인 글) */
+  // 모바일 본문 문단(짧게 줄인 글)
   mobileBody: string[];
   cta?: { label: string; href: string };
 };
@@ -126,7 +126,7 @@ export const announcements: Announcement[] = [
   },
 ];
 
-/* 자주 묻는 질문 */
+// 자주 묻는 질문
 
 export const faqCategories = [
   "전체",
@@ -148,11 +148,11 @@ export type FaqItem = {
 };
 
 export type FaqData = {
-  /** PC: 자세한 답 */
+  // PC: 자세한 답
   web: FaqItem[];
-  /** 모바일: 짧게 줄인 질문과 답 */
+  // 모바일: 짧게 줄인 질문과 답
   mobile: FaqItem[];
-  /** 처음 펼쳐 둘 질문 */
+  // 처음 펼쳐 둘 질문
   initiallyOpen: string[];
   contact: { email: string; hours: string };
 };
@@ -317,7 +317,7 @@ export const faq: FaqData = {
   ],
 };
 
-/* 빈 상태 · 오류 미리보기 (WebStates · MStates) */
+// 빈 상태 · 오류 미리보기 (WebStates · MStates)
 
 export type StatesPreview = {
   missingCount: number;

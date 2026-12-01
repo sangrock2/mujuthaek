@@ -1,10 +1,9 @@
 package kr.mujuthaek.api.common.validation;
 
-import jakarta.validation.ConstraintValidator;
-import jakarta.validation.ConstraintValidatorContext;
+import jakarta.validation.*;
 import java.time.LocalDate;
 
-/** {@link ReasonableDate}: LocalDate */
+// {@link ReasonableDate}: LocalDate
 public class ReasonableDateValidator implements ConstraintValidator<ReasonableDate, LocalDate> {
 
   static final LocalDate MIN = LocalDate.of(1900, 1, 1);

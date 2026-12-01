@@ -1,4 +1,4 @@
-// 화면용 예시 데이터 (디자인 WebProfile · MProfile). 실제 값은 API에서 받아요.
+// 화면용 예시 데이터 (디자인 WebProfile · MProfile). 실제 값은 API에서 받아요
 
 export type ProfilePreview = { homes: number; benefits: number; needCheck: number };
 
@@ -8,7 +8,7 @@ export type ProfileOptions = {
   priorities: string[];
 };
 
-/** 공공임대 순위를 보는 세부 요건. any = 하나라도, all = 모두 해당하면 그 순위 */
+// 공공임대 순위를 보는 세부 요건. any = 하나라도, all = 모두 해당하면 그 순위
 export type RankCriteria = {
   rank: 1 | 2 | 3;
   rule: "any" | "all";
@@ -17,13 +17,13 @@ export type RankCriteria = {
 
 export type ProfileFormData = {
   options: ProfileOptions;
-  /** 단계별 '지금 조건으로' 미리보기 (1·2·3단계) */
+  // 단계별 '지금 조건으로' 미리보기 (1·2·3단계)
   previewByStep: [ProfilePreview, ProfilePreview, ProfilePreview];
-  /** 처음 골라 둔 우선순위 */
+  // 처음 골라 둔 우선순위
   defaultPriorities: string[];
-  /** 지금 상황 (선택, 여러 개) */
+  // 지금 상황 (선택, 여러 개)
   statuses: string[];
-  /** 순위 확인용 세부 요건 (선택). 기준 금액은 공고마다 달라질 수 있어요 */
+  // 순위 확인용 세부 요건 (선택). 기준 금액은 공고마다 달라질 수 있어요
   rankCriteria: RankCriteria[];
 };
 

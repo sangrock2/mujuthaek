@@ -6,18 +6,21 @@ import { CircleAlert, RefreshCw, TriangleAlert } from "lucide-react";
 
 type LoadErrorProps = {
   title?: string;
-  /** 없으면 페이지를 다시 불러와요 */
+  // 없으면 페이지를 다시 불러와요
   onRetry?: () => void;
-  /** 예: E-503 */
+  // 예: E-503
   code?: string;
-  /** 예: 10월 19일 14:32 */
+  // 예: 10월 19일 14:32
   at?: string;
 };
 
 const reload = () => window.location.reload();
 
 function ErrorMeta({ code, at, className }: { code?: string; at?: string; className: string }) {
-  if (!code && !at) return null;
+  if (!code && !at) {
+    return null;
+  }
+
   return (
     <span className={className}>
       {[code && `오류 코드 ${code}`, at].filter(Boolean).join(" · ")}
@@ -25,7 +28,7 @@ function ErrorMeta({ code, at, className }: { code?: string; at?: string; classN
   );
 }
 
-/** 2 · 데이터를 불러오지 못했을 때 (PC) */
+// 2 · 데이터를 불러오지 못했을 때 (PC)
 export function WebLoadErrorState({
   title = "공고를 불러오지 못했어요",
   onRetry = reload,
@@ -65,7 +68,7 @@ export function WebLoadErrorState({
   );
 }
 
-/** 2 · 불러오지 못했을 때 (모바일) */
+// 2 · 불러오지 못했을 때 (모바일)
 export function MLoadErrorState({
   title = "공고를 불러오지 못했어요",
   onRetry = reload,

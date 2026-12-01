@@ -1,5 +1,7 @@
 package kr.mujuthaek.api.user.controller;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import jakarta.validation.Valid;
 import java.util.Locale;
 import kr.mujuthaek.api.user.controller.spec.UserApiSpec;
@@ -11,25 +13,19 @@ import kr.mujuthaek.api.user.dto.response.MyReportsResponse;
 import kr.mujuthaek.api.user.dto.response.NicknameResponse;
 import kr.mujuthaek.api.user.dto.response.WithdrawalResponse;
 import kr.mujuthaek.api.user.service.ContactEmailService;
-import kr.mujuthaek.api.user.service.LoginUser;
+import kr.mujuthaek.api.user.service.model.LoginUser;
 import kr.mujuthaek.api.user.service.MyReportService;
 import kr.mujuthaek.api.user.service.TermsAgreementService;
 import kr.mujuthaek.api.user.service.UserService;
 import kr.mujuthaek.api.user.service.WithdrawalService;
-import kr.mujuthaek.api.user.service.WithdrawalStart;
+import kr.mujuthaek.api.user.service.model.WithdrawalStart;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-/** 내 계정 (설명은 {@link UserApiSpec}). */
+// 내 계정 (설명은 {@link UserApiSpec})
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 @RestController
 @RequestMapping("/api/users")
 class UserController implements UserApiSpec {
@@ -40,41 +36,26 @@ class UserController implements UserApiSpec {
   private final MyReportService myReports;
   private final TermsAgreementService terms;
 
-  UserController(
-      UserService userService,
-      WithdrawalService withdrawalService,
-      ContactEmailService contactEmails,
-      MyReportService myReports,
-      TermsAgreementService terms) {
-    this.userService = userService;
-    this.withdrawalService = withdrawalService;
-    this.contactEmails = contactEmails;
-    this.myReports = myReports;
-    this.terms = terms;
-  }
-
   @Override
   @PostMapping("/me/terms")
-  public ResponseEntity<Void> agreeTerms(
-      @AuthenticationPrincipal LoginUser user, @RequestBody TermsAgreementRequest request) {
-    terms.agree(
-        user.userId(), request.termsVersion(), request.privacyVersion(), request.ageOver14());
+  public ResponseEntity<Void> agreeTerms(@AuthenticationPrincipal LoginUser user, @RequestBody TermsAgreementRequest request) {
+    terms.agree(user.userId(), request.termsVersion(), request.privacyVersion(), request.ageOver14());
+
     return ResponseEntity.noContent().build();
   }
 
   @Override
   @PostMapping("/me/withdrawal")
-  public WithdrawalResponse startWithdrawal(
-      @AuthenticationPrincipal LoginUser user, @RequestParam(required = false) String provider) {
+  public WithdrawalResponse startWithdrawal(@AuthenticationPrincipal LoginUser user, @RequestParam(required = false) String provider) {
     WithdrawalStart start = withdrawalService.start(user.userId(), provider);
-    String reauthUrl =
-        ServletUriComponentsBuilder.fromCurrentContextPath()
-            .path("/oauth2/authorization/{provider}")
-            .queryParam("withdraw", start.ticket())
-            .buildAndExpand(start.provider().toLowerCase(Locale.ROOT))
-            .toUriString();
-    return new WithdrawalResponse(
-        start.provider(), reauthUrl, start.ttl().toSeconds(), start.otherProviders());
+
+    String reauthUrl = ServletUriComponentsBuilder.fromCurrentContextPath()
+        .path("/oauth2/authorization/{provider}")
+        .queryParam("withdraw", start.ticket())
+        .buildAndExpand(start.provider().toLowerCase(Locale.ROOT))
+        .toUriString();
+
+    return new WithdrawalResponse(start.provider(), reauthUrl, start.ttl().toSeconds(), start.otherProviders());
   }
 
   @Override
@@ -98,9 +79,9 @@ class UserController implements UserApiSpec {
 
   @Override
   @PutMapping("/me/email")
-  public ResponseEntity<Void> changeEmail(
-      @AuthenticationPrincipal LoginUser user, @Valid @RequestBody ContactEmailRequest request) {
+  public ResponseEntity<Void> changeEmail(@AuthenticationPrincipal LoginUser user, @Valid @RequestBody ContactEmailRequest request) {
     contactEmails.change(user.userId(), request.email(), request.consentVersion());
+
     return ResponseEntity.noContent().build();
   }
 
@@ -108,6 +89,7 @@ class UserController implements UserApiSpec {
   @DeleteMapping("/me/email")
   public ResponseEntity<Void> removeEmail(@AuthenticationPrincipal LoginUser user) {
     contactEmails.remove(user.userId());
+
     return ResponseEntity.noContent().build();
   }
 }

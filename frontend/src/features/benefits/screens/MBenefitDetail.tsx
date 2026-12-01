@@ -21,6 +21,7 @@ const eligTone = { ok: "ok", check: "check", no: "neutral" } as const;
 export function MBenefitDetail({ id }: { id: string }) {
   const { data: b, loading, error } = useBenefit(id);
   useDetailTitle(b?.title);
+
   if (!b) {
     return (
       <MPage className="stitch-surface">

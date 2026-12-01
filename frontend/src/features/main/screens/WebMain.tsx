@@ -17,9 +17,9 @@ import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/features/auth/session";
 import { LandingIntro } from "@/features/main/LandingIntro";
 import { useStartLinks } from "@/features/main/start";
-import { faqs, howSteps, trust } from "@/features/main/landing";
+import { faqs, howSteps, trust } from "@/features/main/constants/landing";
 import { routes } from "@/shared/lib/routes";
-import { landingSources, type MainSourceGroup } from "@/features/main/sources";
+import { landingSources, type MainSourceGroup } from "@/features/main/constants/sources";
 
 const wrap = "mx-auto box-border w-full max-w-[1200px] px-[32px]";
 const eyebrow = "text-brand-strong text-[16px] font-bold";
@@ -244,6 +244,7 @@ export function WebMain() {
           <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-[16px]">
             {landingSources.map((g) => {
               const Icon = sourceIcon[g.key];
+
               return (
                 <div
                   key={g.key}

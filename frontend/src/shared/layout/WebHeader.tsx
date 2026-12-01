@@ -9,9 +9,9 @@ import { modeSegment, webMenu } from "./nav";
 
 type WebHeaderProps = {
   mode?: Mode;
-  /** 현재 메뉴 href. 없으면 강조 없음 */
+  // 현재 메뉴 href. 없으면 강조 없음
   current?: string;
-  /** 검색 · 알림 · 내 정보 화면이면 오른쪽 아이콘을 현재 화면으로 강조 */
+  // 검색 · 알림 · 내 정보 화면이면 오른쪽 아이콘을 현재 화면으로 강조
   active?: HeaderIcon;
 };
 
@@ -38,6 +38,7 @@ export function WebHeader({ mode = "home", current, active }: WebHeaderProps) {
           <nav aria-label="주 메뉴" className="flex flex-wrap gap-[2px]">
             {webMenu[mode].map((item) => {
               const isCurrent = item.href === current;
+
               return (
                 <Link
                   key={item.href}

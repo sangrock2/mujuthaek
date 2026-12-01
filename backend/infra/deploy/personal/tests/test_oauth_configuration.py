@@ -24,10 +24,12 @@ class OAuthConfiguration(unittest.TestCase):
         valid = '\n'.join(f'{name}={value}' for name, value in VALUES.items())
         self.assertEqual(oauth.credentials(valid), VALUES)
         self.assertEqual(oauth.credentials('\ufeff' + valid), VALUES)
+
         for text in [valid + '\nKAKAO_CLIENT_ID=duplicate', valid.replace('example-kakao-secret', '${OTHER_SECRET}'),
                      valid.replace('example-google-secret', ''), 'KAKAO_CLIENT_ID=example']:
             with self.subTest(case=text.splitlines()[0]), self.assertRaises(ValueError) as failure:
                 oauth.credentials(text)
+
             self.assertNotIn('example', str(failure.exception))
             self.assertNotIn('OTHER_SECRET', str(failure.exception))
 
@@ -49,24 +51,29 @@ class OAuthConfiguration(unittest.TestCase):
             count += 1
             path = root / f'.pending-{count}'
             path.write_text(content)
+
             return path
         environment = VALUES if bind else {}
         compose = Mock(side_effect=[SimpleNamespace(stdout=json.dumps({'services': {'api': {'environment': environment}}})),
                                     SimpleNamespace(stdout='example-container')])
         inspect = SimpleNamespace(stdout=json.dumps([{'Config': {'Env': [f'{k}={v}' for k, v in VALUES.items()]}}]))
         restart = Mock(side_effect=[RuntimeError('synthetic failure'), None] if fail_restart else None)
+
         with patch.object(oauth, 'BASE', root), patch.object(oauth, 'private_file', side_effect=private), \
                 patch.object(oauth, 'compose', compose), patch.object(oauth, 'restart', restart), \
                 patch.object(oauth.subprocess, 'run', return_value=inspect):
             if fail_restart or not bind:
                 with self.assertRaises(RuntimeError) as failure:
                     oauth.apply(VALUES)
+
                 for value in VALUES.values():
                     self.assertNotIn(value, str(failure.exception))
+
                 self.assertEqual((root / '.env').read_text(), original)
             else:
                 oauth.apply(VALUES)
                 self.assertEqual((root / '.env').read_text(), oauth.merge(original, VALUES))
+
         return restart
 
     def test_missing_compose_bindings_does_not_replace_environment_or_restart(self):
@@ -89,6 +96,7 @@ class OAuthConfiguration(unittest.TestCase):
             factory.return_value.worker_cpu_budget.return_value = nullcontext()
             oauth.restart(Path('.env'))
             factory.return_value.worker_cpu_budget.assert_called_once()
+
         self.assertEqual(compose.call_args_list[0].args,
                          (Path('.env'), 'up', '-d', '--no-deps', '--no-build', '--pull', 'never', 'api'))
 

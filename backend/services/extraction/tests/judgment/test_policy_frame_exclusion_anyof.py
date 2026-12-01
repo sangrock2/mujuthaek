@@ -13,12 +13,15 @@ def kinds(made):
     def walk(criteria):
         for c in criteria:
             out.append(c["kind"])
+
             for option in c.get("options") or []:
                 walk(option["criteria"])
 
     walk(made["common"])
+
     for group in made["groups"]:
         walk(group["criteria"])
+
     return out
 
 

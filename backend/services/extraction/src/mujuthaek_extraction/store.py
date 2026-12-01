@@ -49,27 +49,35 @@ def _judgment_keys(raw_event: dict[str, Any], *, with_version: bool) -> list[str
     """판정 틀 처리 기록 ID: 수집 eventId에서 하나, with_version이면 정책·버전에서 하나 더(재처리 이벤트는 버전 기록을 보지 않음)."""
     keys = []
     source = _uuid_or_none(raw_event.get("eventId"))
+
     if source:
         keys.append(str(uuid.uuid5(JUDGMENT_NAMESPACE, source)))
+
     payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
     policy, version = _uuid_or_none(payload.get("rawPolicyId")), payload.get("version")
+
     if with_version and policy and isinstance(version, int) and not payload.get("reprocess"):
         keys.append(str(uuid.uuid5(JUDGMENT_NAMESPACE, f"{policy}/v{version}")))
+
     return keys
 
 
 def _claim_judgment(cur, raw_event: dict[str, Any]) -> bool:
     """정책 수집 이벤트의 처리 기록을 남깁니다. 같은 수집 이벤트를 이미 처리했으면 False(판정 틀·혜택 정제 공통)."""
     keys = _judgment_keys(raw_event, with_version=False)
+
     if keys:
         claimed = cur.execute(
             "insert into processed_events (event_id, event_type) values (%s, %s) on conflict do nothing returning event_id",
             (keys[0], "startup-judgment"),
         ).fetchone()
+
         if claimed is None:
             return False
+
     for key in _judgment_keys(raw_event, with_version=True)[len(keys) :]:  # 정책·버전 기록(재처리로 다시 와도 오류 없이)
         cur.execute("insert into processed_events (event_id, event_type) values (%s, %s) on conflict do nothing", (key, "startup-judgment"))
+
     return True
 
 
@@ -92,6 +100,7 @@ def _insert_benefit_result(cur, event: dict[str, Any], origin: str, source_paylo
             origin,
         ),
     )
+
     return result_id
 
 
@@ -102,8 +111,10 @@ def _refresh_reported_review(cur, result_id: str, payload: dict[str, Any]) -> bo
         "select id, reasons from benefit_reviews where raw_policy_id = %s and status = 'PENDING' and opened_by is not null order by created_at desc limit 1",
         (payload["rawPolicyId"],),
     ).fetchone()
+
     if row is None:
         return False
+
     reasons = list(dict.fromkeys([*(row[1] or []), *payload["quality"]["reviewReasons"]]))
     cur.execute(
         "update benefit_reviews set result_id = %s, raw_version = %s, reasons = %s where id = %s",
@@ -113,6 +124,7 @@ def _refresh_reported_review(cur, result_id: str, payload: dict[str, Any]) -> bo
         "update benefit_reviews set status = 'SUPERSEDED', decided_at = now() where raw_policy_id = %s and status = 'PENDING' and id <> %s",
         (payload["rawPolicyId"], row[0]),
     )
+
     return True
 
 
@@ -133,6 +145,7 @@ def _duplicate_benefit(cur, payload: dict[str, Any]) -> bool:
         " limit 1",
         (payload["sourceCode"], payload["policyId"], source.get("title") or "", source.get("agency") or "", sorted(source.get("regionCodes") or [])),
     ).fetchone()
+
     return row is not None
 
 
@@ -147,6 +160,7 @@ def _open_benefit_review(cur, result_id: str, payload: dict[str, Any], reasons: 
         "insert into benefit_reviews (id, result_id, raw_policy_id, raw_version, reasons, opened_by, note) values (%s, %s, %s, %s, %s, %s, %s)",
         (review_id, result_id, payload["rawPolicyId"], payload["version"], Jsonb(reasons), opened_by, note),
     )
+
     return review_id
 
 
@@ -156,15 +170,19 @@ class DuplicateEvent(Exception):
 
 def _lock_notice(cur, *raw_post_ids: str | None) -> None:
     """공고 단위 잠금. 여러 개면 ID 순서대로 잡아 서로 기다리다 멈추지 않게 합니다(정정공고는 자기 원본과 원 공고 둘)."""
+
     for raw_post_id in sorted({str(i) for i in raw_post_ids if i}):
         cur.execute("select pg_advisory_xact_lock(hashtext(%s))", (raw_post_id,))
 
 
 def _corrected_post(payload: dict[str, Any]) -> str | None:
     """정정공고(kind CORRECTION)가 고친 원 공고의 rawPostId. 정정공고가 아니거나 자기 자신을 가리키면 None."""
+
     if payload.get("kind") != "CORRECTION":
         return None
+
     target = _uuid_or_none(payload.get("supersedesPostId"))
+
     return target if target and target != _uuid_or_none(payload.get("rawPostId")) else None
 
 
@@ -185,24 +203,31 @@ _SUPERSEDE_CORRECTED_SQL = _SUPERSEDE_SQL + (
 def _supersede_pending(cur, job_id: str, raw_post_id: str | None, raw_version: Any, corrected_post: str | None) -> int:
     """job_id가 발행한 결과로 의미가 없어진 PENDING 검수를 SUPERSEDED로 바꾸고 바꾼 수를 돌려줍니다. 발행과 같은 트랜잭션에서 부릅니다.
     같은 원본의 더 낮은 버전, 정정공고면 원 공고의 모든 버전이 대상입니다."""
+
     if not raw_post_id or not isinstance(raw_version, int):
         return 0
+
     common = {"job": job_id, "post": raw_post_id, "version": raw_version}
     cur.execute(_SUPERSEDE_SQL, {**common, "target": raw_post_id, "below": raw_version, "note": f"v{raw_version} 발행으로 대체됨"})
     count = cur.rowcount
+
     if corrected_post:
         note = f"정정공고({raw_post_id} v{raw_version}) 발행으로 대체됨"
         cur.execute(_SUPERSEDE_CORRECTED_SQL, {**common, "target": corrected_post, "below": None, "note": note})
         count += cur.rowcount
+
     if count:
         log.info("이전 검수 대기 건을 대체됨으로 정리", extra={"jobId": job_id, "rawPostId": raw_post_id, "rawVersion": raw_version, "superseded": count})
+
     return count
 
 
 def superseded_message(review_post_id: Any, by_post_id: Any, by_version: Any, by_job_id: Any) -> str:
     """대체된 검수를 승인·반려하려 할 때 알려 줄 문구(대체한 버전·작업)."""
+
     if by_post_id is not None and str(by_post_id) != str(review_post_id):
         return f"정정공고({by_post_id} v{by_version}, 작업 {by_job_id})가 발행되어 대체된 검수입니다. 정정공고를 검수하세요."
+
     return f"v{by_version}(작업 {by_job_id})이 발행되어 대체된 검수입니다. 새 버전을 검수하세요."
 
 
@@ -213,15 +238,19 @@ def _not_pending(cur, job_id: str) -> LookupError:
         " from review_queue r join extraction_jobs j on j.id = r.job_id where r.job_id = %s",
         (job_id,),
     ).fetchone()
+
     if row and row[0] == SUPERSEDED:
         return LookupError(superseded_message(*row[1:]))
+
     return LookupError("대기 중인 검수가 아닙니다.")
 
 
 def _superseded_by(job_id: Any, raw_post_id: Any, version: Any) -> dict[str, Any] | None:
     """대체한 작업·공고·버전(대체되지 않았으면 None)."""
+
     if job_id is None:
         return None
+
     return {"jobId": str(job_id), "rawPostId": str(raw_post_id) if raw_post_id else None, "version": version}
 
 
@@ -232,15 +261,15 @@ REVIEW_REASON_SQL = {
     "CHECK": "j.status not in ('IN_REVIEW', 'INTAKE_REVIEW')",
 }
 
-# 정정·후속 게시물은 수집기가 원공고를 가리킵니다. 연결이 없는 작업은 원본 ID로, 원본도 없으면 작업 ID로 구분합니다.
+# 정정·후속 게시물은 수집기가 원공고를 가리킵니다. 연결이 없는 작업은 원본 ID로, 원본도 없으면 작업 ID로 구분합니다
 _REVIEW_GROUP_ID = """
     coalesce(case when j.raw_event->'payload'->>'kind' in ('CORRECTION', 'FOLLOW_UP')
         and j.raw_event->'payload'->>'supersedesPostId' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
         then (j.raw_event->'payload'->>'supersedesPostId')::uuid end, j.raw_post_id, j.id)
 """
 
-# 다른 문서의 제출·발표일과 조건부 종료일을 주거공고 마감으로 쓰지 않습니다.
-# 같은 그룹의 원공고/정정공고에 미확인 일정이 있으면 미공개 그룹은 계속 검수합니다.
+# 다른 문서의 제출·발표일과 조건부 종료일을 주거공고 마감으로 쓰지 않습니다
+# 같은 그룹의 원공고/정정공고에 미확인 일정이 있으면 미공개 그룹은 계속 검수합니다
 _ACTIVE_REVIEW_GROUPS = f"""
     with published_states as (select %s::jsonb states),
     pending_windows as (
@@ -291,39 +320,48 @@ def _active_review_filter(reason: str | None, after: tuple[str, str] | None, pub
 def _review_filter(status: str, reason: str | None, after: tuple[str, str] | None) -> tuple[str, tuple[Any, ...]]:
     """공고 검수 목록·건수의 조건(review_queue r, extraction_jobs j)."""
     where, params = "r.status = %s", (status,)
+
     if reason is not None:
         where += " and " + REVIEW_REASON_SQL[reason]
+
     if after is not None:
         where += " and (r.created_at, r.job_id) > (%s::timestamptz, %s::uuid)"
         params += after
+
     return where, params
 
 
 def _benefit_review_filter(status: str, reported: bool | None, after: tuple[str, str] | None) -> tuple[str, tuple[Any, ...]]:
     """혜택 검수 목록·건수의 조건(benefit_reviews v)."""
     where, params = "v.status = %s", (status,)
+
     if reported is not None:
         where += " and (v.opened_by is not null) = %s"
         params += (reported,)
+
     if after is not None:
         where += " and (v.created_at, v.id) > (%s::timestamptz, %s::uuid)"
         params += after
+
     return where, params
 
 
 def _newer_published(cur, raw_post_id: str | None, raw_version: Any) -> bool:
     if not raw_post_id or not isinstance(raw_version, int):
         return False
+
     row = cur.execute(
         "select 1 from extraction_jobs where raw_post_id = %s and raw_version > %s and completed_event_id is not null limit 1",
         (raw_post_id, raw_version),
     ).fetchone()
+
     return row is not None
 
 
 def _held_reasons(candidate: dict[str, Any] | None) -> list[str]:
     """부분 게시에서 보류한 항목의 사유 코드(검수 목록에 보여 줄 값)."""
     held = ((candidate or {}).get("quality") or {}).get("heldItems") or []
+
     return sorted({code for item in held for code in item.get("codes", [])})
 
 
@@ -331,6 +369,7 @@ def _dropped_reasons(candidate: dict[str, Any] | None) -> list[str]:
     """AI·원본 값을 비우거나 빼거나 바꾼 표시(verifier.DROPPED_VALUE_CODES)를 「코드 위치」로. 메모(notes)·검수 이슈 어디에 있든 셉니다."""
     quality = (candidate or {}).get("quality") or {}
     found = [i for i in [*(quality.get("notes") or []), *(quality.get("reviewIssues") or [])] if i.get("code") in DROPPED_VALUE_CODES]
+
     return sorted({f"{i['code']} {i.get('target', '')}".strip() for i in found})
 
 
@@ -367,20 +406,27 @@ class JobStore:
         raw_version = payload.get("version") if isinstance(payload.get("version"), int) else None
         status, event, error = outcome.status, outcome.event, outcome.error
         publication_held = event is not None and not self.publication_gate.allows(event)
+
         if publication_held:
             status, error = "IN_REVIEW", self.publication_gate.reason
+
         corrected_post = _corrected_post(payload)
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             _lock_notice(cur, raw_post_id, corrected_post)
+
             if event_id and not outcome.retryable:
                 claimed = cur.execute(
                     "insert into processed_events (event_id, event_type) values (%s, %s) on conflict do nothing returning event_id",
                     (event_id, raw_event.get("eventType") or "unknown"),
                 ).fetchone()
+
                 if claimed is None:
                     raise DuplicateEvent(event_id)  # 트랜잭션을 되돌려 작업·아웃박스를 쓰지 않습니다
+
             if event and _newer_published(cur, raw_post_id, raw_version):
                 status, event, error = SUPERSEDED, None, f"더 새 버전이 이미 발행되어 v{raw_version} 결과는 발행하지 않았습니다."
+
             cur.execute(
                 "insert into extraction_jobs (id, event_id, raw_post_id, raw_version, source_code, field, status, model_used, cost_usd,"
                 " attempts, ai_responses, pdf_pages, candidate, raw_event, completed_event_id, error, usage)"
@@ -405,32 +451,41 @@ class JobStore:
                     Jsonb(outcome.usage),
                 ),
             )
+
             if event:
                 self.publication_gate.enqueue(cur, event, job_id=job_id)
+
             if run_id:
                 cur.execute("update extraction_spend set job_id = %s where run_id = %s", (job_id, run_id))
+
             if status in REVIEW_STATUSES:
                 reasons = [*outcome.review_reasons, *([self.publication_gate.reason] if publication_held else [])]
                 cur.execute("insert into review_queue (job_id, reasons) values (%s, %s)", (job_id, Jsonb(reasons)))
             elif status in (PARTIAL, COMPLETED) and (held := _held_reasons(outcome.candidate) + _dropped_reasons(outcome.candidate)):
                 # 보류 항목, 또는 버리거나 바꾼 값이 있으면 공개는 유지하고 사람이 확인하게 검수 대기열에 넣습니다(2026-10-26 공통 검사)
                 cur.execute("insert into review_queue (job_id, reasons) values (%s, %s)", (job_id, Jsonb(held)))
+
             if event and not publication_held:  # 실제로 발행한 결과만 이전 검수를 대체해요
                 _supersede_pending(cur, job_id, raw_post_id, raw_version, corrected_post)
+
         return job_id
 
     def judged(self, raw_event: dict[str, Any]) -> bool:
         """이 수집 이벤트, 또는 같은 정책·버전(재처리가 아니면)으로 판정 틀 이벤트를 이미 넣었는지. AI를 다시 부르지 않게 처리 전에 봅니다
         (리뷰 2026-10-22: 수집기가 같은 버전을 새 eventId로 다시 보내면 AI를 또 불렀음. 공고의 version_published와 같은 규칙)."""
+
         return any(self.already_processed(key) for key in _judgment_keys(raw_event, with_version=True))
 
     def save_judgment(self, raw_event: dict[str, Any], event: dict[str, Any]) -> bool:
         """정책 판정 틀 이벤트를 아웃박스에 넣습니다(AI 작업이 아니라 작업 기록은 없음). 같은 수집 이벤트로 이미 넣었으면 False.
         처리 기록은 수집 eventId에서 만든 별도 ID로 남겨, 같은 수집 이벤트를 정책 추출이 따로 처리하는 것과 겹치지 않게 합니다."""
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             if not _claim_judgment(cur, raw_event):
                 return False
+
             self.publication_gate.enqueue(cur, event)
+
         return True
 
     # ---- 혜택 정제 결과·검수 (2026-10-25, migrations/V202610251700__extraction_benefit_results_reviews.sql) ----
@@ -438,12 +493,15 @@ class JobStore:
         """policy.extracted를 아웃박스에 넣고 결과를 쌓습니다. 확인 필요(needsReview)면 검수 대기로 올리고, 같은 정책의 앞선 대기 건은 대체합니다.
         같은 수집 이벤트로 이미 넣었으면 False(판정 틀과 같은 처리 기록 규칙)."""
         payload = event["payload"]
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             if not _claim_judgment(cur, raw_event):
                 return False
+
             _lock_notice(cur, payload["rawPolicyId"])
             published = self.publication_gate.enqueue(cur, event)
             result_id = _insert_benefit_result(cur, event, "EXTRACTED", raw_event.get("payload"))
+
             if _refresh_reported_review(cur, result_id, payload):
                 pass  # 제보로 연 검수는 대체하지 않고 새 결과로 갱신해 제보와의 연결을 지켜요
             elif not published or payload["quality"]["needsReview"] or _duplicate_benefit(cur, payload):
@@ -462,11 +520,13 @@ class JobStore:
                     "update benefit_reviews set status = 'SUPERSEDED', decided_at = now() where raw_policy_id = %s and status = 'PENDING'",
                     (payload["rawPolicyId"],),
                 )
+
         return True
 
     def benefit_review_count(self, status: str = "PENDING", reported: bool | None = None) -> int:
         """그 상태의 혜택 검수 전체 건수(목록은 limit에서 잘리므로 따로 셉니다, 2026-10-25 검토). reported면 정책 제보로 다시 연 건만(false면 그 밖)."""
         where, params = _benefit_review_filter(status, reported, None)
+
         return int(self.conn.execute(f"select count(*) from benefit_reviews v where {where}", params).fetchone()[0])
 
     def benefit_reviews(
@@ -483,6 +543,7 @@ class JobStore:
         ).fetchall()
         keys = ("reviewId", "rawPolicyId", "rawVersion", "sourceCode", "policyId", "title", "reviewStatus", "reasons", "queuedAt", "decidedAt")
         keys += ("applyEndsOn", "relevant", "reported")
+
         return [{k: (str(v) if k in ("reviewId", "rawPolicyId") else v) for k, v in zip(keys, row, strict=True)} for row in rows]
 
     def benefit_review(self, review_id: str) -> dict[str, Any] | None:
@@ -494,13 +555,17 @@ class JobStore:
             " from benefit_reviews v join benefit_results r on r.id = v.result_id where v.id = %s",
             (review_id,),
         ).fetchone()
+
         if row is None:
             return None
+
         keys = ("reviewId", "rawPolicyId", "rawVersion", "reviewStatus", "reasons", "note", "openedBy", "queuedAt", "decidedAt", "decidedBy", "edits")
         keys += ("payload", "source", "eventId")
         item = dict(zip(keys, row, strict=True))
+
         for key in ("reviewId", "rawPolicyId", "eventId"):
             item[key] = str(item[key])
+
         return item
 
     def decide_benefit(
@@ -515,14 +580,19 @@ class JobStore:
         """대기 중인 혜택 검수를 승인(APPROVED)·반려(REJECTED)하고 고친 결과 이벤트를 발행합니다. 대기 건이 아니거나
         더 새 버전 결과가 이미 나갔으면 LookupError(트랜잭션째 되돌림)."""
         payload = event["payload"]
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             _lock_notice(cur, payload["rawPolicyId"])
             row = cur.execute("select raw_policy_id, raw_version, status from benefit_reviews where id = %s for update", (review_id,)).fetchone()
+
             if row is None or row[2] != "PENDING":
                 raise LookupError(f"대기 중인 검수가 아닙니다({row[2] if row else '없음'}).")
+
             newer = cur.execute("select 1 from benefit_results where raw_policy_id = %s and raw_version > %s limit 1", (str(row[0]), row[1])).fetchone()
+
             if newer:
                 raise LookupError(f"더 새 버전 결과가 이미 나가 v{row[1]} 검수는 처리할 수 없습니다.")
+
             outbox.add(cur, event)
             result_id = _insert_benefit_result(cur, event, decision, None)
             cur.execute(
@@ -533,18 +603,24 @@ class JobStore:
     def reopen_benefit(self, raw_policy_id: str, reviewer: str | None, note: str | None) -> dict[str, Any] | None:
         """그 정책의 가장 새 결과를 검수 대기로 다시 엽니다(정책 제보로 값을 고칠 때). 이미 대기 건이 있으면 그것을 돌려줍니다.
         결과가 없으면 None."""
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             _lock_notice(cur, raw_policy_id)
             pending = cur.execute("select id from benefit_reviews where raw_policy_id = %s and status = 'PENDING'", (raw_policy_id,)).fetchone()
+
             if pending:
                 return {"reviewId": str(pending[0]), "reopened": False}
+
             latest = cur.execute(
                 "select id, payload from benefit_results where raw_policy_id = %s order by created_at desc limit 1", (raw_policy_id,)
             ).fetchone()
+
             if latest is None:
                 return None
+
             reasons = list(dict.fromkeys([*latest[1]["quality"].get("reviewReasons", []), "REPORTED"]))
             review_id = _open_benefit_review(cur, str(latest[0]), latest[1], reasons, reviewer, note)
+
         return {"reviewId": review_id, "reopened": True}
 
     def benefit(self, raw_policy_id: str) -> dict[str, Any] | None:
@@ -554,9 +630,12 @@ class JobStore:
             " from benefit_results where raw_policy_id = %s order by created_at desc limit 1",
             (raw_policy_id,),
         ).fetchone()
+
         if row is None:
             return None
+
         keys = ("rawPolicyId", "rawVersion", "sourceCode", "policyId", "title", "relevant", "field")
+
         return {k: (str(v) if k == "rawPolicyId" else v) for k, v in zip(keys, row, strict=True)}
 
     # ---- 원본 버전 처리권 (migrations/V202610201200__extraction_claims.sql) ----
@@ -570,6 +649,7 @@ class JobStore:
             " returning owner",
             (raw_post_id, raw_version, owner, lease_seconds),
         ).fetchone()
+
         return row is not None
 
     def renew_claim(self, raw_post_id: str, raw_version: int, owner: str, lease_seconds: float) -> bool:
@@ -578,6 +658,7 @@ class JobStore:
             "update extraction_claims set expires_at = now() + make_interval(secs => %s) where raw_post_id = %s and raw_version = %s and owner = %s",
             (lease_seconds, raw_post_id, raw_version, owner),
         ).rowcount
+
         return updated == 1
 
     def release_claim(self, raw_post_id: str, raw_version: int, owner: str) -> None:
@@ -586,18 +667,21 @@ class JobStore:
     # ---- 검수 ----
     def review_count(self, status: str = "PENDING", reason: str | None = None, published_closed: dict[str, bool] | None = None) -> int:
         """그 상태의 공고 검수 전체 건수(목록은 limit에서 잘리므로 따로 셉니다, 2026-10-25 검토). reason은 MUST·CHECK·FORMAT(REVIEW_REASON_SQL)."""
+
         if status == "PENDING" and published_closed is not None:
             where, params = _active_review_filter(reason, None, published_closed)
             cte = _ACTIVE_REVIEW_GROUPS
         else:
             where, params = _review_filter(status, reason, None)
             cte = ""
+
         return int(
             self.conn.execute(f"{cte} select count(*) from review_queue r join extraction_jobs j on j.id = r.job_id where {where}", params).fetchone()[0]
         )
 
     def notice_review_group_count(self, reason: str | None, published_closed: dict[str, bool] | None = None) -> int:
         where, params = _active_review_filter(reason, None, published_closed or {})
+
         return int(
             self.conn.execute(
                 f"{_ACTIVE_REVIEW_GROUPS} select count(distinct {_REVIEW_GROUP_ID}) from review_queue r"
@@ -636,6 +720,7 @@ class JobStore:
             """,
             (*params, *(after or ()), limit),
         ).fetchall()
+
         return [
             members[0] | {"noticeGroupId": str(group_id), "queuedAt": first_at, "jobId": str(first_id), "title": title, "members": members}
             for group_id, first_at, first_id, title, members in rows
@@ -652,12 +737,14 @@ class JobStore:
         """그 상태의 검수 목록(오래된 것부터, 같은 시각이면 작업 ID 순). 기본 PENDING에는 대체된(SUPERSEDED) 건이 없습니다.
         applyEndsOn은 후보의 신청(APPLICATION) 일정 중 가장 이른 끝 날짜예요(관리자 개요의 「마감이 가까운 검수 대기」, 2026-10-25).
         reason은 관리자 사유(MUST·CHECK·FORMAT), after는 (queuedAt, jobId) — 이 건 다음부터 이어 받아요(관리자 검수 무한 스크롤, 2026-10-29)."""
+
         if status == "PENDING" and published_closed is not None:
             where, params = _active_review_filter(reason, after, published_closed)
             cte = _ACTIVE_REVIEW_GROUPS
         else:
             where, params = _review_filter(status, reason, after)
             cte = ""
+
         rows = self.conn.execute(
             # 제목·원문 제목·신청 마감일은 저장할 때 채워 둔 칸에서 읽어요(건마다 큰 JSON을 풀지 않게, V202610301300)
             f"{cte} select j.id, j.raw_post_id, j.raw_version, j.source_code, j.status, r.status, r.reasons, r.created_at, j.list_title,"
@@ -669,9 +756,11 @@ class JobStore:
         keys = ("jobId", "rawPostId", "rawVersion", "sourceCode", "jobStatus", "reviewStatus", "reasons", "queuedAt", "title", "sourceTitle", "decidedAt")
         keys += ("applyEndsOn",)
         items = []
+
         for row in rows:
             item = {k: (str(v) if k in ("jobId", "rawPostId") and v else v) for k, v in zip(keys, row[:12], strict=True)}
             items.append(item | {"supersededBy": _superseded_by(*row[12:])})
+
         return items
 
     def review(self, job_id: str) -> dict[str, Any] | None:
@@ -681,8 +770,10 @@ class JobStore:
             " from review_queue r join extraction_jobs j on j.id = r.job_id where j.id = %s",
             (job_id,),
         ).fetchone()
+
         if row is None:
             return None
+
         keys = ("jobId", "jobStatus", "reviewStatus", "reasons", "note", "candidate", "rawEvent", "error", "modelUsed", "costUsd", "rawPostId", "decidedAt")
         keys += ("queuedAt", "decidedBy", "edited", "edits")
         item = dict(zip(keys, row[:16], strict=True))
@@ -691,10 +782,12 @@ class JobStore:
         item["costUsd"] = float(item["costUsd"])
         item["supersededBy"] = _superseded_by(*row[16:])
         item["history"] = self.review_history(item["jobId"])
+
         return item
 
     def job_usage(self, job_id: str) -> dict[str, Any] | None:
         """작업 하나의 측정 기록(관리자 「추출 과정 보기」). 검수 대기에 오르지 않은 작업도 볼 수 있게 작업 표에서 바로 읽습니다."""
+
         # pdfs·textLed: 근거 id를 원문 PDF 쪽으로 여는 대응표가 기록에 없는 예전 작업용(trace_view). PDF 구조는 크니 차례·이름·쪽 수만 꺼내요
         row = self.conn.execute(
             "select id, status, raw_post_id, model_used, cost_usd, usage,"
@@ -705,8 +798,10 @@ class JobStore:
             " from extraction_jobs where id = %s",
             (PDF_TEXT_DOCUMENT_ID, TEXT_LED_NAME + "%", job_id),
         ).fetchone()
+
         if row is None:
             return None
+
         return {
             "jobId": str(row[0]),
             "jobStatus": row[1],
@@ -722,10 +817,13 @@ class JobStore:
         """작업 원본(수집 이벤트)의 첨부 위치: [{documentId, name, fileType, s3Key, sha256}]. 관리자 원문 PDF 보기에서 api가 이 위치로 S3를
         읽어요(문서 ID file-N = files[N-1], intake/adapter.py). 작업이 없으면 None."""
         row = self.conn.execute("select raw_event from extraction_jobs where id = %s", (job_id,)).fetchone()
+
         if row is None:
             return None
+
         payload = (row[0] or {}).get("payload") if isinstance(row[0], dict) else None
         files = (payload or {}).get("files") if isinstance(payload, dict) else None
+
         return [
             {
                 "documentId": f"file-{index + 1}",
@@ -751,6 +849,7 @@ class JobStore:
         """대기 중인 검수를 승인하고 고친 후보와 발행할 이벤트를 한 트랜잭션으로 저장합니다.
         reviewer·edited·edits는 처리 기록(관리자 화면, 2026-10-25)입니다. edits는 칸별 수정 [{path, before, after}].
         더 새 버전이 이미 발행됐거나 대기 중인 검수가 아니면 LookupError를 냅니다."""
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             job = cur.execute("select raw_post_id, raw_version, raw_event->'payload' from extraction_jobs where id = %s", (job_id,)).fetchone()
             raw_post_id = str(job[0]) if job and job[0] else None
@@ -761,10 +860,13 @@ class JobStore:
                 " where job_id = %s and status = 'PENDING'",
                 (note, reviewer, edited, Jsonb(edits) if edits is not None else None, job_id),
             )
+
             if cur.rowcount != 1:
                 raise _not_pending(cur, job_id)  # 대체된 건이면 대체한 버전을 알려 줌
+
             if job and _newer_published(cur, raw_post_id, job[1]):  # 아직 대체되지 않은 옛 버전(예외로 트랜잭션째 되돌림)
                 raise LookupError(f"더 새 버전이 이미 발행되어 v{job[1]} 결과는 승인할 수 없습니다. 새 버전을 검수하세요.")
+
             cur.execute(
                 "update extraction_jobs set status = 'APPROVED', candidate = %s, completed_event_id = %s, updated_at = now() where id = %s",
                 (Jsonb(candidate), event["eventId"], job_id),
@@ -778,24 +880,30 @@ class JobStore:
                 "update review_queue set status = 'REJECTED', note = %s, decided_at = now(), decided_by = %s where job_id = %s and status = 'PENDING'",
                 (note, reviewer, job_id),
             )
+
             if cur.rowcount != 1:
                 raise _not_pending(cur, job_id)
 
     def reopen(self, raw_post_id: str, reviewer: str | None = None, note: str | None = None) -> dict[str, Any] | None:
         """그 원본의 가장 새로 발행한 결과를 검수 대기로 다시 엽니다(관리자 화면: 사용자 제보로 공고 값을 고칠 때, 2026-10-25).
         이미 대기 중이면 그대로 돌려줍니다. 앞선 처리 기록은 review_history로 옮깁니다. 발행한 결과가 없으면 None."""
+
         with self.conn.transaction(), self.conn.cursor() as cur:
             job = cur.execute(
                 "select id from extraction_jobs where raw_post_id = %s and completed_event_id is not null and candidate is not null"
                 " order by raw_version desc, updated_at desc limit 1 for update",
                 (raw_post_id,),
             ).fetchone()
+
             if job is None:
                 return None
+
             job_id = job[0]
             row = cur.execute("select status from review_queue where job_id = %s for update", (job_id,)).fetchone()
+
             if row is not None and row[0] == "PENDING":
                 return {"jobId": str(job_id), "reviewStatus": "PENDING", "reopened": False}
+
             if row is None:
                 cur.execute("insert into review_queue (job_id, reasons) values (%s, %s)", (job_id, Jsonb(["USER_REPORT"])))
             else:
@@ -811,6 +919,7 @@ class JobStore:
                     " superseded_by_job_id = null, superseded_by_raw_post_id = null, superseded_by_version = null where job_id = %s",
                     (job_id,),
                 )
+
             return {"jobId": str(job_id), "reviewStatus": "PENDING", "reopened": True}
 
     def review_history(self, job_id: str) -> list[dict[str, Any]]:
@@ -821,6 +930,7 @@ class JobStore:
             (job_id,),
         ).fetchall()
         keys = ("reviewStatus", "note", "decidedAt", "decidedBy", "edited", "edits", "reopenedAt", "reopenedBy", "reopenNote")
+
         return [dict(zip(keys, row, strict=True)) for row in rows]
 
     def review_stats(self, days: int = 7) -> dict[str, Any]:
@@ -842,10 +952,12 @@ class JobStore:
                 params,
             ).fetchone()
             median = None if row[3] is None else round(float(row[3]) / 60)
+
             return {"approved": row[0], "editedApproved": row[1], "rejected": row[2], "medianMinutes": median}
 
         recent = counts("now() - make_interval(days => %s)", (days,))
         today = counts("(date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul')", ())
+
         return {"days": days, "recent": recent, "today": today}
 
     def review_activity(self, days: int = 30, limit: int = 300) -> list[dict[str, Any]]:
@@ -884,6 +996,7 @@ class JobStore:
             (days, limit),
         ).fetchall()
         keys = ("kind", "id", "title", "action", "at", "by", "note")
+
         return [dict(zip(keys, row, strict=True)) for row in rows]
 
     # ---- 비용 ----
@@ -902,20 +1015,24 @@ class JobStore:
         payload = _payload(raw_event)
         raw_post_id = _uuid_or_none(payload.get("rawPostId"))
         raw_version = payload.get("version") if isinstance(payload.get("version"), int) else None
+
         if raw_post_id and raw_version is not None:
             where, params = "raw_post_id = %s and raw_version = %s", (raw_post_id, raw_version)
         elif event_id := _uuid_or_none(raw_event.get("eventId")):
             where, params = "event_id = %s", (event_id,)
         else:
             return 0.0
+
         row = self.conn.execute(
             f"select coalesce(sum(cost_usd), 0) from extraction_jobs where {where} and status in ('FAILED', 'WAITING_SOURCE')", params
         ).fetchone()
-        # 저장 전에 중단된 처리(프로세스 종료 등)의 비용: 작업 기록이 없어 위 합계에 빠지므로 비용 장부에서 셉니다(2026-10-21).
+
+        # 저장 전에 중단된 처리(프로세스 종료 등)의 비용: 작업 기록이 없어 위 합계에 빠지므로 비용 장부에서 셉니다(2026-10-21)
         # 응답을 못 받은 호출은 최악 비용으로 셉니다
         orphan = self.conn.execute(
             f"select coalesce(sum(coalesce(cost_usd, reserved_usd)), 0) from extraction_spend where {where} and job_id is null", params
         ).fetchone()
+
         return (float(row[0]) if row else 0.0) + (float(orphan[0]) if orphan else 0.0)
 
     # ---- 중단 반복·같은 버전 다시 받음 (2026-10-21) ----
@@ -929,6 +1046,7 @@ class JobStore:
             "select (select count(*) from extraction_starts where event_id = %s) - (select count(*) from extraction_jobs where event_id = %s)",
             (event_id, event_id),
         ).fetchone()
+
         return max(int(row[0]), 0) if row else 0
 
     def version_published(self, raw_post_id: str, raw_version: int) -> bool:
@@ -937,6 +1055,7 @@ class JobStore:
             "select 1 from extraction_jobs where raw_post_id = %s and raw_version = %s and completed_event_id is not null limit 1",
             (raw_post_id, raw_version),
         ).fetchone()
+
         return row is not None
 
     def mark_processed(self, event_id: str, event_type: str) -> None:
@@ -981,4 +1100,5 @@ class JobStore:
             """,
             (max_attempts, max_attempts, reason, reason, base_delay_seconds, limit),
         ).fetchall()
+
         return [row[0] for row in rows]

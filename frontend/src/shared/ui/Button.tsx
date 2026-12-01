@@ -17,6 +17,7 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: B
 
 export function Button({ variant = "primary", className, type = "button", ...props }: ButtonProps) {
   const disabled = variant === "disabled";
+
   return (
     <button
       type={type}

@@ -8,11 +8,9 @@ import { goWithdrawal, startWithdrawal } from "@/features/me/api";
 import { ApiError, type Problem } from "@/shared/lib/api/client";
 import { cn } from "@/shared/lib/cn";
 
-/**
- * 회원 탈퇴: 확인 → 본인 확인용으로 그 소셜에 다시 로그인 → 회원 삭제 → /withdrawn.
- * 함께 연결된 다른 소셜은 서버가 연결을 끊을 수 없어서 각 서비스에서 직접 해제하라고 알려요
- */
-/** 백엔드가 탈퇴 재인증에 실패하고 돌려보낸 이유 (/mypage?withdraw=… → /me?tab=privacy&withdraw=…) */
+// 회원 탈퇴: 확인 → 본인 확인용으로 그 소셜에 다시 로그인 → 회원 삭제 → /withdrawn
+// 함께 연결된 다른 소셜은 서버가 연결을 끊을 수 없어서 각 서비스에서 직접 해제하라고 알려요
+// 백엔드가 탈퇴 재인증에 실패하고 돌려보낸 이유 (/mypage?withdraw=… → /me?tab=privacy&withdraw=…)
 const returned: Record<string, string> = {
   expired: "본인 확인 시간이 지났어요. 회원 탈퇴를 다시 눌러 주세요",
   account_mismatch: "지금 로그인한 계정과 다른 계정으로 확인했어요. 같은 계정으로 다시 해 주세요",
@@ -20,7 +18,7 @@ const returned: Record<string, string> = {
   failed: "탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요",
 };
 
-/** 탈퇴 시작 실패 문구. 관리자 계정(409 WITHDRAWAL_ADMIN_NOT_ALLOWED)은 서버가 준 안내를 그대로 보여요 */
+// 탈퇴 시작 실패 문구. 관리자 계정(409 WITHDRAWAL_ADMIN_NOT_ALLOWED)은 서버가 준 안내를 그대로 보여요
 function startError(error: unknown) {
   if (error instanceof ApiError && error.code === "WITHDRAWAL_ADMIN_NOT_ALLOWED") {
     return (
@@ -28,6 +26,7 @@ function startError(error: unknown) {
       "관리자 계정은 바로 탈퇴할 수 없어요. 먼저 관리자에서 해제해 주세요"
     );
   }
+
   return "탈퇴를 시작하지 못했어요. 잠시 뒤 다시 해 주세요";
 }
 
@@ -39,13 +38,17 @@ export function WithdrawButton({ className }: { className?: string }) {
     reason ? (returned[reason] ?? returned.failed) : null,
   );
   const [start, setStart] = useState<Awaited<ReturnType<typeof startWithdrawal>> | null>(null);
+
   // 본인 확인에 실패해 돌아왔으면 「이 탭에서 탈퇴를 시작했어요」 표시를 지워요 (탈퇴 완료 화면이 기기 데이터를 지우는 표시예요)
   useEffect(() => {
-    if (reason) consumeWithdrawalMark();
+    if (reason) {
+      consumeWithdrawalMark();
+    }
   }, [reason]);
 
   const begin = async () => {
     setError(null);
+
     try {
       const s = await startWithdrawal();
       setStart(s);
@@ -97,8 +100,12 @@ export function WithdrawButton({ className }: { className?: string }) {
           type="button"
           disabled={step === "going" || !start}
           onClick={() => {
-            if (!start) return;
+            if (!start) {
+              return;
+            }
+
             setStep("going");
+
             if (!goWithdrawal(start)) {
               setStep("idle");
               setError(returned.failed);

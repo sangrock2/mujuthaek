@@ -1,37 +1,27 @@
 package kr.mujuthaek.api.area.geocode;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.client.ExpectedCount.once;
-import static org.springframework.test.web.client.ExpectedCount.times;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.ExpectedCount.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.Failed;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.Found;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.NotFound;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.Reason;
-import kr.mujuthaek.api.area.geocode.SearchOutcome.Rejected;
+import java.time.*;
+import java.util.*;
+import java.util.stream.*;
+import kr.mujuthaek.api.area.geocode.model.SearchOutcome.Failed;
+import kr.mujuthaek.api.area.geocode.model.SearchOutcome.Found;
+import kr.mujuthaek.api.area.geocode.model.SearchOutcome.NotFound;
+import kr.mujuthaek.api.area.domain.geocode.GeocodeSearchFailure;
+import kr.mujuthaek.api.area.geocode.model.SearchOutcome.Rejected;
+import kr.mujuthaek.api.area.geocode.config.JusoSearchProperties;
+import kr.mujuthaek.api.area.geocode.model.*;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
+import org.springframework.http.*;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 
-/** 가짜 서버로 검색 API 응답마다. 진짜 키 없이 돌아요. */
+// 가짜 서버로 검색 API 응답마다. 진짜 키 없이 돌아요
 class JusoSearchClientTest {
 
   private static final String URL = "https://juso.test/addrlink/addrLinkApi.do";
@@ -47,23 +37,24 @@ class JusoSearchClientTest {
   private JusoSearchClient client(String key, int perDay) {
     var builder = RestClient.builder();
     server = MockRestServiceServer.bindTo(builder).build();
+
     return new JusoSearchClient(
         new JusoSearchProperties(URL, key, 5, perDay, 2, Duration.ofSeconds(1)),
         builder,
         sleeps::add,
-        Clock.fixed(Instant.parse("2026-10-23T01:00:00Z"), ZoneOffset.UTC));
+        Clock.fixed(Instant.parse("2026-10-23T01:00:00Z"), ZoneOffset.UTC)
+    );
   }
 
   @Test
   void dailyLimitStopsCallsAndCountsRetries() {
     var client = client(KEY, 2);
-    server
-        .expect(times(2), requestTo(URL))
-        .andRespond(withSuccess(error("-999", "시스템 에러"), MediaType.APPLICATION_JSON));
+
+    server.expect(times(2), requestTo(URL)).andRespond(withSuccess(error("-999", "시스템 에러"), MediaType.APPLICATION_JSON));
 
     // 첫 시도 + 재시도 1번으로 하루 한도 2를 다 써서 세 번째는 부르지 않아요
-    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(Reason.RATE_LIMITED, null));
-    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(Reason.RATE_LIMITED, null));
+    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(GeocodeSearchFailure.RATE_LIMITED, null));
+    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(GeocodeSearchFailure.RATE_LIMITED, null));
     server.verify();
   }
 
@@ -76,19 +67,17 @@ class JusoSearchClientTest {
     form.add("currentPage", "1");
     form.add("countPerPage", "100");
     form.add("resultType", "json");
-    server
-        .expect(once(), requestTo(URL))
+
+    server.expect(once(), requestTo(URL))
         .andExpect(method(HttpMethod.POST))
         .andExpect(content().formData(form))
-        .andRespond(
-            withSuccess(
-                body("0", "1", juso("2611010100", "초량상로", "0", "1", "2")),
-                MediaType.APPLICATION_JSON));
+        .andRespond(withSuccess(body("0", "1", juso("2611010100", "초량상로", "0", "1", "2")), MediaType.APPLICATION_JSON));
 
     SearchOutcome outcome = client.search("부산광역시 중구 초량상로 1-2");
 
     server.verify();
     assertThat(outcome).isInstanceOf(Found.class);
+
     JusoResult r = ((Found) outcome).results().getFirst();
     assertThat(r.sigunguCode()).isEqualTo("26110");
     assertThat(r.rn()).isEqualTo("초량상로");
@@ -101,8 +90,8 @@ class JusoSearchClientTest {
   @Test
   void manyResultsAreAllReturned() {
     var client = client(KEY);
-    server
-        .expect(requestTo(URL))
+
+    server.expect(requestTo(URL))
         .andRespond(
             withSuccess(
                 body(
@@ -110,8 +99,11 @@ class JusoSearchClientTest {
                     "2",
                     juso("1168010100", "테헤란로", "0", "152", "0")
                         + ","
-                        + juso("4113510900", "판교역로", "1", "160", "0")),
-                MediaType.APPLICATION_JSON));
+                        + juso("4113510900", "판교역로", "1", "160", "0")
+                ),
+                MediaType.APPLICATION_JSON
+            )
+        );
 
     SearchOutcome outcome = client.search("역로");
 
@@ -123,37 +115,27 @@ class JusoSearchClientTest {
   @Test
   void looksAtLaterPagesBeforeSelectingAnExactAddress() {
     var client = client(KEY);
-    String firstPage =
-        IntStream.rangeClosed(1, 100)
-            .mapToObj(n -> juso("1168010100", "테헤란로", "0", String.valueOf(n), "0"))
-            .collect(Collectors.joining(","));
-    server
-        .expect(once(), requestTo(URL))
-        .andExpect(content().string(org.hamcrest.Matchers.containsString("currentPage=1&")))
-        .andRespond(withSuccess(body("0", "101", firstPage), MediaType.APPLICATION_JSON));
-    server
-        .expect(once(), requestTo(URL))
+    String firstPage = IntStream.rangeClosed(1, 100).mapToObj(n -> juso("1168010100", "테헤란로", "0", String.valueOf(n), "0")).collect(Collectors.joining(","));
+
+    server.expect(once(), requestTo(URL)).andExpect(content().string(org.hamcrest.Matchers.containsString("currentPage=1&"))).andRespond(withSuccess(body("0", "101", firstPage), MediaType.APPLICATION_JSON));
+
+    server.expect(once(), requestTo(URL))
         .andExpect(content().string(org.hamcrest.Matchers.containsString("currentPage=2&")))
-        .andRespond(
-            withSuccess(
-                body("0", "101", juso("1168010100", "테헤란로", "0", "152", "0")),
-                MediaType.APPLICATION_JSON));
+        .andRespond(withSuccess(body("0", "101", juso("1168010100", "테헤란로", "0", "152", "0")), MediaType.APPLICATION_JSON));
 
     var found = (Found) client.search("서울특별시 강남구 테헤란로 152");
     assertThat(found.results()).hasSize(101);
-    assertThat(
-            JusoCandidates.pick(
-                found, AddressParser.parse("서울특별시 강남구 테헤란로 152"), "1168000000", "11680"))
-        .hasValueSatisfying(candidate -> assertThat(candidate.buildingMain()).isEqualTo(152));
+
+    assertThat(JusoCandidates.pick(found, AddressParser.parse("서울특별시 강남구 테헤란로 152"), "1168000000", "11680")).hasValueSatisfying(candidate -> assertThat(candidate.buildingMain()).isEqualTo(152));
+
     server.verify();
   }
 
   @Test
   void noResultsIsNotFound() {
     var client = client(KEY);
-    server
-        .expect(requestTo(URL))
-        .andRespond(withSuccess(body("0", "0", ""), MediaType.APPLICATION_JSON));
+
+    server.expect(requestTo(URL)).andRespond(withSuccess(body("0", "0", ""), MediaType.APPLICATION_JSON));
 
     assertThat(client.search("없는 주소 999")).isInstanceOf(NotFound.class);
   }
@@ -161,10 +143,8 @@ class JusoSearchClientTest {
   @Test
   void keywordProblemIsRejectedWithoutRetry() {
     var client = client(KEY);
-    server
-        .expect(once(), requestTo(URL))
-        .andRespond(
-            withSuccess(error("E0006", "주소를 상세히 입력해 주시기 바랍니다."), MediaType.APPLICATION_JSON));
+
+    server.expect(once(), requestTo(URL)).andRespond(withSuccess(error("E0006", "주소를 상세히 입력해 주시기 바랍니다."), MediaType.APPLICATION_JSON));
 
     assertThat(client.search("서울")).isEqualTo(new Rejected("E0006"));
     server.verify();
@@ -174,22 +154,20 @@ class JusoSearchClientTest {
   @Test
   void badKeyFailsWithoutRetry() {
     var client = client(KEY);
-    server
-        .expect(once(), requestTo(URL))
-        .andRespond(withSuccess(error("E0001", "승인되지 않은 KEY 입니다."), MediaType.APPLICATION_JSON));
 
-    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(Reason.KEY_REJECTED, "E0001"));
+    server.expect(once(), requestTo(URL)).andRespond(withSuccess(error("E0001", "승인되지 않은 KEY 입니다."), MediaType.APPLICATION_JSON));
+
+    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(GeocodeSearchFailure.KEY_REJECTED, "E0001"));
     server.verify();
   }
 
   @Test
   void systemErrorIsRetriedTwiceThenUnavailable() {
     var client = client(KEY);
-    server
-        .expect(times(3), requestTo(URL))
-        .andRespond(withSuccess(error("-999", "시스템 에러"), MediaType.APPLICATION_JSON));
 
-    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(Reason.UNAVAILABLE, "-999"));
+    server.expect(times(3), requestTo(URL)).andRespond(withSuccess(error("-999", "시스템 에러"), MediaType.APPLICATION_JSON));
+
+    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(GeocodeSearchFailure.UNAVAILABLE, "-999"));
     server.verify();
     assertThat(sleeps).containsExactly(500L, 1000L);
   }
@@ -198,12 +176,9 @@ class JusoSearchClientTest {
   void serverErrorThenSuccessIsFound() {
     var client = client(KEY);
     server.expect(requestTo(URL)).andRespond(withServerError());
-    server
-        .expect(requestTo(URL))
-        .andRespond(
-            withSuccess(
-                body("0", "1", juso("2611010100", "초량상로", "0", "1", "2")),
-                MediaType.APPLICATION_JSON));
+
+    server.expect(requestTo(URL))
+        .andRespond(withSuccess(body("0", "1", juso("2611010100", "초량상로", "0", "1", "2")), MediaType.APPLICATION_JSON));
 
     assertThat(client.search("초량상로 1-2")).isInstanceOf(Found.class);
     server.verify();
@@ -214,21 +189,16 @@ class JusoSearchClientTest {
     var client = client(KEY);
     server.expect(once(), requestTo(URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
 
-    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(Reason.UNAVAILABLE, "HTTP_403"));
+    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(GeocodeSearchFailure.UNAVAILABLE, "HTTP_403"));
     server.verify();
   }
 
   @Test
   void keywordIsCleanedAndEmptyKeywordIsNotSent() {
     var client = client(KEY);
-    server
-        .expect(once(), requestTo(URL))
-        .andExpect(
-            content()
-                .string(
-                    org.hamcrest.Matchers.containsString(
-                        "keyword=%EC%B4%88%EB%9F%89%EC%83%81%EB%A1%9C+1-2&")))
-        .andRespond(withSuccess(body("0", "0", ""), MediaType.APPLICATION_JSON));
+
+    server.expect(once(), requestTo(URL))
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("keyword=%EC%B4%88%EB%9F%89%EC%83%81%EB%A1%9C+1-2&"))).andRespond(withSuccess(body("0", "0", ""), MediaType.APPLICATION_JSON));
 
     assertThat(client.search("초량상로 <1-2>")).isInstanceOf(NotFound.class);
     assertThat(client.search(" %= ")).isEqualTo(new Rejected("E0005"));
@@ -239,7 +209,7 @@ class JusoSearchClientTest {
   void withoutKeyNothingIsCalled() {
     var client = client("");
 
-    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(Reason.NO_KEY, null));
+    assertThat(client.search("초량상로 1-2")).isEqualTo(new Failed(GeocodeSearchFailure.NO_KEY, null));
     server.verify();
   }
 

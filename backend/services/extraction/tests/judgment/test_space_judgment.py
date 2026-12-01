@@ -35,6 +35,7 @@ TOUR = {
 def payload(**record):
     made = copy.deepcopy(TOUR)
     made["record"].update(record)
+
     return made
 
 
@@ -44,6 +45,7 @@ def test_tour_center_sample_becomes_a_business_space_frame():
     assert (frame["rawPostId"], frame["rawVersion"], frame["referenceDate"]) == (TOUR["rawPolicyId"], 2, "2026-10-07")
     registered, under, target, detail, excluded = frame["common"]
     assert (registered["kind"], registered["require"]) == ("BUSINESS_REGISTRATION", "REGISTERED")
+
     # 사업공간 틀의 업력 칸은 「N개월 이상」뿐이라 「7년 미만」은 질문(틀이 정한 방법이라 확인 필요는 아님)
     assert (under["kind"], under["metWhen"], under["inReview"]) == ("ASK", "YES", False) and "7년" in under["question"]
     assert target["kind"] == "ASK" and "일반기업" in target["question"]

@@ -12,15 +12,15 @@ import { USE_MOCKS } from "@/shared/lib/api/config";
 import { cn } from "@/shared/lib/cn";
 import { routes } from "@/shared/lib/routes";
 
-/** 틀린 칸 (백엔드 field로 그대로 보내요) */
+// 틀린 칸 (백엔드 field로 그대로 보내요)
 const fields = ["자격 조건", "금액", "일정·마감", "신청 방법", "원문 링크", "기타"];
 
 type Props = {
   target: ReportTarget;
-  /** 제보한 화면 이름 (공고 상세 · 사업공간 상세 …) */
+  // 제보한 화면 이름 (공고 상세 · 사업공간 상세 …)
   screen: string;
   className?: string;
-  /** 버튼 글자 크기 등 */
+  // 버튼 글자 크기 등
   buttonClassName?: string;
 };
 
@@ -38,10 +38,13 @@ export function ReportButton({ target, screen, className, buttonClassName }: Pro
   const submit = async () => {
     if (!reported.trim() && !note.trim()) {
       setError("맞는 값이나 설명 중 하나는 적어 주세요");
+
       return;
     }
+
     setState("sending");
     setError(null);
+
     try {
       await sendReport(target, {
         field,

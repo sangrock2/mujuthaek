@@ -30,6 +30,7 @@ def request(**extra):
         output_schema={"type": "object"},
         max_output_tokens=2000,
     )
+
     return ModelRequest(**{**base, **extra})
 
 

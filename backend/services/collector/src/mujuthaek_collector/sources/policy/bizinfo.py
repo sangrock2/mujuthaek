@@ -77,6 +77,7 @@ NOT_REGIONS = {"전국", "비수도권", "수도권"}
 def html_text(value: Any) -> str | None:
     if not value:
         return None
+
     return body_text(soup(str(value))) or None
 
 
@@ -87,23 +88,31 @@ def files_of(record: dict[str, Any]) -> list[FileRef]:
     urls = str(record.get("flpthNm") or "").split("@")
     pairs += list(zip(names, urls, strict=False))
     files: list[FileRef] = []
+
     for name, url in pairs:
         name, url = (name or "").strip(), (url or "").strip()
+
         if url.startswith("http") and all(f.url != url for f in files):
             files.append(FileRef(name or url.rsplit("=", 1)[-1], url, len(files)))
+
     return files
 
 
 def region_of(title: str, agency: str | None) -> tuple[str, list[str]]:
     """공고명 앞 [지역]을 써요 ('ㆍ'로 여러 시도). 없으면 소관 기관이 중앙부처일 때만 전국으로 봐요."""
     found = REGION_PREFIX.match(title or "")
+
     if found:
         names = [n.strip() for n in found.group(1).split("ㆍ") if n.strip()]
+
         if names and not NOT_REGIONS.intersection(names):
             return SIDO, names
+
         return (NATIONWIDE, []) if "전국" in names else (UNKNOWN, [])
+
     if agency and CENTRAL.search(agency.strip()):
         return NATIONWIDE, []
+
     return UNKNOWN, []
 
 
@@ -117,6 +126,7 @@ class BizinfoSource(PolicySource):
     labels = LABELS
     volatile_keys = frozenset({"inqireCo", "updtPnttm", "totCnt"})
     listed_keys = ("creatPnttm",)  # 등록일 (처음 수집 개수 제한)
+
     # 해시태그·파일 이름과 경로·주소·문의처는 AI 입력에서 빼요. 개요의 절반이 '공고문 참조'라 본문 출력 파일(공고문)은 꼭 봐요
     ai_keys = (
         "pblancNm", "pldirSportRealmLclasCodeNm", "pldirSportRealmMlsfcCodeNm", "jrsdInsttNm", "excInsttNm",
@@ -129,25 +139,33 @@ class BizinfoSource(PolicySource):
     def parse_list(self, body: str) -> PolicyPage:
         data = load_json(body, "기업마당 목록")
         rows = data.get("jsonArray") if isinstance(data, dict) else None
+
         if rows is None:
             message = " ".join(str(v) for v in data.values())[:200] if isinstance(data, dict) else str(data)[:200]
             raise_if_blocking(message)
             raise ParseError(f"기업마당 목록 응답에 jsonArray가 없어요: {message}")
+
         items = []
+
         for row in rows:
             record = {k: clean(v) for k, v in row.items()}
             policy_id = record.get("pblancId")
+
             if not policy_id:
                 continue
+
             marker = str(record.get("updtPnttm") or "") or self.record_marker(record)
             items.append(PolicyItem(str(policy_id), record.get("pblancNm") or str(policy_id), marker, record))
+
         total = int_or_none(rows[0].get("totCnt")) if rows else 0
+
         return PolicyPage(items, total, len(rows))
 
     def wanted(self, item: PolicyItem) -> bool:
         record = item.record
         kind, sub = record.get("pldirSportRealmLclasCodeNm"), record.get("pldirSportRealmMlsfcCodeNm")
         startup = kind == "창업" or bool(STARTUP_WORDS.search(" ".join(str(record.get(k) or "") for k in ("pblancNm", "hashtags"))))
+
         return startup and startup_in_scope(item.title, category_ok=sub in IN_SCOPE_KINDS or kind == "금융")
 
     def parse_detail(self, item: PolicyItem, bodies: list[str]) -> PolicyDetail:
@@ -155,6 +173,7 @@ class BizinfoSource(PolicySource):
         agency = record.get("jrsdInsttNm")
         scope, names = region_of(item.title, agency)
         summary = html_text(record.get("bsnsSumryCn"))
+
         return PolicyDetail(
             record=record,
             files=files_of(record),

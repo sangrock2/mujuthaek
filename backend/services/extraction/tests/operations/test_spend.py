@@ -21,9 +21,12 @@ class FakeLedger:
     def reserve(self, model, worst):
         if self.spent + sum(self.entries.values()) + worst > self.daily:
             self.refused = f"하루 비용 상한(${self.daily:.2f})"
+
             return None
+
         entry = f"e{len(self.entries)}"
         self.entries[entry] = worst
+
         return entry
 
     def settle(self, entry, cost):
@@ -52,8 +55,10 @@ class Echo:
 def test_global_cap_refuses_call_and_names_the_reason():
     ledger = FakeLedger(daily=0.0001)
     budget = Budget("gpt-6-luna", 0.5, ledger=ledger)
+
     with pytest.raises(ModelError) as error:
         BudgetedModel(Echo(), budget).complete(request())
+
     assert error.value.code == "GLOBAL_BUDGET" and "하루 비용 상한" in str(error.value)
     assert budget.refusal and budget.spent_usd == 0
 
@@ -71,8 +76,10 @@ def test_unbilled_failure_releases_the_ledger_entry():
             raise ModelError("연결 안 됨", transient=True)
 
     ledger = FakeLedger()
+
     with pytest.raises(ModelError):
         BudgetedModel(Down(), Budget("gpt-6-luna", 0.5, ledger=ledger)).complete(request())
+
     assert ledger.entries == {} and ledger.spent == 0
 
 
@@ -92,8 +99,10 @@ def test_no_new_run_starts_when_global_cap_is_near():
 
     processor, store = bare_processor(lambda event: Outcome("COMPLETED")), MemoryStore()
     processor.open_ledger = lambda event: FakeLedger(daily=30.0, spent=29.8)  # 공고당 상한 $0.5가 남지 않음
+
     with pytest.raises(BudgetExhausted):
         processor.handle(store, raw_event())
+
     assert store.saved == 0
 
 
@@ -150,6 +159,8 @@ def test_long_retry_keeps_health_beating():
     beats = []
     health = SimpleNamespace(beat=beats.append)
     done = threading.Event()
+
     with beating(health, "retry", every=0.01):
         done.wait(0.1)
+
     assert beats.count("retry") >= 3
