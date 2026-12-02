@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { mockQuery } from "@/features/mock-query";
 import { announcements, faq, statesPreview, type FaqData } from "@/features/content/mocks/content";
 import { privacy, terms } from "@/features/content/mocks/content-legal";
+import { routes } from "@/shared/lib/routes";
 import { LEGAL_CONTACT } from "@/features/content/legal/documents";
 import { legalAnnouncements } from "@/features/content/legal/announcements";
 
@@ -29,7 +30,8 @@ const liveFaq: FaqData = {
       category: "공고·혜택",
       question: "현재 공고가 보이지 않아요",
       answer:
-        "기관별 공고 연동을 준비하고 있어요. 등록된 공고가 없으면 목록에 표시되지 않아요. 최신 공고와 접수 일정은 기관 원문에서 확인해 주세요.",
+        "기관에서 수집한 공고를 보여 드려요. 찾는 공고가 없으면 지역이나 공고 유형을 넓혀 보세요. 최신 접수 일정은 공고 상세에서 연결한 기관 원문으로 확인할 수 있어요.",
+      link: { label: "주거 공고 보기", href: routes.homes },
     },
     {
       id: "f2",
@@ -49,7 +51,9 @@ const liveFaq: FaqData = {
       id: "f4",
       category: "알림",
       question: "알림을 받을 수 있나요?",
-      answer: "외부 알림 발송은 준비 중이에요. 신청 일정은 기관 원문에서 직접 확인해 주세요.",
+      answer:
+        "로그인하면 알림함에서 받은 알림을 확인할 수 있어요. 브라우저에서 푸시 알림을 허용하고 마이페이지의 알림 설정에서 켜면 이 기기로 알림이 와요. 이메일 알림은 개인정보 설정에서 이메일을 인증한 뒤 받을 종류를 선택해 저장해 주세요.",
+      link: { label: "알림 설정 열기", href: "/me/notifications" },
     },
   ],
   mobile: [],
