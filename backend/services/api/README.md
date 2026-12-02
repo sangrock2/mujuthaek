@@ -8,4 +8,4 @@ DB·RabbitMQ를 준비한 뒤 이 폴더에서 `./gradlew bootRun`을 실행합�
 
 검사는 `./gradlew check`, 경계 검사만 실행하려면 `./gradlew test --tests '*ModuleStructureTest'`입니다. JDK 25·테스트용 Docker 등 전제는 [테스트 문서](../../../docs/10-testing-and-quality.md)를 확인합니다.
 
-이 프로젝트의 빌드는 `../../contracts`와 `../extraction/data/legal-dong-codes`를 읽으므로 api 폴더만 떼어 빌드하지 않습니다. 업무 모듈 간 규칙은 [루트 개발 원칙](../../../CLAUDE.md)을 따릅니다.
+이 프로젝트의 빌드는 `../../contracts`와 `../extraction/data/legal-dong-codes`를 읽으므로 api 폴더만 떼어 빌드하지 않습니다. 업무 모듈 간 규칙은 [루트 개발 원칙](../../../DEVELOPMENT.md)을 따릅니다.
