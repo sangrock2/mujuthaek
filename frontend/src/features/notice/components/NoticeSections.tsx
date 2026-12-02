@@ -110,7 +110,7 @@ function FoldGroups({
                 >
                   <span className={cn(sub, "leading-[1.5]")}>{e.text}</span>
                   {e.detail && (
-                    <span className="text-text-sub text-[13px] leading-[1.5]">
+                    <span className="text-text-sub text-[13px] leading-[1.5] whitespace-pre-line">
                       예외 · {e.detail}
                     </span>
                   )}

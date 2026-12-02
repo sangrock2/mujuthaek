@@ -165,3 +165,40 @@ test("실제 API로 조건·판정·PDF·준비함·알림·정정을 연결한�
     ).items,
   ).toHaveLength(1);
 });
+
+test("정정된 마감이 공개 공고와 마감 알림에 반영된다", async ({ page, request }) => {
+  const { noticeId } = await reset(request);
+  await session(page, "u1");
+  const auth = await bearer(page);
+  const favorite = await request.put(`${apiOrigin}/api/users/me/favorites/notice/${noticeId}`, {
+    headers: auth,
+  });
+  expect(favorite.status()).toBe(204);
+
+  const noticeUrl = `${apiOrigin}/api/v1/notices/${noticeId}`;
+  const before = await request.get(noticeUrl);
+  expect(before.ok()).toBeTruthy();
+  expect((await before.json()).header.applyEnd).toBe("2026-11-15");
+  await control(request, "correction");
+  const corrected = await request.get(noticeUrl);
+  expect(corrected.ok()).toBeTruthy();
+  const detail = await corrected.json();
+  expect(detail.header.applyEnd).toBe("2026-11-13");
+  expect(detail.schedules).toContainEqual(
+    expect.objectContaining({ endsAt: "2026-11-13T16:00:00+09:00" }),
+  );
+
+  await control(request, "reminders");
+  await expect
+    .poll(async () => {
+      const response = await request.get(`${apiOrigin}/api/users/me/notifications`, {
+        headers: auth,
+      });
+      expect(response.ok()).toBeTruthy();
+      const { items } = await response.json();
+      return items.filter((item: { type: string }) => item.type.startsWith("DEADLINE_"));
+    })
+    .toEqual([
+      expect.objectContaining({ type: "DEADLINE_D1", body: expect.stringContaining("11월 13일") }),
+    ]);
+});

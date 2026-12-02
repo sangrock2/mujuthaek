@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { isMember, useSession } from "@/features/auth/session";
+import { ApiError } from "@/shared/lib/api/client";
 import {
   isPushSupported,
   subscribePush,
@@ -60,7 +61,13 @@ export function usePush() {
       setState({ userId, enabled: true });
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "알림을 켜지 못했어요.");
+      if (e instanceof ApiError && e.status === 400) {
+        setError(
+          "이 브라우저의 알림 정보를 등록하지 못했어요. 다시 시도해도 같으면 사용 중인 브라우저와 함께 문의해 주세요.",
+        );
+      } else {
+        setError(e instanceof Error ? e.message : "알림을 켜지 못했어요.");
+      }
       return false;
     } finally {
       setPending(false);
