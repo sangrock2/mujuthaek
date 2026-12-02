@@ -80,7 +80,7 @@ AI 추출 양식, benefit 저장, eligibility 판정이 모두 이 표를 따라
 | `INCOME_AMOUNT` | 소득 금액 | `{"max":5000,"unit":"MANWON_PER_YEAR","basis":"PERSONAL"}` | 연봉 |
 | `ASSET_AMOUNT` | 자산 금액 | `{"max":34500,"unit":"MANWON","kind":"TOTAL"}` kind: `TOTAL`, `CAR`, `REAL_ESTATE`, `FINANCIAL` | 자산 |
 
-소득·자산은 사용자 값을 저장하지 않고 판정에만 써요 (CLAUDE.md 규칙).
+소득·자산은 사용자 값을 저장하지 않고 판정에만 써요 (DEVELOPMENT.md 규칙).
 
 ### 3-3. 거주·집
 
