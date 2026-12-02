@@ -449,6 +449,22 @@ function followUpsOf(d: ApiNoticeDetail, today: string): NoticeFollowUp[] {
   }));
 }
 
+function financialConditionExceptions(condition: ApiNoticeDetail["conditions"][number]) {
+  if (!["INCOME", "ASSETS", "CAR_ASSETS"].includes(condition.category ?? "")) {
+    return undefined;
+  }
+
+  const exceptions = new Set<string>();
+  for (const { quote } of condition.evidence) {
+    const text = quote.trim().replace(/^[*※•]\s*/, "");
+    if (/검증\s*불필요|(?:자산|소득)\s*(?:요건|기준)\s*\d+\s*%\s*완화/.test(text)) {
+      exceptions.add(text);
+    }
+  }
+
+  return exceptions.size ? [...exceptions].join("\n") : undefined;
+}
+
 function docOf(d: ApiNoticeDetail, today: string): NoticeDoc {
   const { header: h } = d;
   const guidance = d.guidance ?? [];
@@ -537,6 +553,7 @@ function docOf(d: ApiNoticeDetail, today: string): NoticeDoc {
       id: c.id,
       category: categoryOf[c.category ?? ""] ?? "OTHER",
       text: c.description ?? c.originalText ?? "",
+      detail: financialConditionExceptions(c),
       evidence: c.evidence,
       // 예외 조건(detail)과 따로: 예전엔 detail에 넣어 「예외 · 원문과 다시 확인하는 중이에요」로 보였어요
       checking: c.inReview || undefined,
