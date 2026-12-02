@@ -54,6 +54,7 @@ const { documentsBySubmission } = require("../src/features/notice/documents.ts")
 const { inputHrefOf, profileStepOf } = require("../src/features/conditions/needs.ts");
 const { defaultDevice } = require("../src/features/profile/defaults.ts");
 const { toListing } = require("../src/features/homes/search.ts");
+const { toNotice } = require("../src/features/notice/detail.ts");
 const { statusLabel } = require("../src/features/notice/format.ts");
 const { toVersions } = require("../src/features/notice/versions.ts");
 const { trust } = require("../src/features/main/landing.ts");
@@ -243,4 +244,30 @@ test("service receipt dates remain visible for one version and unchanged latest 
   );
   assert.match(rows[1].day, /11월 12일/);
   assert.equal(rows[1].label, "정보 다시 반영");
+});
+
+test("financial conditions show source exceptions alongside the default threshold", () => {
+  const exemption = "수급자와 차상위계층은 소득·자산 검증 불필요(예비신혼부부 제외)";
+  const relief = "기준일 이후 출산한 자녀 1인당 자산요건 10% 완화";
+  const evidence = [`* ${exemption}`, `※ ${exemption}`, relief, "총자산가액 기준표"].map(
+    (quote) => ({ quote, page: 4 }),
+  );
+  const response = {
+    header: { id: "notice", title: "주거 공고", status: "APPLYING" },
+    summary: { targetGroups: [], applicationChannels: [] },
+    conditions: [
+      { id: "assets", category: "ASSETS", description: "총자산 34,500만원 이하", evidence },
+      { id: "other", category: "OTHER", description: "원문 확인", evidence },
+    ],
+    schedules: [],
+    sites: [],
+    areaSummaries: [],
+    unitTypes: [],
+    requiredDocuments: [],
+    files: [],
+  };
+  const [assets, other] = toNotice(response).doc.eligibility;
+  assert.equal(assets.text, "총자산 34,500만원 이하");
+  assert.equal(assets.detail, `${exemption}\n${relief}`);
+  assert.equal(other.detail, undefined);
 });

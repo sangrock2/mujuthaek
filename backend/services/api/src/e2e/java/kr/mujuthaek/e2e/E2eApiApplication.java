@@ -279,13 +279,20 @@ public class E2eApiApplication {
     @PostMapping("/correction")
     void correction() {
       original.put("eventId", UUID.randomUUID().toString());
-      ((ObjectNode) original.path("payload")).put("rawVersion", 2);
-      ((ObjectNode) original.path("payload").path("judgment")).put("rawVersion", 2);
-      ((ObjectNode) original.path("payload").path("notice").path("input")).put("rawVersion", 2);
-      ((ObjectNode) original.path("payload").path("notice").path("sourceReferences").get(0))
-          .put("rawVersion", 2);
-      ((ObjectNode) original.path("payload").path("notice").path("requiredDocuments").get(0))
-          .put("name", "정정된 주민등록표등본");
+      var payload = (ObjectNode) original.path("payload");
+      var notice = payload.path("notice");
+      payload.put("rawVersion", 2);
+      ((ObjectNode) payload.path("judgment")).put("rawVersion", 2);
+      ((ObjectNode) notice.path("input")).put("rawVersion", 2);
+      ((ObjectNode) notice.path("sourceReferences").get(0)).put("rawVersion", 2);
+      ((ObjectNode) notice.path("requiredDocuments").get(0)).put("name", "정정된 주민등록표등본");
+      ((ObjectNode) notice.path("schedules").get(0).path("endsAt"))
+          .put("value", "2026-11-13T16:00:00+09:00");
+      ((ObjectNode) payload.path("schedule")).put("applyEndOn", "2026-11-13");
+      for (var window : payload.path("applicationWindows")) {
+        ((ObjectNode) window).put("applyEndOn", "2026-11-13");
+      }
+
       ingestion.apply(original.toString());
       ingestion.apply(original.toString());
     }
