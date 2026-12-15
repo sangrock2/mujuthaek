@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from mujuthaek_extraction.model.base import ModelError, ModelRequest, ModelResponse
+from mujuthaek_extraction.model.credit import CreditPause, credit_code
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,8 @@ class Budget:
     prior_usd: float = 0.0
     ledger: Any = None
     refusal: str | None = None
+    credit: CreditPause = field(default_factory=CreditPause, repr=False, compare=False)
+    credit_refusal: str | None = field(default=None, init=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False, compare=False)
     _held: dict[int, float] = field(default_factory=dict, init=False, repr=False, compare=False)  # 응답을 기다리는 호출의 최악 비용
     _tickets: itertools.count = field(default_factory=itertools.count, init=False, repr=False, compare=False)
@@ -99,7 +102,15 @@ class Budget:
         tokens += sum(input_token_ceiling(text) for text in request.tool_texts())  # 도구 설명과 앞선 차례(도구 호출·결과)도 입력으로 갑니다
         return PRICES[self.model].worst_usd(tokens, request.max_output_tokens)
 
+    def report_failure(self, error: BaseException) -> None:
+        if reason := credit_code(error):
+            self.credit.report(error)
+            self.credit_refusal = reason
+
     def _fits(self, worst: float) -> bool:
+        if reason := self.credit.reason():
+            self.credit_refusal = reason
+            return False
         held = sum(self._held.values()) if self._held else 0.0  # 잡아 둔 것이 없으면 정확히 0 (순서대로 부를 때 이전과 같은 계산)
         return self.prior_usd + self.spent_usd + held + worst <= self.limit_usd
 
@@ -185,6 +196,8 @@ class BudgetedModel:
 
     def complete(self, request: ModelRequest) -> ModelResponse:
         ticket = self.budget.reserve(request)
+        if ticket is None and self.budget.credit_refusal:
+            raise ModelError("제공자 크레딧 한도로 유료 호출을 보류합니다.", transient=False, code="BILLING_LIMIT")
         if ticket is None and self.budget.refusal:
             raise ModelError(f"전체 {self.budget.refusal}을 넘을 수 있어 호출하지 않았습니다.", transient=False, code="GLOBAL_BUDGET")
         if ticket is None:
@@ -192,6 +205,7 @@ class BudgetedModel:
         try:
             response = self.model.complete(request)
         except ModelError as error:
+            self.budget.report_failure(error)
             if error.maybe_billed:
                 # 시간 초과·끊긴 응답은 청구됐을 수 있어 최악 비용으로 셉니다. 예전엔 성공한 호출만 세어,
                 # 큰 호출이 시간 초과로 세 번 재시도되면 공고 하나가 상한의 세 배까지 쓸 수 있었습니다(검토 2026-10-16)

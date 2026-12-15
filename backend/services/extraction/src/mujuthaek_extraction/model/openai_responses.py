@@ -23,24 +23,13 @@ from typing import Any
 
 from mujuthaek_extraction.model.base import ModelError, ModelRequest, ModelResponse, StopReason, ToolCall
 from mujuthaek_extraction.model.call_cache import canonical, response_code_hash, sha256_text
+from mujuthaek_extraction.model.credit import BILLING_LIMIT_CODES
 from mujuthaek_extraction.model.pricing import input_token_ceiling
 from mujuthaek_extraction.model.strict_schema import drop_null_optionals, to_strict
 from mujuthaek_extraction.model.strict_schema import keep_own as _keep_own
 
 ENDPOINT = "https://api.openai.com/v1/responses"
 TRANSIENT_STATUS = {408, 409, 429, 500, 502, 503, 504}
-# 계정·결제 한도는 대기 후 같은 요청을 다시 보내도 해결되지 않아요. 일반 429 속도 제한과 구분합니다.
-BILLING_LIMIT_CODES = frozenset(
-    {
-        "credit_balance_exhausted",
-        "insufficient_quota",
-        "billing_not_active",
-        "api_key_spend_limit_exceeded",
-        "project_spend_limit_exceeded",
-        "organization_spend_limit_exceeded",
-        "organization_usage_limit_exceeded",
-    }
-)
 
 # 호출별 응답 대기 한도 (2026-10-20). 응답을 한 번에 받는 방식이라 답을 다 만들 때까지 연결이 조용하고,
 # 요청이 중간에 사라져도 한도까지 기다립니다(실측 live-perf GH 808: 선정·재확인 호출이 900초 무응답, 다시 보내니 96초·82초).
@@ -78,6 +67,28 @@ def _strict_cached(schema_json: str) -> tuple[dict[str, Any], frozenset[str]]:
 def _strict(schema: dict[str, Any]) -> tuple[dict[str, Any], frozenset[str]]:
     """공유 형식은 호출마다 같아 변환을 한 번만 합니다."""
     return _strict_cached(json.dumps(schema, ensure_ascii=False, sort_keys=True))
+
+
+def _response_failure(failure: Any, response: dict, *, partial: bool, streaming: bool) -> ModelError:
+    code = failure.get("code") if isinstance(failure, dict) else None
+    safe_code = code if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_\-]{1,80}", code) else None
+    billing_limit = safe_code in BILLING_LIMIT_CODES
+    usage = response.get("usage")
+    # 사용량이 빠졌거나 일부라도 출력한 호출은 계속 예산 상한에 포함합니다.
+    confirmed_zero = (
+        billing_limit
+        and not partial
+        and not response.get("output")
+        and isinstance(usage, dict)
+        and all(type(usage.get(key)) is int and usage[key] == 0 for key in ("input_tokens", "output_tokens", "total_tokens"))
+    )
+    return ModelError(
+        f"응답 생성 실패 ({safe_code})",
+        transient=not billing_limit,
+        maybe_billed=not confirmed_zero,
+        code="BILLING_LIMIT" if billing_limit else ("STREAM_FAILED" if streaming else "RESPONSE_FAILED"),
+        provider_code=safe_code,
+    )
 
 
 class OpenAIResponsesModel:
@@ -237,12 +248,17 @@ class OpenAIResponsesModel:
                 f"HTTP {error.code} ({safe_code}){safe_message}",
                 transient=error.code in TRANSIENT_STATUS and safe_code not in BILLING_LIMIT_CODES,
                 code=f"HTTP_{error.code}",
+                provider_code=safe_code,
             ) from None
         except TimeoutError:  # 응답을 기다리다 시간 초과: 제공자는 이미 일을 했을 수 있습니다
             raise ModelError("연결 실패: TimeoutError", transient=True, maybe_billed=True, code="TIMEOUT") from None
         except urllib.error.URLError as error:
             billed = isinstance(error.reason, TimeoutError)
             raise ModelError(f"연결 실패: {type(error).__name__}", transient=True, maybe_billed=billed, code="TIMEOUT" if billed else "CONNECTION") from None
+        if isinstance(result, dict) and result.get("status") == "failed":
+            failure = _response_failure(result.get("error"), result, partial=False, streaming=False)
+            if failure.code == "BILLING_LIMIT":
+                raise failure
         parsed = self.parse(request, result)
         if "prompt_cache_key" in body and parsed.input_tokens:
             self._last_input[body["prompt_cache_key"]] = (parsed.input_tokens, (parsed.cached_input_tokens or 0) + (parsed.cache_write_tokens or 0))
@@ -280,15 +296,7 @@ class OpenAIResponsesModel:
                 return event.get("response") or {}
             elif kind in ("response.failed", "error"):
                 failure = (event.get("response") or {}).get("error") or event.get("error") or event
-                code = failure.get("code") if isinstance(failure, dict) else None
-                safe_code = code if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_\-]{1,80}", code) else None
-                billing_limit = safe_code in BILLING_LIMIT_CODES
-                raise ModelError(
-                    f"응답 생성 실패 ({safe_code})",
-                    transient=not billing_limit,
-                    maybe_billed=True,
-                    code="BILLING_LIMIT" if billing_limit else "STREAM_FAILED",
-                )
+                raise _response_failure(failure, event.get("response") or {}, partial=bool(size), streaming=True)
         raise http.client.IncompleteRead(b"")  # 마지막 이벤트 없이 끝남: 응답이 중간에 끊김
 
     def _aborted(self, request: ModelRequest, body: dict[str, Any], raw: str, reason: str) -> ModelResponse:

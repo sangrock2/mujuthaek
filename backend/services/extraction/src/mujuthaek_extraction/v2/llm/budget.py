@@ -67,6 +67,7 @@ class BudgetMiddleware(AgentMiddleware):
         try:
             response = handler(request)
         except Exception as error:
+            budget.report_failure(error)
             billed = maybe_billed(error)
             if billed:
                 budget.settle_worst(ticket)  # 보낸 뒤 실패: 청구됐을 수 있음

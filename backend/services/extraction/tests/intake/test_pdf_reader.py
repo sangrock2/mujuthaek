@@ -1,9 +1,12 @@
 """PDF → 쪽·표 구조. 테스트 안에서 작은 PDF(본문 + 격자선 표)를 직접 만들어 씁니다. 네트워크·아카이브 없음."""
 
 import copy
+import errno
 import hashlib
 
-from mujuthaek_extraction.intake import InMemorySourceReader, build_intake
+from pdfplumber.table import Table
+
+from mujuthaek_extraction.intake import InMemorySourceReader, build_intake, pdf_reader
 from mujuthaek_extraction.intake.pdf_reader import _without_secrets, read_pdf
 from tests.support.events import raw_event
 
@@ -85,6 +88,37 @@ def test_tables_are_kept_as_rows_and_removed_from_body():
 def test_pdf_without_text_is_unreadable():
     assert read_pdf(make_pdf([["", ""], ["", ""]], body="")) is None
     assert read_pdf(b"not a pdf") is None
+
+
+def test_transient_read_reopens_original_and_preserves_table(monkeypatch):
+    original = pdf_reader._read_page
+    attempts = []
+
+    def interrupted(page):
+        attempts.append(page)
+        if len(attempts) == 1:
+            raise InterruptedError(errno.EINTR, "interrupted")
+        return original(page)
+
+    monkeypatch.setattr(pdf_reader, "_read_page", interrupted)
+    document = pdf_reader._read_pdf_inline(make_pdf(CELLS))
+    assert len(attempts) == 2 and attempts[0] is not attempts[1]
+    assert document.page_count == 1 and document.pages[0].blocks[1]["rows"] == CELLS
+
+
+def test_table_bounds_are_not_recomputed_for_each_character(monkeypatch):
+    original = Table.bbox
+    calls = 0
+
+    def counted(table):
+        nonlocal calls
+        calls += 1
+        return original.fget(table)
+
+    monkeypatch.setattr(Table, "bbox", property(counted))
+    document = pdf_reader._read_pdf_inline(make_pdf(CELLS))
+    assert document.pages[0].blocks[1]["rows"] == CELLS
+    assert 0 < calls < 20
 
 
 def test_delivered_pdf_becomes_extraction_text():

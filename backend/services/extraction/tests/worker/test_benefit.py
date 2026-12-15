@@ -180,7 +180,7 @@ def test_youth_codes_with_several_values_become_one_or_group():
     assert rules.schedule["applyStart"] == "2026-01-23" and rules.schedule["applyEnd"] == "2026-02-02" and rules.schedule["applyAlways"] is False
 
 
-def test_other_sources_have_no_rules_yet():
+def test_gov24_does_not_infer_conditions_from_unknown_codes():
     assert rules_for("gov24", {"JA0110": "Y"}, TEXT).conditions == []
 
 
@@ -599,6 +599,100 @@ def test_documents_how_to_apply_and_contact_come_from_the_source_fields():
     assert data["contact"] == "가상광역시 주택과"  # AI 답이 없으면 주관 기관 이름만(담당자 실명 제외)
     empty = build_payload(payload(record=record), BenefitReading(answer(howToApply=None), False, "recorded"), rules_for("youth", record, TEXT), REGIONS)
     assert empty["howToApply"] == "온라인 신청: 가상 누리집"
+
+
+def gov24_benefit(*, record=None, extra_text="", ai=None, support_changes=None, **changes):
+    text = "지원대상: 무주택 청년\n지원내용: 월 최대 10만원 월세 지원\n신청기한: 상시 신청\n" + extra_text
+    data = payload(sourceCode="gov24", provider="GOV24", text=text, record=record or {}, documentStatus="NOT_NEEDED")
+    data.update(changes)
+    support = {
+        "kind": "RENT",
+        "amountMaxWon": 100_000,
+        "amountPer": "MONTH",
+        "months": None,
+        "ratePct": None,
+        "rawText": "월 최대 10만원 월세 지원",
+        "evidence": "월 최대 10만원 월세 지원",
+    }
+    result = answer(
+        [condition("HOMELESS", "무주택 청년", basis="PERSON")],
+        [support | (support_changes or {})],
+        schedule={"applyAlways": True},
+        summary="무주택 청년 월세 지원",
+        howToApply=None,
+    )
+    reading = BenefitReading(result | (ai or {}), False, "recorded")
+    return build_payload(data, reading, rules_for(data["sourceCode"], data["record"], data["text"]), REGIONS)
+
+
+def test_gov24_restores_official_fields_omitted_from_ai_input():
+    record = {"구비서류": "□ 구비 서류\n□ 신분증, 임대차계약서\n□ 신분증", "문의처": "주택과 000-1234"}
+    data = gov24_benefit(record=record, ai={"documents": ["통장 사본"], "contact": "다른 부서 000-0000"})
+    assert data["documents"] == ["신분증", "임대차계약서"]
+    assert data["contact"] == record["문의처"]
+    assert data["quality"]["reviewReasons"] == ["NO_DOCUMENT"]
+    assert data["quality"]["needsReview"] is False
+
+
+@pytest.mark.parametrize("raw", [None, "", "-", "해당사항 없음", "별도의 제출서류 없음", "제출서류: 없음"])
+def test_unspecified_or_unnecessary_documents_do_not_block_verified_policy(raw):
+    data = gov24_benefit(record={"구비서류": raw}, ai={"documents": ["통장 사본"], "contact": "000-9999"})
+    assert data["documents"] == [] and data["contact"] is None
+    assert data["quality"]["needsReview"] is False
+
+
+def test_document_omissions_are_checked_even_with_an_attachment():
+    data = gov24_benefit(record={"구비서류": "공고문 참조"}, hasDocument=True, documentStatus="OK")
+    assert data["documents"] == []
+    assert data["quality"]["needsReview"] is True and data["quality"]["reviewReasons"] == ["LOW_CONFIDENCE"]
+
+
+@pytest.mark.parametrize("documents, missing", [([], True), (["신분증"], True), (["신분증", "주민등록등본"], False)])
+def test_bokjiro_distinguishes_missing_and_complete_lists(documents, missing):
+    data = gov24_benefit(
+        sourceCode="bokjiro_local",
+        provider="BOKJIRO",
+        record={"rprsCtadr": "000-1234"},
+        extra_text="제출 서류: 신분증, 주민등록등본",
+        ai={"documents": documents},
+    )
+    assert data["contact"] == "000-1234"
+    assert data["quality"]["needsReview"] is missing
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"detailUrl": None},
+        {"agency": ""},
+        {"originStatus": "BLOCKED"},
+        {"documentStatus": "FAILED"},
+        {"regionScope": "UNKNOWN"},
+        {"ai": {"conditions": []}},
+        {"ai": {"conditions": [condition("AGE", "무주택 청년", min=19)]}},
+        {"ai": {"conditions": [condition("HOMELESS", "무주택 청년", basis="PERSON", confidence=0.3)]}},
+        {"ai": {"supports": []}},
+        {"support_changes": {"amountPer": "ONCE"}},
+        {"support_changes": {"amountPer": None}},
+        {"support_changes": {"ratePct": 10}},
+        {"support_changes": {"months": 10}},
+        {"ai": {"schedule": {"applyAlways": False}}},
+        {"extra_text": "신규신청 폐지"},
+        {"text": "무주택 청년\n월 최대 10만원 월세 지원\n사업 기간: 연중"},
+        {"text": "무주택 청년\n월 최대 20만원 월세 지원\n신청기한: 상시"},
+    ],
+)
+def test_optional_fields_do_not_mask_unverified_core_data(changes):
+    quality = gov24_benefit(**changes)["quality"]
+    assert quality["needsReview"] is True
+    assert {"LOW_CONFIDENCE", "EVIDENCE_NOT_FOUND"} & set(quality["reviewReasons"])
+
+
+def test_business_dates_cannot_be_used_as_application_dates():
+    ai = {"schedule": {"applyAlways": False, "applyStart": "2026-01-01", "applyEnd": "2026-01-31"}}
+    text = "무주택 청년\n월 최대 10만원 월세 지원\n{}: 2026. 1. 1. ~ 2026. 1. 31."
+    assert gov24_benefit(ai=ai, text=text.format("사업기간"))["quality"]["needsReview"] is True
+    assert gov24_benefit(ai=ai, text=text.format("신청기간"))["quality"]["needsReview"] is False
 
 
 def test_a_district_name_without_its_city_uses_the_registering_city():

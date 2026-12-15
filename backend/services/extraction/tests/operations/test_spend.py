@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from mujuthaek_extraction.model import ModelError, ModelRequest, ModelResponse, StopReason
+from mujuthaek_extraction.model.credit import PAUSE_SECONDS, CreditPause
 from mujuthaek_extraction.model.pricing import Budget, BudgetedModel
 from mujuthaek_extraction.pipeline import Outcome
 from tests.worker.test_worker_parts import MemoryStore, bare_processor, raw_event
@@ -85,6 +86,62 @@ def test_refused_run_is_not_published_and_stays_retryable():
     processor._process = lambda event, models: Outcome("COMPLETED", event={"eventId": "x"}, cost_usd=0.2)
     outcome = worker.Processor.run(processor, raw_event())
     assert outcome.status == "FAILED" and outcome.event is None and outcome.retryable and outcome.cost_usd == 0.2
+
+
+def test_credit_pause_blocks_subsequent_notices_before_reservation_and_resumes():
+    ticks = [0.0]
+    credit = CreditPause(clock=lambda: ticks[0])
+    ledger = FakeLedger()
+    attempts = []
+
+    class Declined:
+        def complete(self, req):
+            attempts.append(req)
+            raise ModelError("결제 거절", transient=False, code="HTTP_429", provider_code="insufficient_quota")
+
+    def run():
+        model = BudgetedModel(Declined(), Budget("gpt-6-luna", 0.5, ledger=ledger, credit=credit))
+        with pytest.raises(ModelError) as exc:
+            model.complete(request())
+        return exc.value.code
+
+    assert run() == "HTTP_429"
+    ticks[0] = PAUSE_SECONDS - 1
+    assert run() == "BILLING_LIMIT"
+    assert len(attempts) == 1 and ledger.entries == {} and ledger.spent == 0
+    ticks[0] = PAUSE_SECONDS
+    assert run() == "HTTP_429"
+    assert len(attempts) == 2
+
+
+def test_credit_pause_is_not_a_failure_for_an_unrelated_completed_job():
+    from mujuthaek_extraction import worker
+
+    processor = bare_processor(lambda event: Outcome("COMPLETED"))
+    credit = CreditPause()
+    first = Budget("gpt-6-luna", 0.5, credit=credit)
+    other = Budget("gpt-6-luna", 0.5, credit=credit)
+    first.report_failure(ModelError("사용 한도", transient=False, provider_code="credit_balance_exhausted"))
+    processor._process = lambda event, models: Outcome("COMPLETED", event={"eventId": "x"})
+    for budget, status in [(first, "FAILED"), (other, "COMPLETED")]:
+        processor.models = SimpleNamespace(for_notice=lambda budget=budget, **kwargs: SimpleNamespace(budget=budget))
+        outcome = worker.Processor.run(processor, raw_event())
+        assert outcome.status == status
+        if status == "FAILED":
+            assert outcome.event is None and "credit_balance_exhausted" in outcome.error
+
+
+def test_paused_credit_blocks_next_notice_before_opening_ledger():
+    from mujuthaek_extraction.worker import BudgetExhausted, Processor
+
+    credit = CreditPause()
+    credit.report(ModelError("한도", transient=False, provider_code="insufficient_quota"))
+    processor = SimpleNamespace(
+        settings=SimpleNamespace(db_url="unused", model_mode="auto", local_ai_url=None),
+        models=SimpleNamespace(credit=credit),
+    )
+    with pytest.raises(BudgetExhausted, match="insufficient_quota"):
+        Processor.open_ledger(processor, raw_event())
 
 
 def test_no_new_run_starts_when_global_cap_is_near():

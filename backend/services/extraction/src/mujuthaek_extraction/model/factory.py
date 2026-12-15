@@ -24,6 +24,7 @@ from mujuthaek_extraction.config import Settings
 from mujuthaek_extraction.method import LEGACY
 from mujuthaek_extraction.model.base import ExtractionModel, ModelError, ModelRequest, ModelResponse, StopReason
 from mujuthaek_extraction.model.call_cache import CachedModel, CallCache
+from mujuthaek_extraction.model.credit import CreditPause
 from mujuthaek_extraction.model.file_exchange import FileExchangeModel
 from mujuthaek_extraction.model.local_ai import LocalChatModel
 from mujuthaek_extraction.model.openai_responses import CALL_TIMEOUT_SECONDS, OpenAIResponsesModel
@@ -77,6 +78,7 @@ class ModelFactory:
 
     def __init__(self, settings: Settings):
         self.settings = settings
+        self.credit = CreditPause()
         settings.export_tracing()  # V2 실행 추적(LangSmith): 공고를 처리하기 전에 실행 환경에 둠
         self._local = LocalChatModel(settings.local_ai_url, settings.local_ai_model)  # 연결 실패 기억을 공고 사이에 유지합니다
         self._paid: OpenAIResponsesModel | None = None
@@ -128,7 +130,7 @@ class ModelFactory:
             local = CachedModel(self._local, cache, self._local.cache_identity, "local")
         if self._paid is None:
             return NoticeModels(local, None, names={"primary": "local"})
-        budget = Budget(self.settings.openai_model, self.settings.notice_budget_usd, prior_usd=spent_before_usd, ledger=ledger)
+        budget = Budget(self.settings.openai_model, self.settings.notice_budget_usd, prior_usd=spent_before_usd, ledger=ledger, credit=self.credit)
         paid: ExtractionModel = BudgetedModel(self._paid, budget)
         if cache is not None:  # 예산 바깥: 다시 쓴 응답은 예산을 쓰지 않습니다
             paid = CachedModel(paid, cache, self._paid.cache_identity, self.settings.openai_model)

@@ -33,6 +33,7 @@ from mujuthaek_extraction.cost_alert import monthly_costs
 from mujuthaek_extraction.intake.adapter import PDF_TEXT_DOCUMENT_ID, TEXT_LED_NAME
 from mujuthaek_extraction.pipeline import Outcome
 from mujuthaek_extraction.publication_gate import PublicationGate
+from mujuthaek_extraction.review_visibility import ACTIVE_BENEFIT, ACTIVE_REVIEW_GROUPS, CURRENT_NOTICE, REPORTED_BENEFIT, REVIEW_GROUP_ID
 from mujuthaek_extraction.verify.verifier import DROPPED_VALUE_CODES
 from mujuthaek_platform import outbox
 from mujuthaek_platform.ids import uuid7
@@ -96,10 +97,10 @@ def _insert_benefit_result(cur, event: dict[str, Any], origin: str, source_paylo
 
 
 def _refresh_reported_review(cur, result_id: str, payload: dict[str, Any]) -> bool:
-    """같은 정책에 회원 제보로 연(opened_by가 있는) 대기 검수가 있으면, 대체하지 않고 그 검수를 새 결과로 갱신합니다.
+    """같은 정책에 회원 제보로 연 대기 검수가 있으면, 대체하지 않고 그 검수를 새 결과로 갱신합니다.
     api의 제보는 이 검수 ID를 가리키므로 ID가 바뀌면 처리 중이던 제보가 끊겨요(2026-10-25 검토). 사유는 앞선 것과 새 것을 합칩니다."""
     row = cur.execute(
-        "select id, reasons from benefit_reviews where raw_policy_id = %s and status = 'PENDING' and opened_by is not null order by created_at desc limit 1",
+        f"select id, reasons from benefit_reviews v where raw_policy_id = %s and status = 'PENDING' and {REPORTED_BENEFIT}",
         (payload["rawPolicyId"],),
     ).fetchone()
     if row is None:
@@ -232,65 +233,19 @@ REVIEW_REASON_SQL = {
     "CHECK": "j.status not in ('IN_REVIEW', 'INTAKE_REVIEW')",
 }
 
-# 정정·후속 게시물은 수집기가 원공고를 가리킵니다. 연결이 없는 작업은 원본 ID로, 원본도 없으면 작업 ID로 구분합니다.
-_REVIEW_GROUP_ID = """
-    coalesce(case when j.raw_event->'payload'->>'kind' in ('CORRECTION', 'FOLLOW_UP')
-        and j.raw_event->'payload'->>'supersedesPostId' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-        then (j.raw_event->'payload'->>'supersedesPostId')::uuid end, j.raw_post_id, j.id)
-"""
-
-# 다른 문서의 제출·발표일과 조건부 종료일을 주거공고 마감으로 쓰지 않습니다.
-# 같은 그룹의 원공고/정정공고에 미확인 일정이 있으면 미공개 그룹은 계속 검수합니다.
-_ACTIVE_REVIEW_GROUPS = f"""
-    with published_states as (select %s::jsonb states),
-    pending_windows as (
-        select {_REVIEW_GROUP_ID} group_id, j.field,
-               (p.states->>({_REVIEW_GROUP_ID})::text)::boolean root_closed,
-               (p.states->>j.raw_post_id::text)::boolean member_closed,
-               j.raw_event->'payload'->>'kind' kind,
-               case when j.candidate is null then null else (
-                   select case when count(*) = 0 then null else bool_and(coalesce(
-                       s->>'endStatus' = 'FIXED'
-                       and left(s->'endsAt'->>'value', 10) ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}$'
-                       and left(s->'endsAt'->>'value', 10) < ((now() at time zone 'Asia/Seoul')::date)::text
-                       and not exists (
-                           select 1 from jsonb_array_elements(
-                               coalesce(j.candidate->'quality'->'heldItems', '[]')
-                               || coalesce(j.candidate->'quality'->'reviewIssues', '[]')
-                           ) h
-                           where h->>'target' in ('/schedules', '/schedules/' || (i - 1))
-                              or starts_with(h->>'target', '/schedules/' || (i - 1) || '/')
-                       ), false)) end
-                   from jsonb_array_elements(coalesce(j.candidate->'schedules', '[]')) with ordinality as entry(s, i)
-                   where jsonb_exists(s->'kinds', 'APPLICATION')
-               ) end ended
-        from review_queue r join extraction_jobs j on j.id = r.job_id cross join published_states p
-        where r.status = 'PENDING'
-    ), review_window_state as (
-        select group_id, bool_and(field is not distinct from 'HOUSING') housing,
-               coalesce(bool_and(root_closed), bool_and(member_closed)) published_closed,
-               bool_and(coalesce(ended, false)) filter (where kind in ('NOTICE', 'CORRECTION')) all_ended,
-               bool_or(not ended) filter (where kind in ('NOTICE', 'CORRECTION')) possible_new_window
-        from pending_windows group by group_id
-    ), archived_groups as (
-        select group_id from review_window_state
-        where housing and case published_closed
-            when true then not coalesce(possible_new_window, false)
-            when false then false
-            else coalesce(all_ended, false)
-        end
-    )
-"""
-
 
 def _active_review_filter(reason: str | None, after: tuple[str, str] | None, published_closed: dict[str, bool]) -> tuple[str, tuple[Any, ...]]:
-    where, params = _review_filter("PENDING", reason, after)
-    return f"{where} and {_REVIEW_GROUP_ID} not in (select group_id from archived_groups)", (Jsonb(published_closed), *params)
+    where, params = _review_filter("PENDING", reason, after, active=True)
+    return where, (Jsonb(published_closed), *params)
 
 
-def _review_filter(status: str, reason: str | None, after: tuple[str, str] | None) -> tuple[str, tuple[Any, ...]]:
-    """공고 검수 목록·건수의 조건(review_queue r, extraction_jobs j)."""
+def _review_filter(status: str, reason: str | None, after: tuple[str, str] | None, *, active: bool = False) -> tuple[str, tuple[Any, ...]]:
+    """공고 검수 목록·건수의 조건. 공개 상태를 받는 관리자 화면은 같은 그룹의 다른 문서도 함께 확인합니다."""
     where, params = "r.status = %s", (status,)
+    if active:
+        where += " and j.id in (select id from pending_windows where group_id not in (select group_id from archived_groups))"
+    elif status == "PENDING":
+        where += f" and {CURRENT_NOTICE}"
     if reason is not None:
         where += " and " + REVIEW_REASON_SQL[reason]
     if after is not None:
@@ -300,10 +255,12 @@ def _review_filter(status: str, reason: str | None, after: tuple[str, str] | Non
 
 
 def _benefit_review_filter(status: str, reported: bool | None, after: tuple[str, str] | None) -> tuple[str, tuple[Any, ...]]:
-    """혜택 검수 목록·건수의 조건(benefit_reviews v)."""
+    """혜택 검수 목록·건수의 조건(benefit_reviews v, benefit_results r)."""
     where, params = "v.status = %s", (status,)
+    if status == "PENDING":
+        where += f" and {ACTIVE_BENEFIT}"
     if reported is not None:
-        where += " and (v.opened_by is not null) = %s"
+        where += f" and {REPORTED_BENEFIT} = %s"
         params += (reported,)
     if after is not None:
         where += " and (v.created_at, v.id) > (%s::timestamptz, %s::uuid)"
@@ -422,7 +379,16 @@ class JobStore:
     def judged(self, raw_event: dict[str, Any]) -> bool:
         """이 수집 이벤트, 또는 같은 정책·버전(재처리가 아니면)으로 판정 틀 이벤트를 이미 넣었는지. AI를 다시 부르지 않게 처리 전에 봅니다
         (리뷰 2026-10-22: 수집기가 같은 버전을 새 eventId로 다시 보내면 AI를 또 불렀음. 공고의 version_published와 같은 규칙)."""
-        return any(self.already_processed(key) for key in _judgment_keys(raw_event, with_version=True))
+        if any(self.already_processed(key) for key in _judgment_keys(raw_event, with_version=True)):
+            return True
+        # 늦게 도착한 구버전은 AI를 호출하기 전에 거릅니다. 처리 중 순서가 바뀌면 저장할 때 한 번 더 확인합니다.
+        payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
+        policy, version = _uuid_or_none(payload.get("rawPolicyId")), payload.get("version")
+        if payload.get("field") != "BENEFIT" or not policy or type(version) is not int:
+            return False
+        return (
+            self.conn.execute("select 1 from benefit_results where raw_policy_id = %s and raw_version > %s limit 1", (policy, version)).fetchone() is not None
+        )
 
     def save_judgment(self, raw_event: dict[str, Any], event: dict[str, Any]) -> bool:
         """정책 판정 틀 이벤트를 아웃박스에 넣습니다(AI 작업이 아니라 작업 기록은 없음). 같은 수집 이벤트로 이미 넣었으면 False.
@@ -436,12 +402,18 @@ class JobStore:
     # ---- 혜택 정제 결과·검수 (2026-10-25, migrations/V202610251700__extraction_benefit_results_reviews.sql) ----
     def save_benefit(self, raw_event: dict[str, Any], event: dict[str, Any]) -> bool:
         """policy.extracted를 아웃박스에 넣고 결과를 쌓습니다. 확인 필요(needsReview)면 검수 대기로 올리고, 같은 정책의 앞선 대기 건은 대체합니다.
-        같은 수집 이벤트로 이미 넣었으면 False(판정 틀과 같은 처리 기록 규칙)."""
+        같은 수집 이벤트를 이미 처리했거나 최신 결과보다 낮은 버전이면 발행하지 않고 False를 돌려줍니다."""
         payload = event["payload"]
         with self.conn.transaction(), self.conn.cursor() as cur:
             if not _claim_judgment(cur, raw_event):
                 return False
             _lock_notice(cur, payload["rawPolicyId"])
+            # 늦게 도착한 구버전이 최신 검수나 제보의 대상을 덮지 않도록 발행 전에 확인합니다.
+            if cur.execute(
+                "select 1 from benefit_results where raw_policy_id = %s and raw_version > %s limit 1",
+                (payload["rawPolicyId"], payload["version"]),
+            ).fetchone():
+                return False
             published = self.publication_gate.enqueue(cur, event)
             result_id = _insert_benefit_result(cur, event, "EXTRACTED", raw_event.get("payload"))
             if _refresh_reported_review(cur, result_id, payload):
@@ -467,7 +439,9 @@ class JobStore:
     def benefit_review_count(self, status: str = "PENDING", reported: bool | None = None) -> int:
         """그 상태의 혜택 검수 전체 건수(목록은 limit에서 잘리므로 따로 셉니다, 2026-10-25 검토). reported면 정책 제보로 다시 연 건만(false면 그 밖)."""
         where, params = _benefit_review_filter(status, reported, None)
-        return int(self.conn.execute(f"select count(*) from benefit_reviews v where {where}", params).fetchone()[0])
+        return int(
+            self.conn.execute(f"select count(*) from benefit_reviews v join benefit_results r on r.id = v.result_id where {where}", params).fetchone()[0]
+        )
 
     def benefit_reviews(
         self, status: str = "PENDING", limit: int = 50, reported: bool | None = None, after: tuple[str, str] | None = None
@@ -477,7 +451,7 @@ class JobStore:
         where, params = _benefit_review_filter(status, reported, after)
         rows = self.conn.execute(
             "select v.id, v.raw_policy_id, v.raw_version, r.source_code, r.policy_id, r.title, v.status, v.reasons, v.created_at, v.decided_at,"
-            " r.list_apply_end, r.list_relevant, v.opened_by is not null"
+            f" r.list_apply_end, r.list_relevant, {REPORTED_BENEFIT}"
             f" from benefit_reviews v join benefit_results r on r.id = v.result_id where {where} order by v.created_at, v.id limit %s",
             (*params, limit),
         ).fetchall()
@@ -490,7 +464,7 @@ class JobStore:
         row = self.conn.execute(
             "select v.id, v.raw_policy_id, v.raw_version, v.status, v.reasons, v.note, v.opened_by, v.created_at, v.decided_at, v.decided_by, v.edits,"
             " r.payload, coalesce(r.source_payload, (select o.source_payload from benefit_results o where o.raw_policy_id = r.raw_policy_id"
-            " and o.source_payload is not null order by o.created_at desc limit 1)), r.event_id"
+            " and o.source_payload is not null and o.raw_version = r.raw_version order by o.created_at desc limit 1)), r.event_id"
             " from benefit_reviews v join benefit_results r on r.id = v.result_id where v.id = %s",
             (review_id,),
         ).fetchone()
@@ -535,14 +509,20 @@ class JobStore:
         결과가 없으면 None."""
         with self.conn.transaction(), self.conn.cursor() as cur:
             _lock_notice(cur, raw_policy_id)
-            pending = cur.execute("select id from benefit_reviews where raw_policy_id = %s and status = 'PENDING'", (raw_policy_id,)).fetchone()
-            if pending:
-                return {"reviewId": str(pending[0]), "reopened": False}
             latest = cur.execute(
-                "select id, payload from benefit_results where raw_policy_id = %s order by created_at desc limit 1", (raw_policy_id,)
+                "select id, payload from benefit_results where raw_policy_id = %s order by raw_version desc, created_at desc limit 1", (raw_policy_id,)
             ).fetchone()
             if latest is None:
                 return None
+            pending = cur.execute(
+                """update benefit_reviews set
+                       reasons = case when reasons ? 'REPORTED' then reasons else reasons || '["REPORTED"]'::jsonb end,
+                       opened_by = coalesce(opened_by, %s), note = coalesce(note, %s), result_id = %s, raw_version = %s
+                   where raw_policy_id = %s and status = 'PENDING' returning id""",
+                (reviewer, note, latest[0], latest[1]["version"], raw_policy_id),
+            ).fetchone()
+            if pending:
+                return {"reviewId": str(pending[0]), "reopened": False}
             reasons = list(dict.fromkeys([*latest[1]["quality"].get("reviewReasons", []), "REPORTED"]))
             review_id = _open_benefit_review(cur, str(latest[0]), latest[1], reasons, reviewer, note)
         return {"reviewId": review_id, "reopened": True}
@@ -551,7 +531,7 @@ class JobStore:
         """그 정책의 가장 새 결과 요약(정책 제보가 들어온 정책이 있는지 볼 때). 없으면 None."""
         row = self.conn.execute(
             "select raw_policy_id, raw_version, source_code, policy_id, title, (payload->>'relevant')::boolean, payload->>'field'"
-            " from benefit_results where raw_policy_id = %s order by created_at desc limit 1",
+            " from benefit_results where raw_policy_id = %s order by raw_version desc, created_at desc limit 1",
             (raw_policy_id,),
         ).fetchone()
         if row is None:
@@ -588,7 +568,7 @@ class JobStore:
         """그 상태의 공고 검수 전체 건수(목록은 limit에서 잘리므로 따로 셉니다, 2026-10-25 검토). reason은 MUST·CHECK·FORMAT(REVIEW_REASON_SQL)."""
         if status == "PENDING" and published_closed is not None:
             where, params = _active_review_filter(reason, None, published_closed)
-            cte = _ACTIVE_REVIEW_GROUPS
+            cte = ACTIVE_REVIEW_GROUPS
         else:
             where, params = _review_filter(status, reason, None)
             cte = ""
@@ -600,8 +580,7 @@ class JobStore:
         where, params = _active_review_filter(reason, None, published_closed or {})
         return int(
             self.conn.execute(
-                f"{_ACTIVE_REVIEW_GROUPS} select count(distinct {_REVIEW_GROUP_ID}) from review_queue r"
-                f" join extraction_jobs j on j.id = r.job_id where {where}",
+                f"{ACTIVE_REVIEW_GROUPS} select count(distinct {REVIEW_GROUP_ID}) from review_queue r join extraction_jobs j on j.id = r.job_id where {where}",
                 params,
             ).fetchone()[0]
         )
@@ -614,8 +593,8 @@ class JobStore:
         cursor = "where (first_at, first_id) > (%s::timestamptz, %s::uuid)" if after else ""
         rows = self.conn.execute(
             f"""
-            {_ACTIVE_REVIEW_GROUPS}, eligible as (
-                select {_REVIEW_GROUP_ID} group_id, j.id, r.created_at, j.status, j.source_code,
+            {ACTIVE_REVIEW_GROUPS}, eligible as (
+                select {REVIEW_GROUP_ID} group_id, j.id, r.created_at, j.status, j.source_code,
                        j.raw_version, coalesce(j.list_title,j.list_source_title) title,
                        j.raw_event->'payload'->>'kind' source_kind
                 from review_queue r join extraction_jobs j on j.id = r.job_id
@@ -654,7 +633,7 @@ class JobStore:
         reason은 관리자 사유(MUST·CHECK·FORMAT), after는 (queuedAt, jobId) — 이 건 다음부터 이어 받아요(관리자 검수 무한 스크롤, 2026-10-29)."""
         if status == "PENDING" and published_closed is not None:
             where, params = _active_review_filter(reason, after, published_closed)
-            cte = _ACTIVE_REVIEW_GROUPS
+            cte = ACTIVE_REVIEW_GROUPS
         else:
             where, params = _review_filter(status, reason, after)
             cte = ""
@@ -795,6 +774,11 @@ class JobStore:
             job_id = job[0]
             row = cur.execute("select status from review_queue where job_id = %s for update", (job_id,)).fetchone()
             if row is not None and row[0] == "PENDING":
+                cur.execute(
+                    """update review_queue set reasons = reasons || '["USER_REPORT"]'::jsonb
+                       where job_id = %s and not (reasons ? 'USER_REPORT')""",
+                    (job_id,),
+                )
                 return {"jobId": str(job_id), "reviewStatus": "PENDING", "reopened": False}
             if row is None:
                 cur.execute("insert into review_queue (job_id, reasons) values (%s, %s)", (job_id, Jsonb(["USER_REPORT"])))
