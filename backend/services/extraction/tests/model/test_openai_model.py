@@ -385,3 +385,22 @@ def test_http_429_billing_limit_is_not_a_rate_limit_retry(code):
     with pytest.raises(ModelError) as error:
         OpenAIResponsesModel(FAKE_KEY, opener=http).complete(request_for(0))
     assert not error.value.transient and error.value.code == "HTTP_429"
+    assert error.value.provider_code == code
+
+
+def test_billing_error_in_non_streamed_response_stops_retries():
+    http = FakeHTTP({"status": "failed", "error": {"code": "insufficient_quota"}})
+    with pytest.raises(ModelError) as error:
+        OpenAIResponsesModel(FAKE_KEY, opener=http, stream=False).complete(request_for(0))
+    assert not error.value.transient and error.value.provider_code == "insufficient_quota"
+    assert error.value.maybe_billed
+
+
+@pytest.mark.parametrize("prior_delta", [False, True])
+def test_billing_error_keeps_reservation_unless_zero_usage_is_explicit(prior_delta):
+    response = {"error": {"code": "credit_balance_exhausted"}, "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}}
+    events = [{"type": "response.output_text.delta", "delta": "x"}] if prior_delta else []
+    http = FakeStream([*events, {"type": "response.failed", "response": response}])
+    with pytest.raises(ModelError) as error:
+        OpenAIResponsesModel(FAKE_KEY, opener=http, stream=True).complete(request_for(0))
+    assert error.value.maybe_billed is prior_delta

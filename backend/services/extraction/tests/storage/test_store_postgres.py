@@ -182,24 +182,30 @@ def test_closed_housing_review_groups_are_hidden_without_changing_review_records
     published = {}
     archived_doc, archived_root = add([], public=True)
     archived_followup, _ = add([], root=archived_root, kind="FOLLOW_UP")
+    linked_doc, linked_root = add([past], public=True)
+    followup, _ = add([future], root=linked_root, kind="FOLLOW_UP")
     unpublished_closed, _ = add([past])
     unknown, _ = add([None])
     mixed, _ = add([past, future])
     current, _ = add([past], public=False)
     business, _ = add([past], field="BUSINESS_SPACE")
-    held, _ = add([past], held=True)
+    held, _ = add([past], held=True, public=True)
+    invalid, _ = add(["2000-02-31"])
+    today = store.conn.execute("select (now() at time zone 'Asia/Seoul')::date::text").fetchone()[0]
+    closing_today, _ = add([today])
     _, correction_root = add([past], public=True)
     reopened, _ = add([future], root=correction_root, kind="CORRECTION")
 
-    active = [unknown, mixed, current, business, held, reopened]
+    active = [linked_doc, unknown, mixed, current, business, held, invalid, closing_today, reopened]
     assert store.notice_review_group_count(None, published) == len(active)
     first_page = store.notice_review_groups(2, None, None, published)
     assert [g["jobId"] for g in first_page] == active[:2]
+    assert [m["jobId"] for m in first_page[0]["members"]] == [linked_doc, followup]
     cursor = first_page[-1]["queuedAt"].isoformat(), first_page[-1]["jobId"]
     rest = store.notice_review_groups(10, None, cursor, published)
     assert [g["jobId"] for g in rest[:-1]] == active[2:-1]
     assert reopened in [m["jobId"] for m in rest[-1]["members"]]
-    assert store.review_count("PENDING", None, published) == len(active) + 1
+    assert store.review_count("PENDING", None, published) == len(store.reviews(published_closed=published)) == len(active) + 2
     for archived in (archived_doc, archived_followup, unpublished_closed):
         assert store.review(archived)["reviewStatus"] == "PENDING"
 
@@ -636,6 +642,29 @@ def test_same_version_reprocess_or_unpublished_newer_version_does_not_supersede(
     assert review_status(store, v1) == "PENDING" and review_status(store, other) == "PENDING"
 
 
+def test_pending_notice_versions_keep_reports_and_fall_back_when_newer_candidate_is_rejected(store):
+    post = str(uuid.uuid4())
+    old = store.save(notice_event(1, post), published("v1"))
+    broken = store.save(notice_event(2, post), Outcome("INTAKE_REVIEW", review_reasons=["SOURCE_MISMATCH /files/0"]))
+    assert [i["jobId"] for i in store.reviews()] == [old, broken]
+
+    newer = store.save(notice_event(3, post), held("v3"))
+    assert store.review_count() == 1 and [i["jobId"] for i in store.reviews()] == [newer]
+    assert store.notice_review_group_count("FORMAT", {post: False}) == 0
+    assert store.review_count("PENDING", "MUST", {post: False}) == 1
+    assert review_status(store, old) == "PENDING"
+    store.reject(newer, "새 후보를 사용할 수 없음")
+    assert [i["jobId"] for i in store.reviews()] == [old, broken]
+
+    assert store.reopen(post, "admin", "제보")["reopened"] is False
+    store.reopen(post, "admin", "제보")
+    assert store.review(old)["reasons"].count("USER_REPORT") == 1
+    [group] = store.notice_review_groups(10, None, None, {post: True})
+    assert old in [i["jobId"] for i in group["members"]]
+    assert store.notice_review_group_count(None, {post: True}) == 1
+    assert count(store, "select count(*) from outbox") == 1
+
+
 def test_approving_newer_version_supersedes_older_pending_review(store):
     # 새 버전이 발행되지 않은 채 검수에 올랐다가 승인으로 발행되면 그때 옛 대기 건을 대체
     v1 = store.save(notice_event(1), held("v1"))
@@ -963,6 +992,57 @@ def test_newer_benefit_version_supersedes_the_pending_review_and_blocks_old_appr
     store.save_benefit(raw2, event2)
     assert store.benefit_reviews() == [] and [r["reviewId"] for r in store.benefit_reviews("SUPERSEDED")] == [old["reviewId"]]
     assert benefit_service(store).benefit_decide(old["reviewId"], "APPROVED", {})[0] == 409
+
+
+def test_benefit_queue_uses_only_confirmed_application_end_and_keeps_reports(store):
+    today = store.conn.execute("select (now() at time zone 'Asia/Seoul')::date::text").fetchone()[0]
+
+    def add(**schedule):
+        policy = str(uuid.uuid4())
+        raw, event = benefit_event(policy, 1, needs_review=True)
+        event["payload"]["schedule"].update(applyAlways=False, applyEnd="2000-02-01", rawText=None)
+        event["payload"]["schedule"].update(schedule)
+        store.save_benefit(raw, event)
+        return policy
+
+    closed = add()
+    active = [
+        add(applyEnd=today),
+        add(applyEnd=None, businessEnd="2000-02-01"),
+        add(applyAlways=True),
+        add(rawText="예산 소진 시까지"),
+        add(applyEnd="2000-02-31"),
+        add(applyStart="2000-03-01"),
+    ]
+    service = benefit_service(store)
+    _, page = service.benefit_list("PENDING", "2")
+    assert page["total"] == len(active) and page["hasMore"]
+    last = page["items"][-1]
+    _, rest = service.benefit_list("PENDING", "10", None, str(last["queuedAt"]), last["reviewId"])
+    assert [i["rawPolicyId"] for i in page["items"] + rest["items"]] == active
+    assert not rest["hasMore"] and rest["total"] == len(active)
+    assert count(store, "select count(*) from benefit_reviews where status = 'PENDING'") == len(active) + 1
+
+    opened = store.reopen_benefit(closed, None, "제보")
+    assert not opened["reopened"]
+    assert store.reopen_benefit(closed, "admin", "재접수") == opened
+    [reported] = store.benefit_reviews(reported=True)
+    assert reported["reviewId"] == opened["reviewId"] and reported["reasons"].count("REPORTED") == 1
+    assert store.benefit_review_count(reported=True) == 1
+    assert store.benefit_review_count(reported=False) == len(active)
+    assert count(store, "select count(*) from outbox") == len(active) + 1
+
+
+def test_late_benefit_does_not_replace_newer_review_or_publish(store):
+    policy = str(uuid.uuid4())
+    assert store.save_benefit(*benefit_event(policy, 2, needs_review=True))
+    [latest] = store.benefit_reviews()
+    older, result = benefit_event(policy, 1, needs_review=True)
+    assert store.judged(older)
+    assert not store.save_benefit(older, result)
+    assert store.benefit_reviews() == [latest]
+    assert store.benefit_review_count() == 1 and store.benefit_review_count("SUPERSEDED") == 0
+    assert count(store, "select count(*) from outbox") == 1
 
 
 def test_review_list_pages_by_cursor_and_filters_by_reason(store):

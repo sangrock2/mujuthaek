@@ -1,7 +1,7 @@
 """출처 코드 칸 → 조건·일정 (AI 없이 규칙으로, benefit-condition-types.draft.md 5장).
 
-지금은 온통청년(youth)만 옮깁니다. 정부24 지원조건(JA 코드)은 실제 수집 자료로 칸 이름을 확인한 뒤 넣습니다(2026-10-25 로컬 수집 DB에
-정부24·복지로 자료가 없어 짐작으로 만들지 않음). 그 출처는 AI가 글에서 읽습니다.
+온통청년은 조건·일정과 안내를, 정부24와 복지로는 수집한 안내 칸을 옮깁니다.
+정부24와 복지로의 자격 조건은 AI가 글에서 읽습니다.
 
 zipCd(정책 지역)는 거주 조건으로 옮기지 않습니다(2026-10-25 사용자 결정, 초안 5장과 다름). 온통청년 zipCd는 정책을 시행하는
 지역이라 「그 지역 거주」가 아닌 정책(산단 임대주택, 보호자 거주 기숙사, 「거주 또는 재학·재직」)에도 붙어 있습니다. 지역은
@@ -142,6 +142,9 @@ def _evidence(text: str, key: str, value: Any) -> str:
 
 
 _BULLET = re.compile(r"^[\s□■○●◎ㅇ\-*·•▶]*(?:\d+[.)]\s*)?")
+_DOC_LABEL = re.compile(r"^(?:공통\s*)?(?:구비|제출|신청|필요)\s*서류\s*[:：]?\s*")
+_NO_DOCS = re.compile(r"(?:별도|해당|구비|제출|필요|서류|사항|할|의)*(?:없음|없습니다|불필요|면제)[.。]?")
+_DOC_REFERENCE = re.compile(r"(?:첨부|공고문|별첨|홈페이지|누리집|지침서).{0,24}(?:참고|참조|확인)")
 
 
 def _clean_text(value: Any) -> str:
@@ -164,19 +167,47 @@ def _split_outside_parens(line: str) -> list[str]:
     return [*parts, current]
 
 
+def _no_documents(value: str) -> bool:
+    return bool(_NO_DOCS.fullmatch(re.sub(r"\s+", "", _DOC_LABEL.sub("", value))))
+
+
 def documents_from(value: Any) -> list[str]:
-    """제출 서류 칸(sbmsnDcmntCn) → 서류 이름 목록. 줄·번호·쉼표로 나누고, 「□ 공통 제출 서류」같은 머리말과 「※」 안내는 뺍니다."""
+    """제출 서류 칸을 줄·번호·쉼표로 나눕니다. 머리말과 서류가 없다는 안내는 목록에 넣지 않습니다."""
     found: list[str] = []
     for raw in _clean_text(value).splitlines():
         line = raw.strip()
-        if not line or line.startswith(("□", "■", "※", "[")):
+        if not line or line.startswith(("※", "[")):
             continue
+        line = _DOC_LABEL.sub("", _BULLET.sub("", line))
         for piece in re.split(r"\s+(?=\d+\.\s)", line):
             for part in _split_outside_parens(piece):
                 name = _BULLET.sub("", part).split("※")[0].strip(" ,")
-                if len(name) >= 2 and not name.startswith("※"):
+                if len(name) >= 2 and not _no_documents(name) and not _DOC_REFERENCE.search(name):
                     found.append(name)
     return list(dict.fromkeys(found))
+
+
+def submission_documents(record: dict[str, Any], text: str, rules: RuleResult, candidates: list[str]) -> tuple[list[str], bool]:
+    """신청자 제출 서류와 누락 여부. 공고문 첨부 여부와 별개로 확인합니다."""
+    raw = _clean_text(record.get("sbmsnDcmntCn")) or _clean_text(record.get("구비서류"))
+    if raw:
+        if _no_documents(raw):
+            return [], False
+        return rules.documents, not rules.documents or bool(_DOC_REFERENCE.search(raw))
+
+    # 서류 칸이 없는 출처는 글에 적힌 항목만 사용합니다.
+    compact = re.sub(r"\s+", "", text)
+    documents = list(dict.fromkeys(d.strip() for d in candidates if d.strip() and not _no_documents(d) and re.sub(r"\s+", "", d) in compact))
+    for line in text.splitlines():
+        line = _BULLET.sub("", line)
+        if _DOC_LABEL.match(line):
+            detail = _DOC_LABEL.sub("", line)
+            if _no_documents(detail):
+                continue
+            expected = documents_from(detail)
+            if not documents or _DOC_REFERENCE.search(detail) or any(name not in documents for name in expected):
+                return documents, True
+    return documents, False
 
 
 def _first_lines(value: Any, limit: int = 200) -> str | None:
@@ -285,6 +316,16 @@ def youth_rules(record: dict[str, Any], text: str) -> RuleResult:
 
 
 def rules_for(source_code: str, record: dict[str, Any] | None, text: str) -> RuleResult:
-    if source_code == "youth" and isinstance(record, dict):
+    if not isinstance(record, dict):
+        return RuleResult()
+    if source_code == "youth":
         return youth_rules(record, text)
+    if source_code == "gov24":
+        # 수집기는 AI 입력에서 구비서류·문의처를 빼고 원본 record에 보존합니다.
+        return RuleResult(
+            documents=documents_from(record.get("구비서류")),
+            contact=_clean_text(record.get("문의처") or record.get("전화문의")) or None,
+        )
+    if source_code in ("bokjiro_local", "bokjiro_central"):
+        return RuleResult(contact=_clean_text(record.get("rprsCtadr")) or None)
     return RuleResult()

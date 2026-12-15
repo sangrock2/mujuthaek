@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from mujuthaek_extraction.benefit.codes import RuleResult
+from mujuthaek_extraction.benefit.codes import RuleResult, submission_documents
 from mujuthaek_extraction.benefit.reading import PROMPT_VERSION, BenefitReading
 from mujuthaek_extraction.links import public_link
 from mujuthaek_extraction.verify.claims import has_date
@@ -375,6 +375,32 @@ def _source(payload: dict[str, Any], regions: Any) -> dict[str, Any]:
     }
 
 
+def _application_verified(schedule: dict, rules: RuleResult, application: str) -> bool:
+    """사업일 오류만 제외하고 통과시킬 때는 신청 기간 자체의 근거가 필요합니다."""
+    start, end = schedule["applyStart"], schedule["applyEnd"]
+    if schedule["applyAlways"]:
+        return rules.schedule.get("applyAlways") is True or bool(re.search(r"상시|연중|수시|예산\s*소진\s*시", application))
+    if not start or not end or start > end:
+        return False
+    if rules.schedule.get("applyStart") and rules.schedule.get("applyEnd"):
+        return True
+    return bool(_date(start, application) and _date(end, application, end=True))
+
+
+def _support_conflict(support: dict) -> bool:
+    """숫자가 원문에 있어도 월 지원액을 일시금으로 읽거나 같은 숫자를 개월·비율로 쓴 경우를 확인합니다."""
+    quote = _norm(support["evidence"])
+    if support["amountMax"] is not None and support["amountPer"] != "MONTH":
+        monthly = re.findall(r"(?<!개)(?:매월|매달|월)(?:최대|한도|당)?([\d,]+만?원)", quote)
+        if any(has_won(amount, support["amountMax"] * 10000) for amount in monthly):
+            return True
+    if support["ratePct"] is not None:
+        rates = re.findall(r"(\d+(?:\.\d+)?)(?:%|퍼센트)", quote)
+        if not any(float(rate) == support["ratePct"] for rate in rates):
+            return True
+    return bool(support["months"] and str(support["months"]) not in re.findall(r"(\d+)개월", quote))
+
+
 def _same_sentence(left: str, right: str) -> bool:
     a, b = _norm(left), _norm(right)
     return bool(a) and bool(b) and (a in b or b in a)
@@ -617,6 +643,8 @@ def build_payload(payload: dict[str, Any], reading: BenefitReading, rules: RuleR
         if item["type"] in TEXT_ONLY and _norm(item["evidence"]) in rule_evidence:
             continue
         known = value is not None and item["type"] not in TEXT_ONLY
+        if evidence_ok and not known and item["type"] in CORE and any(item.get(k) is not None for k in ("min", "max", *WON_FIELDS)):
+            reasons.append("LOW_CONFIDENCE")
         lost += had_value and not known
         key = ("solo", index) if item["type"] in TEXT_ONLY else ("ai", item["group"])
         ai_rows.append(
@@ -722,12 +750,56 @@ def build_payload(payload: dict[str, Any], reading: BenefitReading, rules: RuleR
         "rawText": ai_schedule.get("rawText"),
     }
     schedule.update({k: v for k, v in rules.schedule.items() if v is not None})  # 규칙 값이 AI 값보다 우선
-    # 신청·사업 기간은 핵심 값이라, AI가 읽은 날짜가 원문에서 확인되지 않아 비웠으면 확인 필요로 보냅니다
-    if any(ai_schedule.get(k) and schedule.get(k) is None for k in ("applyStart", "applyEnd", "businessStart", "businessEnd")):
+    # 신청일은 AI가 읽은 날짜가 원문에서 확인되지 않거나 기간이 서로 모순되면 검수합니다.
+    start, end = schedule["applyStart"], schedule["applyEnd"]
+    if any(ai_schedule.get(k) and schedule.get(k) is None for k in ("applyStart", "applyEnd")):
         reasons.append("LOW_CONFIDENCE")
-    # 상시 접수인데 신청 기간도 있음(출처 칸 「상시」, 본문 기간 등): 둘 중 하나는 틀린 값이라 값은 두고 확인 필요(2026-10-26 원문 대조)
-    if schedule["applyAlways"] and (schedule["applyStart"] or schedule["applyEnd"]):
+    if (schedule["applyAlways"] and (start or end)) or (start and end and start > end):
         reasons.append("LOW_CONFIDENCE")
+    application = "\n".join(line for line in sources_text.splitlines() if re.search(r"신청|접수|모집", line))
+    verified_period = _application_verified(schedule, rules, application)
+    closed = re.search(r"(?:신청|접수|모집)\s*(?:불가|폐지|중단|종료)|상시\s*(?:접수|신청)?\s*아님", application)
+    if schedule["applyAlways"] and (not verified_period or closed):
+        reasons.append("LOW_CONFIDENCE")
+    if (start or end) and not verified_period:
+        business = "\n".join(line for line in sources_text.splitlines() if re.search(r"사업\s*기간|시행\s*기간", line))
+        if (start and _date(start, business)) or (end and _date(end, business, end=True)):
+            reasons.append("LOW_CONFIDENCE")
+
+    source = _source(payload, regions)
+    # 첨부 공고문(hasDocument)과 신청자 제출 서류(documents)는 별개입니다.
+    # 출처 칸이 있으면 그 목록을 쓰고, 글에서만 읽은 서류와 문의처는 원문에 있는 것만 보여 줍니다.
+    documents, missing_documents = submission_documents(payload.get("record") or {}, text, rules, answer.get("documents") or [])
+    contact = (answer.get("contact") or "").strip()
+    if not contact or _norm(contact) not in _norm(text):
+        contact = rules.contact
+    if answer["relevant"]:
+        if not source["detailUrl"] or not (source["agency"] or "").strip() or not text.strip():
+            reasons.append("EVIDENCE_NOT_FOUND")
+        if payload.get("documentStatus") in {"FAILED", "BLOCKED"} or payload.get("originStatus") in {"FAILED", "BLOCKED"}:
+            reasons.append("EVIDENCE_NOT_FOUND")
+        if source["regionScope"] == "UNKNOWN":
+            reasons.append("LOW_CONFIDENCE")
+        if not (start or end or schedule["applyAlways"]) and re.search(r"상시|연중|수시|예산\s*소진\s*시|\d{4}[.년/-]", application):
+            reasons.append("LOW_CONFIDENCE")
+        if not supports or any(_support_conflict(s) for s in supports):
+            reasons.append("LOW_CONFIDENCE")
+        if not conditions and re.search(r"(?:지원\s*대상|신청\s*자격)\s*[:：]\s*(?:만\s*\d|무주택|소득|신혼)", text):
+            reasons.append("LOW_CONFIDENCE")
+        if any(c["known"] and c["confidence"] < LOW_CONFIDENCE for c in conditions):
+            reasons.append("LOW_CONFIDENCE")
+        if missing_documents:
+            reasons.append("LOW_CONFIDENCE")
+
+    # 신청 기간·자격·지원 내용이 따로 확인될 때만 출처에 없는 사업일을 제외합니다.
+    # 다른 검수 사유는 그대로 남기고, 근거 없는 날짜가 기간 설명에 남지 않게 합니다.
+    if any(ai_schedule.get(k) and schedule.get(k) is None for k in ("businessStart", "businessEnd")):
+        if not rules.schedule.get("rawText"):
+            schedule["rawText"] = None
+        verified_support = supports and all(s["amountMax"] is not None or s["ratePct"] is not None or s["kind"] == "HOUSING_SUPPLY" for s in supports)
+        verified_eligibility = any(c["known"] for c in conditions) and all(c["known"] or c["type"] in TEXT_ONLY for c in conditions)
+        if not (answer["relevant"] and verified_period and verified_support and verified_eligibility):
+            reasons.append("LOW_CONFIDENCE")
 
     if failed_evidence:
         reasons.append("EVIDENCE_NOT_FOUND")
@@ -745,7 +817,7 @@ def build_payload(payload: dict[str, Any], reading: BenefitReading, rules: RuleR
     if confidence < LOW_CONFIDENCE:
         reasons.append("LOW_CONFIDENCE")
     reasons = list(dict.fromkeys(reasons))
-    needs_review = any(r in reasons for r in ("EVIDENCE_NOT_FOUND", "LOW_CONFIDENCE", "RULE_AI_CONFLICT", "TEXT_TRUNCATED"))
+    needs_review = any(reason != "NO_DOCUMENT" for reason in reasons)
 
     summary = answer.get("summary")
     if summary:
@@ -758,16 +830,15 @@ def build_payload(payload: dict[str, Any], reading: BenefitReading, rules: RuleR
         "policyId": payload["policyId"],
         "field": payload["field"],
         "reprocess": bool(payload.get("reprocess")),
-        "source": _source(payload, regions),
+        "source": source,
         "relevant": bool(answer["relevant"]),
         "relevanceReason": answer["relevanceReason"].strip() or ("주거·이주 혜택" if answer["relevant"] else "범위 밖"),
         "summary": summary,
         "supports": supports,
         "schedule": schedule,
         "howToApply": (answer.get("howToApply") or "").strip() or rules.how_to_apply,
-        # 제출 서류는 출처 칸 목록이 있으면 그것을(AI는 그 칸을 못 봄), 없으면 AI가 글에서 읽은 목록
-        "documents": rules.documents or [d.strip() for d in answer.get("documents") or [] if d and d.strip()],
-        "contact": (answer.get("contact") or "").strip() or rules.contact,
+        "documents": documents,
+        "contact": contact,
         "conditions": conditions,
         "quality": {
             "confidence": confidence,

@@ -168,6 +168,8 @@ def test_transient_model_errors_are_retried_and_each_attempt_is_budgeted_and_rec
     assert context.usage[0]["error"].startswith("APITimeoutError") and context.usage[0]["maybeBilledUsd"] > 0
     req = httpx.Request("POST", "https://x")
     assert retry.transient(openai.RateLimitError("x", response=httpx.Response(429, request=req), body=None))
+    for body in ({"code": "credit_balance_exhausted"}, {"error": {"code": "insufficient_quota"}}):
+        assert not retry.transient(openai.RateLimitError("x", response=httpx.Response(429, request=req), body=body))
     assert not retry.transient(openai.BadRequestError("x", response=httpx.Response(400, request=req), body=None))
     assert not retry.transient(BudgetExceeded("상한"))
 

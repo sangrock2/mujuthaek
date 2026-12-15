@@ -122,7 +122,8 @@ def _pdf_text(path: Path) -> tuple[str | None, str]:
             try:
                 additions = [f"--- {number}쪽 ---\n{page.extract_text() or ''}"]
                 additions.extend("[표]\n" + _table_lines(table) for table in page.extract_tables() or [])
-                size += sum(map(len, additions))
+                # 마지막에 본문과 표를 잇는 줄바꿈도 텍스트 한도에 포함해요.
+                size += sum(map(len, additions)) + len(additions) - int(not parts)
                 if size > MAX_PDF_TEXT_CHARS:
                     raise ValueError("PDF text limit exceeded")
                 parts.extend(additions)
@@ -141,11 +142,16 @@ def pdf_text(path: Path) -> tuple[str | None, str]:
     try:
         with _PDF_SLOTS:
             done = run_converter([sys.executable, str(worker), str(path.resolve())], path.parent, timeout=180, max_stdout=MAX_PDF_OUTPUT_BYTES, max_stderr=4096)
-    except (subprocess.TimeoutExpired, OutputTooLarge):
-        return None, "PDF 읽기 자원 한도 초과"
+    except subprocess.TimeoutExpired:
+        return None, "PDF 읽기 자원 한도 초과 (시간)"
+    except OutputTooLarge:
+        return None, "PDF 읽기 자원 한도 초과 (출력 크기)"
     if done.returncode:
         return None, "PDF 읽기 실패 또는 자원 한도 초과"
-    result = json.loads(done.stdout)
+    try:
+        result = json.loads(done.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None, "PDF 읽기 실패 (잘못된 변환 결과)"
     if not isinstance(result, list) or len(result) != 2 or (result[0] is not None and not isinstance(result[0], str)) or not isinstance(result[1], str):
         raise ValueError("Invalid PDF worker result")
     return result[0], result[1]

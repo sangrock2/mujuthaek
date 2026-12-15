@@ -26,6 +26,7 @@ from collections.abc import Iterable
 from datetime import date, timedelta
 from typing import Any
 
+from mujuthaek_extraction.model.credit import BILLING_LIMIT_CODES
 from mujuthaek_extraction.trace_view import trace_view
 
 MAX_DAYS = 90
@@ -166,7 +167,7 @@ def _add_rejections(agent: dict[str, Any]) -> int:
 _SINCE = "(date_trunc('day', now() at time zone 'Asia/Seoul') - make_interval(days => %(days)s - 1)) at time zone 'Asia/Seoul'"
 # 기간 안 작업과 그 공고(원본·버전, 원본 ID가 없으면 작업 ID)
 _WINDOW = (
-    "with w as (select id, status, cost_usd, created_at,"
+    "with w as (select id, status, cost_usd, created_at, error,"
     " coalesce(raw_post_id::text || ':' || coalesce(raw_version::text, ''), id::text) as notice"
     f" from extraction_jobs where created_at >= {_SINCE})"
 )
@@ -175,10 +176,28 @@ _PERIOD_SQL = (
     " to_char(now() at time zone 'Asia/Seoul', 'YYYY-MM-DD')"
 )
 # 공고마다 마지막 작업 상태와 기간 안 비용 합 → 상태별 공고 수·비용 합·공고당 최대 비용
+# 과거 장부에는 정산 방식이 없으므로 예약액과 정확히 같은 비용은 보수적으로 분리합니다.
+# 작업 비용은 호출 수만큼 중복되지 않게 원본·버전별로 먼저 집계합니다.
 _NOTICES_SQL = (
-    _WINDOW + ", last as (select distinct on (notice) notice, status from w order by notice, created_at desc, id desc),"
-    " spent as (select notice, sum(cost_usd) as cost from w group by notice)"
-    " select l.status, count(*), coalesce(sum(s.cost), 0), coalesce(max(s.cost), 0) from last l join spent s using (notice) group by l.status"
+    _WINDOW
+    + f"""
+, last as (
+    select distinct on (notice) notice, status from w order by notice, created_at desc, id desc
+), spent as (
+    select notice, sum(cost_usd) as cost from w group by notice
+), ledger as (
+    select w.notice,
+           sum(s.cost_usd) filter (where s.cost_usd <> s.reserved_usd) as usage_cost,
+           sum(s.cost_usd) filter (where s.cost_usd = s.reserved_usd) as reserved_cost,
+           sum(s.cost_usd) filter (where s.cost_usd = s.reserved_usd and
+               w.error ~* '({"|".join(sorted(BILLING_LIMIT_CODES))})'
+           ) as credit_cost
+    from w join extraction_spend s on s.job_id = w.id group by w.notice
+)
+select l.status, count(*), coalesce(sum(s.cost), 0), coalesce(max(s.cost), 0),
+       coalesce(sum(a.usage_cost), 0), coalesce(sum(a.reserved_cost), 0), coalesce(sum(a.credit_cost), 0)
+from last l join spent s using (notice) left join ledger a using (notice) group by l.status
+"""
 )
 _JOBS_SQL = _WINDOW + " select count(*), coalesce(sum(cost_usd), 0) from w"
 _DAILY_SQL = (
@@ -205,6 +224,19 @@ def collect(conn, days: int, usage_limit: int = MAX_USAGE_JOBS, top: int = TOP_J
         cur.execute(_USAGE_SQL, params)
         usage = usage_stats(row[0] for row in cur)
     return assemble(days, since, today, rows, int(jobs), float(cost), daily, top_rows, usage, usage_limit)
+
+
+def cost_breakdown(rows: list[tuple[Any, ...]]) -> dict[str, float]:
+    total = sum(float(row[2]) for row in rows)
+    usage = sum(float(row[4]) for row in rows if len(row) >= 7)
+    reserved = sum(float(row[5]) for row in rows if len(row) >= 7)
+    credit = sum(float(row[6]) for row in rows if len(row) >= 7)
+    return {
+        "usageEstimateUsd": round(usage, 4),
+        "reservationMatchUsd": round(reserved, 4),
+        "creditLimitMatchUsd": round(credit, 4),
+        "unclassifiedUsd": round(max(0.0, total - usage - reserved), 4),
+    }
 
 
 def assemble(
@@ -234,6 +266,10 @@ def assemble(
         "jobs": jobs,
         "notices": notices,
         "costUsd": round(cost, 4),
+        "costBreakdown": {
+            "all": cost_breakdown(notice_rows),
+            "failed": cost_breakdown([row for row in notice_rows if status_group(row[0]) == FAILED]),
+        },
         "costPerNotice": {
             "avgUsd": round(cost / notices, 4) if notices else None,
             "maxUsd": round(max((float(r[3]) for r in notice_rows), default=0.0), 4) if notices else None,

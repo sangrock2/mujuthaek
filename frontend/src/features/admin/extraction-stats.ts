@@ -7,6 +7,13 @@ import { USE_MOCKS } from "@/shared/lib/api/config";
 export type StatusGroup = "AUTO" | "PARTIAL" | "REVIEW" | "FAILED" | "OTHER";
 export type StopKind = "CALL_LIMIT" | "BUDGET" | "OUTPUT_LIMIT" | "ERROR";
 
+type CostBreakdown = {
+  usageEstimateUsd: number;
+  reservationMatchUsd: number;
+  creditLimitMatchUsd: number;
+  unclassifiedUsd: number;
+};
+
 export type ExtractionStats = {
   days: number;
   /** 기간 첫날·마지막 날(한국 시간, YYYY-MM-DD) */
@@ -18,6 +25,7 @@ export type ExtractionStats = {
   notices: number;
   /** 기간 비용(작업 cost_usd 합, 예산 기준 추정 달러) */
   costUsd: number;
+  costBreakdown?: { all: CostBreakdown; failed: CostBreakdown };
   costPerNotice: { avgUsd: number | null; maxUsd: number | null };
   statuses: {
     groups: {
