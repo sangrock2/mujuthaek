@@ -130,6 +130,23 @@ class FakeStore:
         return {"days": days}
 
 
+def test_separates_reserved_amounts_from_usage_and_keeps_unmatched_history():
+    rows = [
+        ("FAILED", 2, 0.21, 0.13, 0.01, 0.2, 0.16),
+        ("INTERRUPTED", 1, 0.02, 0.02, 0.0, 0.0, 0.0),
+        ("COMPLETED", 1, 0.04, 0.04, 0.04, 0.0, 0.0),
+    ]
+    result = assemble(1, "2026-12-15", "2026-12-15", rows, 5, 0.27, {}, [], {"jobs": 5})
+    assert result["costBreakdown"]["failed"] == {
+        "usageEstimateUsd": 0.01,
+        "reservationMatchUsd": 0.2,
+        "creditLimitMatchUsd": 0.16,
+        "unclassifiedUsd": 0.02,
+    }
+    assert result["costBreakdown"]["all"]["usageEstimateUsd"] == 0.05
+    assert result["costUsd"] == 0.27
+
+
 def test_review_service_checks_days_range():
     store = FakeStore()
 

@@ -65,12 +65,17 @@ def main() -> None:
             worker.purge_call_cache(settings, store)
             events = store.retryable_events(limit=args.limit, max_attempts=settings.max_attempts, reason=args.reason)
             busy = 0
+            handled = 0
             for raw_event in events:
                 try:
                     processor.handle(store, raw_event)
+                    handled += 1
                 except worker.ClaimBusy:
                     busy += 1  # 다른 처리가 하고 있음: 그 처리가 결과를 남깁니다
-        print(f"다시 처리 {len(events) - busy}건" + (f", 다른 처리 중이라 건너뜀 {busy}건" if busy else ""))
+                except worker.BudgetExhausted as reason:
+                    print(f"비용 제한으로 남은 작업을 보류합니다 ({reason})")
+                    break
+        print(f"다시 처리 {handled}건" + (f", 다른 처리 중이라 건너뜀 {busy}건" if busy else ""))
     elif args.command == "relay":
         conn = db.connect(settings.db_url)
         conn.autocommit = True

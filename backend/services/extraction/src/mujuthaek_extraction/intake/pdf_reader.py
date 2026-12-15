@@ -22,7 +22,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
-from mujuthaek_extraction.intake.pdf_process import run_pdf
+from mujuthaek_extraction.intake.pdf_process import retry_temporary_io, run_pdf
 from mujuthaek_extraction.intake.xlsx_reader import is_secret_header, redact_secret_values
 
 MIN_CHARS = 200  # collector와 같은 기준: 이보다 적으면 읽기 실패(스캔본 가능성)
@@ -200,21 +200,23 @@ def _spans(table: Any, raw: list[list[Any]]) -> tuple[list[list[str]], list[list
     둘째 값은 자리마다 덮는 칸의 번호(-1은 없음): 가로로 병합된 한 칸을 읽기 도움 줄에 한 번만 쓰려고 씁니다."""
     origin: dict[tuple[float, ...], str] = {}
     number: dict[tuple[float, ...], int] = {}
-    for r, row in enumerate(table.rows):
+    # pdfplumber는 속성을 읽을 때마다 모든 칸의 행·열 배치를 다시 계산합니다.
+    rows, columns = table.rows, table.columns
+    for r, row in enumerate(rows):
         for c, box in enumerate(row.cells):
             if box is not None and r < len(raw) and c < len(raw[r]):
                 origin[tuple(box)] = _cell(raw[r][c])
                 number.setdefault(tuple(box), len(number))
     # 행·열 상자는 병합 칸만큼 늘어나 있어(실측: 세로 병합 「21」이 있는 행의 상자가 아래 두 행까지 덮음) 중심점이 다른 칸을 가리킵니다.
     # 열은 그 열에서 가장 좁은 실제 칸, 행은 그 행에서 가장 낮은 실제 칸으로 격자 자리를 정합니다
-    width = len(table.columns)
+    width = len(columns)
     xs: list[tuple[float, float] | None] = [None] * width
-    for row in table.rows:
+    for row in rows:
         for c, box in enumerate(row.cells[:width]):
             if box is not None and (xs[c] is None or box[2] - box[0] < xs[c][1] - xs[c][0]):
                 xs[c] = (box[0], box[2])
     filled, ids = [], []
-    for row in table.rows:
+    for row in rows:
         real = [box for box in row.cells if box is not None]
         shortest = min(real, key=lambda b: b[3] - b[1]) if real else row.bbox
         y = (shortest[1] + shortest[3]) / 2
@@ -225,7 +227,7 @@ def _spans(table: Any, raw: list[list[Any]]) -> tuple[list[list[str]], list[list
                 line.append(origin.get(tuple(box), ""))
                 line_ids.append(number.get(tuple(box), -1))
                 continue
-            span = xs[c] or (table.columns[c].bbox[0], table.columns[c].bbox[2])
+            span = xs[c] or (columns[c].bbox[0], columns[c].bbox[2])
             x = (span[0] + span[1]) / 2
             cover = next((cell for cell in origin if cell[0] <= x <= cell[2] and cell[1] <= y <= cell[3]), None)
             line.append(origin[cover] if cover else "")
@@ -265,12 +267,13 @@ def _reliable_tables(page: Any) -> list[tuple[Any, ...]]:
         raw = table.extract()
         keep = [i for i, row in enumerate(raw) if any(c not in (None, "") for c in row)]
         rows = [[_cell(c) for c in raw[i]] for i in keep]
-        chars = [ch for ch in visible if _inside(ch, [table.bbox])]
+        # bbox는 모든 칸의 최솟값·최댓값을 순회합니다. 글자마다 같은 경계를 다시 계산하지 않습니다.
+        exclude = [table.bbox]
+        chars = [ch for ch in visible if _inside(ch, exclude)]
         inside = len(chars)
         captured = sum(_letters(cell) for row in rows for cell in row)
         if not rows or not inside or _shredded(rows):
             continue
-        exclude = [table.bbox]
         if captured / inside < TABLE_COVERAGE:
             # 데이터 행에만 바깥 세로선이 없는 표(머리글에만 테두리): 표 양 끝에 세로선을 그어 다시 읽습니다
             # (실측: LH 대전 영구임대 2쪽 형별 공급계획 표의 단지명·난방 열이 표 밖 글자로 빠져 가격표가 안 붙음)
@@ -513,7 +516,7 @@ def _read_pdf_inline(data: bytes) -> PdfDocument | None:
     """PDF 바이트 → 쪽·표 구조. 읽을 수 없거나 글자가 거의 없으면 None."""
     import pdfplumber
 
-    try:
+    def parse() -> PdfDocument:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             pages: list[PdfPage] = []
             for page in pdf.pages[:MAX_PAGES]:
@@ -522,7 +525,11 @@ def _read_pdf_inline(data: bytes) -> PdfDocument | None:
                 page.close()
             _strip_secrets(pages)
             _carry_titles(pages)
-            document = PdfDocument(len(pdf.pages), pages)
+            return PdfDocument(len(pdf.pages), pages)
+
+    try:
+        # 중간 결과는 버리고 같은 자식 프로세스의 남은 자원 안에서 원본을 다시 엽니다.
+        document = retry_temporary_io(parse)
     except Exception:  # 손상·암호 PDF는 읽지 못함으로 처리합니다
         return None
     if len(re.sub(r"\s|---\s*\d+쪽[^\n]*?---", "", document.render())) < MIN_CHARS:

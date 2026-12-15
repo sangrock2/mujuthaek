@@ -40,6 +40,7 @@ from mujuthaek_extraction.health import Health
 from mujuthaek_extraction.intake import LocalDirSourceReader
 from mujuthaek_extraction.model import ModelError
 from mujuthaek_extraction.model.call_cache import PostgresCallCache
+from mujuthaek_extraction.model.credit import credit_code
 from mujuthaek_extraction.model.factory import ModelFactory
 from mujuthaek_extraction.model.fallback import FallbackOnErrorModel
 from mujuthaek_extraction.model.spend import SpendLedger
@@ -304,6 +305,9 @@ class Processor:
         cache, spent = (PostgresCallCache(store.conn), store.spent_before(raw_event)) if store is not None else (None, 0.0)
         models = self.models.for_notice(cache=cache, spent_before_usd=spent, ledger=ledger)
         outcome = self._process(raw_event, models)
+        if models.budget and (code := getattr(models.budget, "credit_refusal", None)):
+            # 한 섹션에서 계정 한도가 걸려도 남은 빈 섹션을 부분 공개하지 않습니다.
+            return Outcome("FAILED", cost_usd=models.budget.charged_usd(), error=f"제공자 크레딧 한도: {code}", attempts=outcome.attempts, usage=outcome.usage)
         refusal = models.budget.refusal if models.budget else None
         if refusal:
             log.warning("전체 비용 상한에 걸려 결과를 발행하지 않고 다시 처리로 미룹니다", extra={"reason": refusal})
@@ -362,6 +366,8 @@ class Processor:
         """DB 비용 장부(전용 연결). DB 설정이 없거나 유료 API를 쓰지 않으면 None."""
         if not self.settings.db_url or self.settings.model_mode != "auto":
             return None
+        if not self.settings.local_ai_url and (reason := self.models.credit.reason()):
+            raise BudgetExhausted(f"제공자 크레딧 한도: {reason}")
         key = _claim_key(raw_event)
         payload = raw_event.get("payload") if isinstance(raw_event.get("payload"), dict) else {}
         if key is None:  # 정책 수집 이벤트는 rawPolicyId: 비용 장부의 원본 칸에 정책 ID를 적어 정책별 비용을 볼 수 있게(리뷰 2026-10-22)
@@ -444,7 +450,7 @@ def judge_policy(store: JobStore, raw_event: dict[str, Any], model: Any = None, 
         try:
             reading = read_policy(payload, model)
         except ModelError as error:
-            if error.code == "GLOBAL_BUDGET":
+            if error.code in {"GLOBAL_BUDGET", "BILLING_LIMIT"} or credit_code(error):
                 raise BudgetExhausted(str(error)) from error
             if error.transient or error.code in POLICY_RETRY_CODES:
                 raise AiUnavailable(error.code or "transient") from error
@@ -488,7 +494,7 @@ def judge_benefit(store: JobStore, raw_event: dict[str, Any], model: Any, region
     try:
         reading = read_benefit(payload, model)
     except ModelError as error:
-        if error.code == "GLOBAL_BUDGET":
+        if error.code in {"GLOBAL_BUDGET", "BILLING_LIMIT"} or credit_code(error):
             raise BudgetExhausted(str(error)) from error
         if error.transient or error.code in POLICY_RETRY_CODES:
             raise AiUnavailable(error.code or "transient") from error

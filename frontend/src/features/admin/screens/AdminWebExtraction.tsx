@@ -83,6 +83,8 @@ function Dashboard({ data }: { data: ExtractionStats }) {
   const groups = statuses.groups;
   const auto = groups.find((g) => g.group === "AUTO");
   const partial = groups.find((g) => g.group === "PARTIAL");
+  const failed = groups.find((g) => g.group === "FAILED");
+  const breakdown = data.costBreakdown;
   const resolverRate = usage.resolver.agents
     ? usage.resolver.adopted / usage.resolver.agents
     : null;
@@ -109,7 +111,7 @@ function Dashboard({ data }: { data: ExtractionStats }) {
           note={`자동 ${num(auto?.notices ?? 0)} · 부분 ${num(partial?.notices ?? 0)}건`}
         />
         <Stat
-          label="기간 비용"
+          label="기간 예산 반영액"
           value={usd(data.costUsd)}
           note={`공고당 평균 ${usd(data.costPerNotice.avgUsd)} · 최대 ${usd(data.costPerNotice.maxUsd)}`}
         />
@@ -122,7 +124,7 @@ function Dashboard({ data }: { data: ExtractionStats }) {
 
       <Card
         title="상태별 공고"
-        desc="공고(원본·버전)마다 기간의 마지막 작업 상태예요. 자동·부분 게시가 검수 없이 게시된 공고예요"
+        desc="비율은 전체 공고 수 기준이에요. 같은 원본·버전은 마지막 상태로 한 번만 세고, 금액에는 재시도도 포함해요."
       >
         {data.notices === 0 ? (
           <span className="text-text-sub text-[14px]">이 기간에 처리한 공고가 없어요</span>
@@ -153,13 +155,51 @@ function Dashboard({ data }: { data: ExtractionStats }) {
                   />
                   <span className="font-semibold">{g.label}</span>
                   <span className="text-text-sub">
-                    {num(g.notices)}건 · {pct(g.ratio)} · {usd(g.costUsd)}
+                    {num(g.notices)}건 ({pct(g.ratio)}) · 예산 {usd(g.costUsd)}
                   </span>
                 </li>
               ))}
             </ul>
+            {breakdown && failed && (
+              <div className="bg-off rounded-[12px] p-4 text-[14px]">
+                <strong>예산 반영액 상세</strong>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full text-right text-[13px] whitespace-nowrap tabular-nums">
+                    <thead className="text-text-sub">
+                      <tr>
+                        <th className="text-left">구분</th>
+                        <th>사용량 기준 추정</th>
+                        <th>예약 상한과 일치</th>
+                        <th>미분류</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(["all", "failed"] as const).map((key) => (
+                        <tr key={key}>
+                          <th className="py-1 text-left">{key === "all" ? "전체" : "실패"}</th>
+                          <td>{usd(breakdown[key].usageEstimateUsd)}</td>
+                          <td>{usd(breakdown[key].reservationMatchUsd)}</td>
+                          <td>{usd(breakdown[key].unclassifiedUsd)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-text-sub mt-2 text-[13px]">
+                  사용량을 받지 못한 호출은 최대 예상액을 예산에 반영해 실제 청구액과 다를 수
+                  있어요.
+                  {breakdown.failed.creditLimitMatchUsd > 0 && (
+                    <>
+                      {" "}
+                      실패한 공고의 예약 상한 일치액 중 {usd(breakdown.failed.creditLimitMatchUsd)}
+                      는 크레딧 한도 오류가 난 작업에서 발생했어요.
+                    </>
+                  )}
+                </p>
+              </div>
+            )}
             <span className="text-text-sub text-[13px]">
-              상태별:{" "}
+              상태별{" "}
               {Object.entries(statuses.byStatus)
                 .map(([s, n]) => `${s} ${num(n)}`)
                 .join(" · ")}

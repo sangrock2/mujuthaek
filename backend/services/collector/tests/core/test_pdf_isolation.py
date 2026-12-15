@@ -1,3 +1,5 @@
+import json
+import subprocess
 import sys
 import threading
 import zlib
@@ -6,7 +8,42 @@ from types import SimpleNamespace
 
 import pytest
 
-from mujuthaek_collector.core.documents import text
+from mujuthaek_collector.core.documents import pdf_worker, text
+
+
+def test_korean_pdf_round_trip_under_output_limit(monkeypatch, tmp_path):
+    result = ("공급주택 | 임대료\n" * 30, "PDF 텍스트·표")
+    encoded = pdf_worker.encode_result(result)
+    assert "공급주택".encode() in encoded
+    assert len(encoded) < len(json.dumps(result).encode())
+    run = text.run_converter
+
+    def convert(command, work_dir, **kwargs):
+        return run([sys.executable, "-c", f"import sys; sys.stdout.buffer.write({encoded!r})"], work_dir, **kwargs)
+
+    monkeypatch.setattr(text, "run_converter", convert)
+    monkeypatch.setattr(text, "MAX_PDF_OUTPUT_BYTES", len(encoded))
+    assert text.pdf_text(tmp_path / "notice.pdf") == result
+    monkeypatch.setattr(text, "MAX_PDF_OUTPUT_BYTES", len(encoded) - 1)
+    assert text.pdf_text(tmp_path / "notice.pdf") == (None, "PDF 읽기 자원 한도 초과 (출력 크기)")
+
+
+@pytest.mark.parametrize("bad", [b'["\xff","ok"]', b'["incomplete"', '["wrong encoding","ok"]'.encode("utf-16")])
+def test_invalid_worker_bytes_do_not_become_evidence(monkeypatch, tmp_path, bad):
+    monkeypatch.setattr(text, "run_converter", lambda *a, **kw: SimpleNamespace(returncode=0, stdout=bad))
+    assert text.pdf_text(tmp_path / "notice.pdf") == (None, "PDF 읽기 실패 (잘못된 변환 결과)")
+
+
+def test_time_limit_is_reported_without_retry(monkeypatch, tmp_path):
+    calls = []
+
+    def timeout(command, *args, **kwargs):
+        calls.append(kwargs["timeout"])
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    monkeypatch.setattr(text, "run_converter", timeout)
+    assert text.pdf_text(tmp_path / "notice.pdf") == (None, "PDF 읽기 자원 한도 초과 (시간)")
+    assert calls == [180]
 
 
 def test_concurrent_jobs_share_one_pdf_memory_budget(monkeypatch, tmp_path):

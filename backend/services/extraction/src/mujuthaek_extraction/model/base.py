@@ -107,11 +107,12 @@ class ModelError(Exception):
     maybe_billed=True: 요청이 제공자에 닿은 뒤 실패해(응답 대기 중 시간 초과·응답이 중간에 끊김) 비용이 청구됐을 수 있습니다.
     code: 측정 기록(usage)에 남길 분류 코드(예: HTTP_429, TIMEOUT, BUDGET). 오류 문구는 기록에 넣지 않습니다."""
 
-    def __init__(self, message: str, *, transient: bool, maybe_billed: bool = False, code: str | None = None):
+    def __init__(self, message: str, *, transient: bool, maybe_billed: bool = False, code: str | None = None, provider_code: str | None = None):
         super().__init__(message)
         self.transient = transient
         self.maybe_billed = maybe_billed
         self.code = code
+        self.provider_code = provider_code
 
 
 class ExtractionModel(Protocol):

@@ -5,6 +5,11 @@ import sys
 from pathlib import Path
 
 
+def encode_result(result: tuple[str | None, str]) -> bytes:
+    # 한글을 ASCII 이스케이프로 쓰면 글자당 6바이트여서 같은 문서도 출력 한도를 넘기 쉬워요.
+    return json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 def main() -> int:
     if sys.platform == "linux":
         import resource
@@ -19,7 +24,7 @@ def main() -> int:
 
     try:
         result = _pdf_text(Path(sys.argv[1]))
-        sys.stdout.write(json.dumps(result))
+        sys.stdout.buffer.write(encode_result(result))
         return 0
     except Exception:
         # 문서 내용·파일 경로·파서 예외의 원문은 부모나 로그에 전달하지 않아요.

@@ -10,6 +10,7 @@ from __future__ import annotations
 import openai
 from langchain.agents.middleware import ModelRetryMiddleware
 
+from mujuthaek_extraction.model.credit import credit_code
 from mujuthaek_extraction.model.openai_responses import TRANSIENT_STATUS
 
 RETRIES = 2  # 처음 호출 + 2번
@@ -18,6 +19,8 @@ FIRST_DELAY_SECONDS = 2.0  # 시험에서 0으로 바꿈
 
 def transient(error: BaseException) -> bool:
     """다시 보내면 될 수 있는 오류인지(시간 초과·연결 끊김·408·409·429·5xx)."""
+    if credit_code(error):
+        return False
     if isinstance(error, openai.APIConnectionError | TimeoutError | ConnectionError):
         return True
     return isinstance(error, openai.APIStatusError) and error.status_code in TRANSIENT_STATUS
