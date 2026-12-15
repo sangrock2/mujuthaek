@@ -461,13 +461,17 @@ public class AdminReviewService {
         edits.add(one);
       }
     }
-    JsonNode decision =
-        client.approve(id, request == null ? null : blankToNull(request.note()), reviewer, edits);
-    urgentCache.clear();
-    queueFirstPageCache.clear();
-    countsCache.clear();
-    return new AdminReviewDecisionResponse(
-        id, "APPROVED", decision == null ? null : text(decision.path("eventId")));
+    try {
+      JsonNode decision =
+          client.approve(id, request == null ? null : blankToNull(request.note()), reviewer, edits);
+      return new AdminReviewDecisionResponse(
+          id, "APPROVED", decision == null ? null : text(decision.path("eventId")));
+    } finally {
+      // 응답이 끊겨도 검수 결정이 저장됐을 수 있어요
+      urgentCache.clear();
+      queueFirstPageCache.clear();
+      countsCache.clear();
+    }
   }
 
   /** 반려. 사유가 있으면 메모 앞에 [사유]로 붙여 남겨요(검수 API는 메모 칸 하나만 있어요). */

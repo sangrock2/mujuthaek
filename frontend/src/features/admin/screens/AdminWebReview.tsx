@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AdminTitle, AdminTitleRow } from "@/features/admin/components/AdminShell";
 import { Badge } from "@/shared/ui/Badge";
-import { decideReview, EMPTY_REVIEW, reviewMeta } from "@/features/admin/api";
+import { checkNoticeApproval, decideReview, EMPTY_REVIEW, reviewMeta } from "@/features/admin/api";
 import {
   useReviewDecided,
   useReviewDetail,
@@ -126,6 +126,7 @@ export function AdminWebReview() {
   const [edits, setEdits] = useState<Record<string, Record<string, string>>>({});
   const [rejectReason, setRejectReason] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(new Set<string>());
   const [error, setError] = useState<string | null>(null);
 
   const shown = items.filter((item) =>
@@ -165,6 +166,7 @@ export function AdminWebReview() {
   const edited = Object.keys(curEdits).length > 0;
   const pending = Math.max(0, queue.total - (items.length - shown.length));
   const meta = reviewMeta.get(cur.id);
+  const needsCheck = unconfirmed.has(cur.id);
   /** 건을 바꾸면 반려 사유·오류도 그 건 것이 아니므로 비워요 */
   const select = (group: ReviewItem, id?: string) => {
     setSelection({
@@ -183,21 +185,54 @@ export function AdminWebReview() {
       : `「${cur.title}」을(를) ${rejectReason ? `「${rejectReason}」 사유로 ` : "사유 없이 "}반려할까요?`;
   };
 
-  const finish = async (kind: Done) => {
-    if (busy || done.has(cur.id) || !window.confirm(confirmText(kind))) return;
+  const finish = async (kind: Done, checkOnly = false) => {
+    if (busy || done.has(cur.id) || needsCheck !== checkOnly) {
+      return;
+    }
+    if (!checkOnly && !window.confirm(confirmText(kind))) {
+      return;
+    }
+
     setBusy(true);
     setError(null);
+    setReceipt(null);
     try {
-      const result = USE_MOCKS
-        ? undefined
-        : await decideReview(cur.id, kind === "ok", curEdits, rejectReason);
+      const result = checkOnly
+        ? { checked: true as const, status: await checkNoticeApproval(cur.id) }
+        : USE_MOCKS
+          ? undefined
+          : await decideReview(cur.id, kind === "ok", curEdits, rejectReason);
+      if (result?.checked) {
+        const pendingConfirmed = checkOnly && result.status === "PENDING";
+        const approved = result.status === "APPROVED";
+        setUnconfirmed((previous) => {
+          const next = new Set(previous);
+          if (approved || pendingConfirmed) {
+            next.delete(cur.id);
+          } else {
+            next.add(cur.id);
+          }
+          return next;
+        });
+        if (!approved) {
+          if (pendingConfirmed) {
+            setError("아직 검수 대기 중이에요. 처리 기록을 확인한 뒤 승인해 주세요.");
+          } else if (result.status === "REJECTED" || result.status === "SUPERSEDED") {
+            setError("반려되었거나 새 문서로 대체됐어요. 대기열을 갱신합니다.");
+            queue.reload();
+          }
+          return;
+        }
+      }
+
       setDone((previous) => new Set([...previous, cur.id]));
       setReceipt({
-        text:
-          kind === "ok"
+        text: result?.checked
+          ? `「${cur.title}」의 승인 상태를 확인했어요. 공개 여부는 처리 기록에서 확인해 주세요.`
+          : kind === "ok"
             ? `「${cur.title}」 승인 결과를 저장했어요.`
             : `「${cur.title}」을 반려했어요.`,
-        eventId: result?.eventId,
+        eventId: result?.checked ? undefined : result?.eventId,
         kind: meta?.kind,
       });
       const nextMember = members.find((item) => item.id !== cur.id);
@@ -215,7 +250,7 @@ export function AdminWebReview() {
           });
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(`처리하지 못했어요 · ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
     }
@@ -560,27 +595,28 @@ export function AdminWebReview() {
               aria-label="처리"
               className="rounded-card bg-surface flex flex-col gap-[14px] px-[24px] py-[20px]"
             >
-              {error && (
+              {(error || needsCheck) && (
                 <div
                   role="alert"
                   className="rounded-control bg-fill text-text px-[16px] py-[12px] text-[14px] font-bold"
                 >
-                  처리하지 못했어요 · {error}
+                  {error ??
+                    "승인 결과가 아직 확인되지 않았어요. 요청을 다시 보내지 않고 상태만 확인할 수 있어요."}
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-[8px]">
                 <button
                   type="button"
-                  onClick={() => finish("ok")}
+                  onClick={() => finish("ok", needsCheck)}
                   disabled={busy || !ready || cur.id === "empty"}
                   className="rounded-control bg-brand min-h-[52px] cursor-pointer border-0 px-[22px] text-[16px] font-extrabold text-white"
                 >
-                  {edited ? "수정 후 승인" : "승인"}
+                  {needsCheck ? "승인 상태 다시 확인" : edited ? "수정 후 승인" : "승인"}
                 </button>
                 <button
                   type="button"
                   onClick={() => finish("no")}
-                  disabled={busy || !ready || cur.id === "empty"}
+                  disabled={busy || needsCheck || !ready || cur.id === "empty"}
                   className="rounded-control bg-fill text-text min-h-[52px] cursor-pointer border-0 px-[20px] text-[15px] font-bold"
                 >
                   반려

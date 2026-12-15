@@ -35,9 +35,8 @@ function depositsOf(unit: NoticeUnit) {
 }
 
 /**
- * 실제 API: 고른 집의 보증금으로 준비할 돈을 다시 계산해요. 공고 판정은 주택형마다 보증금 하나로만 계산해서,
- * 같은 주택형이어도 호마다 보증금이 다른 공고(주택목록)는 고른 집 값이 달라요. 판정 입력은 공고 판정과 같아요(구간 값만).
- * 불러오는 동안은 「계산 중」, 실패하면 주택형 값(unit.prep)을 보여 줘요
+ * 고른 집의 가격 대상별 보증금으로 준비할 돈을 계산해요
+ * 실패하면 보증금이 일치하는 판정 금액이 있을 때만 대신 보여 줘요
  */
 function useApiUnitPrep(unit: NoticeUnit | null): UnitPrep[] {
   const { ready, applicant } = useNoticeApplicant();

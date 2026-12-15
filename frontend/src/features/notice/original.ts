@@ -1,7 +1,7 @@
 import {
   categoryLabel,
   formatPeriod,
-  formatWon,
+  formatWonRange,
   sectionTitles,
   visibleSections,
 } from "@/features/notice/format";
@@ -127,7 +127,7 @@ export function noticeOriginal(
     eligibility: [...categories].join(" · "),
     housing:
       type && type.depositWon !== null && type.monthlyRentWon !== null
-        ? `${type.code}형 · 보증금 ${formatWon(type.depositWon)} · 월 ${formatWon(type.monthlyRentWon)}`
+        ? `${type.code}형 · 보증금 ${formatWonRange(type.depositWon, type.depositMaxWon)} · 월 ${formatWonRange(type.monthlyRentWon, type.monthlyRentMaxWon)}`
         : undefined,
     schedule: period
       ? [formatPeriod(period.start, period.end), period.note].filter(Boolean).join(" · ")

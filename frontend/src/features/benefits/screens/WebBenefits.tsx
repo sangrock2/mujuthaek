@@ -2,6 +2,7 @@
 
 import { useDetailTitle } from "@/shared/lib/useDetailTitle";
 import { BenefitEmptyState } from "../components/BenefitEmptyState";
+import { BenefitNotes } from "../components/BenefitNotes";
 import { InfiniteScroll } from "@/shared/ui/InfiniteScroll";
 
 import { QueryFeedback } from "@/shared/states/QueryFeedback";
@@ -114,11 +115,8 @@ function BenefitDetail({ b }: { b: Benefit }) {
           <dt className="text-text-sub text-[13px]">신청 기한</dt>
           <dd className="m-0 mt-[6px] text-[17px] leading-[1.4] font-extrabold">{b.deadline}</dd>
         </div>
-        <div className="rounded-tile bg-bg px-[18px] py-[16px]">
-          <dt className="text-text-sub text-[13px]">함께 못 받는 혜택</dt>
-          <dd className="m-0 mt-[6px] text-[15px] leading-[1.5] font-semibold">{b.overlap}</dd>
-        </div>
       </dl>
+      <BenefitNotes overlap={b.overlap} priority={b.priority} />
       {b.budget && <LoanCheckLink />}
 
       <div className="flex flex-col">

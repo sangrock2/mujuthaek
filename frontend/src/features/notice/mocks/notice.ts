@@ -126,6 +126,13 @@ export type NoticeMoney = {
 /** 일반 공고: 주택형별 임대 조건(doc.housing) + (있으면) 블록별 공급 주택 */
 export type StandardNotice = NoticeBase & {
   kind: "standard";
+  /** 호별 금액을 범위로 묶기 전의 가격표. 같은 주택형에도 대상별 임대 조건이 여러 개예요 */
+  unitPrices?: {
+    houseType: string;
+    targetGroups: string[];
+    depositWon: number | null;
+    rentWon: number | null;
+  }[];
   /** 단지 안 블록별 공급 주택. 없으면 목록·지도 칸을 숨겨요 */
   units?: NoticeUnit[];
   /** 목업 준비할 돈 (실제는 판정 응답의 주택형별 준비할 돈) */
