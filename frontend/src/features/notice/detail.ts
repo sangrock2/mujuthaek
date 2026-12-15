@@ -636,6 +636,12 @@ export function toNotice(d: ApiNoticeDetail, now = new Date()): StandardNotice {
     facts: factsOf(d),
     eligibility: [],
     doc: docOf(d, todayYmd(now)),
+    unitPrices: d.unitTypes.map(({ houseType, targetGroups, depositWon, rentWon }) => ({
+      houseType,
+      targetGroups,
+      depositWon,
+      rentWon,
+    })),
     life: lifeSites.length
       ? { score: lifeSites[0].score, min: lifeSites.at(-1)!.score, sites: lifeSites }
       : undefined,

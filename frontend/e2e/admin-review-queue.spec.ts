@@ -69,6 +69,67 @@ async function mockAdmin(page: Page, queue: (route: Route) => Promise<void>) {
   });
 }
 
+test("승인 응답이 끊겨도 문서 상태만 조회하고 승인 요청은 한 번만 보낸다", async ({ page }) => {
+  let posts = 0;
+  let approved = false;
+  await mockAdmin(page, (route) =>
+    route.fulfill({
+      json: { total: 1, items: [item(firstId, "승인 응답 지연")], nextCursor: null },
+    }),
+  );
+  await page.route(`**/api/admin/reviews/${firstId}`, (route) => {
+    if (!posts) {
+      return route.fallback();
+    }
+
+    return route.fulfill({
+      json: { id: firstId, reviewStatus: approved ? "APPROVED" : "PENDING" },
+    });
+  });
+  await page.route(`**/api/admin/reviews/${firstId}/approve`, (route) => {
+    posts += 1;
+    return route.fulfill({ status: 503, json: { status: 503 } });
+  });
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/review");
+  const queue = page.getByRole("region", { name: "검수 대기열", exact: true });
+  await page.getByRole("button", { name: "승인", exact: true }).click();
+  await expect(queue).toContainText("대기열 1건");
+  await expect(page.getByRole("alert").filter({ hasText: "승인 결과가 아직" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "반려", exact: true })).toBeDisabled();
+
+  approved = true;
+  await page.getByRole("button", { name: "승인 상태 다시 확인" }).click();
+  await expect(queue).toContainText("대기열 0건");
+  await expect(page.getByText(/승인 상태를 확인했어요/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "공개 공고 보기" })).toHaveCount(0);
+  expect(posts).toBe(1);
+});
+
+test("승인 직후 503이 발생해도 승인된 공고는 즉시 대기열에서 빠진다", async ({ page }) => {
+  let posts = 0;
+  await mockAdmin(page, (route) =>
+    route.fulfill({
+      json: { total: 1, items: [item(firstId, "이미 승인된 공고")], nextCursor: null },
+    }),
+  );
+  await page.route(`**/api/admin/reviews/${firstId}`, (route) =>
+    posts ? route.fulfill({ json: { id: firstId, reviewStatus: "APPROVED" } }) : route.fallback(),
+  );
+  await page.route(`**/api/admin/reviews/${firstId}/approve`, (route) => {
+    posts += 1;
+    return route.fulfill({ status: 503, json: { status: 503 } });
+  });
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/review");
+  await page.getByRole("button", { name: "승인", exact: true }).click();
+  await expect(page.getByText(/승인 상태를 확인했어요/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "검수 대기열", exact: true })).toContainText(
+    "대기열 0건",
+  );
+  expect(posts).toBe(1);
+});
+
 test("검수 조회 실패를 0건으로 표시하지 않고 수동 재시도로 복구한다", async ({ page }) => {
   let available = false;
   await mockAdmin(page, (route) =>

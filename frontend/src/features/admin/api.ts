@@ -3,7 +3,7 @@
  * 백엔드 응답을 화면이 쓰는 타입(@/mocks/admin)으로 바꿔요. NEXT_PUBLIC_USE_MOCKS=false일 때만 써요.
  * 관리자 API는 ADMIN 로그인이 필요해요(토큰은 공통 API 클라이언트가 붙여요).
  */
-import { api } from "@/shared/lib/api/client";
+import { api, ApiError } from "@/shared/lib/api/client";
 // 경로의 ID는 apiPath로 인코딩해 넣어요 (「../」 같은 값이 다른 관리자 API를 부르지 않게, 2026-11-16 보안 감사 L-6)
 import { apiPath } from "@/shared/lib/api/path";
 import { routes } from "@/shared/lib/routes";
@@ -599,6 +599,22 @@ export const EMPTY_REVIEW: ReviewItem = {
   log: [],
 };
 
+// 승인 응답이 유실된 경우 캐시된 대기열 대신 같은 문서의 저장 상태만 조회해요.
+export async function checkNoticeApproval(itemId: string) {
+  const meta = reviewMeta.get(itemId);
+  if (meta?.kind !== "notice") {
+    throw new Error("공고 정보를 확인할 수 없어요.");
+  }
+
+  const detail = await api
+    .get<{ id: string; reviewStatus: string }>(apiPath`/api/admin/reviews/${meta.id}`, {
+      cache: "no-store",
+    })
+    .catch(() => null);
+
+  return detail?.id === meta.id ? detail.reviewStatus : null;
+}
+
 /** 승인·반려. edits는 화면 칸 이름 → 새 글자. */
 export async function decideReview(
   itemId: string,
@@ -635,12 +651,22 @@ export async function decideReview(
     body.reason = REJECT[rejectReason] ?? null;
   }
   const action = approve ? "approve" : "reject";
-  return api.post<{ eventId?: string | null }>(
-    meta.kind === "notice"
-      ? apiPath`/api/admin/reviews/${meta.id}/${action}`
-      : apiPath`/api/admin/benefit-reviews/${meta.id}/${action}`,
-    body,
-  );
+  try {
+    const result = await api.post<{ eventId?: string | null }>(
+      meta.kind === "notice"
+        ? apiPath`/api/admin/reviews/${meta.id}/${action}`
+        : apiPath`/api/admin/benefit-reviews/${meta.id}/${action}`,
+      body,
+    );
+
+    return { eventId: result?.eventId, checked: false as const };
+  } catch (error) {
+    if (meta.kind !== "notice" || !approve || (error instanceof ApiError && error.status < 500)) {
+      throw error;
+    }
+
+    return { checked: true as const, status: await checkNoticeApproval(itemId) };
+  }
 }
 
 const REJECT: Record<string, string> = {

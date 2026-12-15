@@ -92,8 +92,8 @@ export type NoticeJudgment = {
   money?: NoticeMoney;
   /** 내 조건으로 신청할 수 있는 주택형 */
   mineTypes: string[];
-  /** 주택형별 준비할 돈 ("960만 원" · 모르면 이유) */
-  prepByType: Record<string, string>;
+  /** 호별 계산이 실패했을 때 같은 보증금으로 계산한 금액만 사용해요 */
+  prepByDeposit: Map<number, string>;
 };
 
 const verdictOf: Record<ApiOverall, ListingVerdict> = {
@@ -124,13 +124,38 @@ function itemOf(i: ApiItem): JudgedItem {
   };
 }
 
+// 판정 응답에는 가격 대상이 없어서 주택형과 보증금을 원래 가격표의 같은 줄에서 확인해요
+function matchingPrice(
+  prices: StandardNotice["unitPrices"],
+  houseType: string,
+  depositWon: number | null,
+) {
+  if (depositWon === null || !prices) {
+    return undefined;
+  }
+
+  const matches = prices.filter((p) => p.houseType === houseType && p.depositWon === depositWon);
+  const first = matches[0];
+
+  if (!first || first.rentWon === null || matches.some((p) => p.rentWon !== first.rentWon)) {
+    return undefined;
+  }
+
+  const targets = new Set(matches.map((p) => p.targetGroups.join("·")));
+
+  return { rentWon: first.rentWon, target: targets.size === 1 ? first.targetGroups.join("·") : "" };
+}
+
 /** 준비할 돈: 신청할 수 있는 주택형 중 가장 적게 드는 것 (없으면 전체 중) */
 function moneyOf(
   e: ApiEvaluation,
-  rentOf: (houseType: string) => number | null,
+  prices: StandardNotice["unitPrices"],
   cashWon: number | null,
 ): NoticeMoney | undefined {
-  if (!e.unitTypes.length) return undefined;
+  if (!e.unitTypes.length) {
+    return undefined;
+  }
+
   const mine = e.unitTypes.filter((u) => u.eligible);
   const pool = mine.length ? mine : e.unitTypes;
   const known = pool.filter((u) => u.prepareCost.prepareWon !== null);
@@ -138,7 +163,7 @@ function moneyOf(
     ? known.reduce((a, b) => (b.prepareCost.prepareWon! < a.prepareCost.prepareWon! ? b : a))
     : pool[0];
   const { depositWon, loan, prepareWon, note } = pick.prepareCost;
-  const rent = rentOf(pick.houseType);
+  const price = matchingPrice(prices, pick.houseType, depositWon);
   const cash =
     cashWon === null || prepareWon === null
       ? null
@@ -146,7 +171,7 @@ function moneyOf(
         ? "쓸 수 있는 돈으로 준비할 수 있어요"
         : `쓸 수 있는 돈보다 ${formatWon(prepareWon - cashWon)} 더 필요해요`;
   return {
-    type: pick.houseType,
+    type: [pick.houseType, price?.target].filter(Boolean).join(" · "),
     deposit: depositWon === null ? "원문 확인" : formatWon(depositWon),
     loanName: loan ? `${loan.name} 예상` : undefined,
     loanShortName: loan
@@ -155,7 +180,7 @@ function moneyOf(
     loan: loan ? formatWon(loan.amountWon) : undefined,
     prep:
       prepareWon !== null ? formatWon(prepareWon) : (prepareNoteLabel[note ?? ""] ?? "확인 필요"),
-    note: [rent !== null && `월 임대료 ${formatWon(rent)}`, cash].filter(Boolean).join(" · "),
+    note: [price && `월 임대료 ${formatWon(price.rentWon)}`, cash].filter(Boolean).join(" · "),
   };
 }
 
@@ -165,9 +190,14 @@ export function toJudgment(
   notice: StandardNotice,
   cashWon: number | null,
 ): NoticeJudgment {
-  const rents = new Map(
-    notice.doc.housing.flatMap((h) => h.types.map((t) => [t.code, t.monthlyRentWon] as const)),
-  );
+  const prepByDeposit = new Map<number, string>();
+  for (const { prepareCost } of e.unitTypes) {
+    const { depositWon, prepareWon } = prepareCost;
+    if (depositWon !== null && prepareWon !== null) {
+      prepByDeposit.set(depositWon, formatWon(prepareWon));
+    }
+  }
+
   const targets = e.targets
     .map((t): JudgedTarget => ({
       id: t.id,
@@ -181,16 +211,9 @@ export function toJudgment(
     verdict: verdictOf[e.overall],
     reason: e.reason ?? undefined,
     targets,
-    money: moneyOf(e, (k) => rents.get(k) ?? null, cashWon),
+    money: moneyOf(e, notice.unitPrices, cashWon),
     mineTypes: e.unitTypes.filter((u) => u.eligible).map((u) => u.houseType),
-    prepByType: Object.fromEntries(
-      e.unitTypes.map((u) => [
-        u.houseType,
-        u.prepareCost.prepareWon !== null
-          ? formatWon(u.prepareCost.prepareWon)
-          : (prepareNoteLabel[u.prepareCost.note ?? ""] ?? "확인 필요"),
-      ]),
-    ),
+    prepByDeposit,
   };
 }
 
@@ -217,7 +240,7 @@ export function mockJudgment(n: StandardNotice): NoticeJudgment {
     ],
     money: n.money,
     mineTypes: n.doc.housing.flatMap((h) => h.types.filter((t) => t.mine).map((t) => t.code)),
-    prepByType: {},
+    prepByDeposit: new Map(),
   };
 }
 
