@@ -200,9 +200,13 @@ export function toBenefitDetail(
     : d.conditions
         .filter((c) => c.type !== "EXCLUSIVE" && c.type !== "PRIORITY")
         .map((c) => ({ label: c.rawText, result: "check" as const }));
-  const exclusive = e
-    ? e.notes
-    : d.conditions.filter((c) => c.type === "EXCLUSIVE").map((c) => c.rawText);
+  // 판정 응답의 notes는 두 안내를 구분하지 않으므로 상세 원문의 유형을 사용해요
+  const noteText = (type: "EXCLUSIVE" | "PRIORITY") =>
+    d.conditions
+      .filter((c) => c.type === type)
+      .map((c) => c.rawText.trim())
+      .filter(Boolean)
+      .join(" · ");
   const support = d.supports[0];
   const amount = base?.amount || (support ? supportText(support) : "지원 내용 확인");
   return {
@@ -217,7 +221,8 @@ export function toBenefitDetail(
     deadline: deadlineLabel(h.applyStatus, h.applyStart, h.applyEnd),
     verdict: e ? (e.overall === "ELIGIBLE" ? "ok" : "check") : (base?.verdict ?? "check"),
     budget: d.supports.some((s) => s.kind === "DEPOSIT_LOAN" || s.kind === "PURCHASE_LOAN"),
-    overlap: exclusive.length ? exclusive.join(" · ") : "원문에 적힌 제한이 없어요",
+    overlap: noteText("EXCLUSIVE"),
+    priority: noteText("PRIORITY"),
     elig,
     how: d.howToApply ? [d.howToApply] : [],
     docs: d.documents.length ? d.documents.join(", ") : "원문을 확인해 주세요",

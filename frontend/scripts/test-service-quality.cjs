@@ -55,6 +55,8 @@ const { inputHrefOf, profileStepOf } = require("../src/features/conditions/needs
 const { defaultDevice } = require("../src/features/profile/defaults.ts");
 const { toListing } = require("../src/features/homes/search.ts");
 const { toNotice } = require("../src/features/notice/detail.ts");
+const { toJudgment } = require("../src/features/notice/judgment.ts");
+const { toUnit } = require("../src/features/notice/units.ts");
 const { statusLabel } = require("../src/features/notice/format.ts");
 const { toVersions } = require("../src/features/notice/versions.ts");
 const { trust } = require("../src/features/main/landing.ts");
@@ -214,6 +216,80 @@ test("listing fallback does not claim that an original with per-unit prices has 
   assert.equal(toListing(item).due, statusLabel.UPCOMING);
   assert.equal(toListing({ ...item, status: "CLOSED", dday: -1 }).due, "접수 마감");
 });
+// 속초청초1은 같은 공급 그룹·주택형에 가군과 나군의 가격이 따로 있어요
+const groupA = {
+  houseType: "39.16",
+  siteName: "속초청초1",
+  supplyGroupId: "sg-t2-1-r3",
+  exclusiveM2: 26.37,
+  targetGroups: ["가군(생계·의료급여수급자 등)"],
+  depositWon: 2_520_000,
+  rentWon: 50_160,
+  supplyCount: 100,
+  evidence: [],
+};
+const groupB = {
+  ...groupA,
+  targetGroups: ["나군(일반 등)"],
+  depositWon: 3_522_000,
+  rentWon: 78_340,
+  supplyCount: null,
+};
+function priceJudgment(prices, deposits, hasUnits = false) {
+  const notice = toNotice({
+    header: { id: "notice", title: "속초청초1 영구임대주택 예비입주자 모집", status: "APPLYING" },
+    summary: { targetGroups: [], applicationChannels: [] },
+    conditions: [],
+    schedules: [],
+    sites: [],
+    areaSummaries: [],
+    unitTypes: prices,
+    hasUnits,
+    requiredDocuments: [],
+    files: [],
+  });
+  const unitTypes = deposits.map((depositWon) => ({
+    houseType: "39.16",
+    eligible: false,
+    prepareCost: { depositWon, loan: null, prepareWon: depositWon, note: null },
+  }));
+
+  return toJudgment({ overall: "NEEDS_INPUT", targets: [], unitTypes }, notice, null);
+}
+
+test("Sokcho 39.16 keeps each deposit with its own target and monthly rent", () => {
+  const judgment = priceJudgment([groupA, groupB], [groupA.depositWon, groupB.depositWon]);
+  assert.equal(judgment.money.deposit, "252만 원");
+  assert.match(judgment.money.type, /가군/);
+  assert.equal(judgment.money.note, "월 임대료 5만 160원");
+  const unit = { ...groupA, prices: [] };
+  assert.equal(toUnit(unit, [], judgment).prep, "252만 원");
+  assert.equal(toUnit({ ...unit, depositWon: 9_999 }, [], judgment).prep, "확인 필요");
+  const second = priceJudgment([groupB, groupA], [groupB.depositWon]);
+  assert.match(second.money.type, /나군/);
+  assert.equal(second.money.note, "월 임대료 7만 8,340원");
+});
+
+test("missing or ambiguous prices do not invent a rent or a target", () => {
+  const conflict = { ...groupB, depositWon: groupA.depositWon };
+  const unknown = { ...groupA, rentWon: null };
+  for (const rows of [[groupA, conflict], [unknown, groupA], [groupB], [unknown]]) {
+    const { money } = priceJudgment(rows, [groupA.depositWon]);
+    assert.equal(money.note, "");
+    assert.equal(money.type, "39.16");
+  }
+
+  const missing = priceJudgment([{ ...groupA, depositWon: null }], [null]);
+  assert.equal(missing.money.note, "");
+  assert.equal(missing.money.deposit, "원문 확인");
+});
+
+test("grouped units use the matching price row even when the cheapest rent belongs to another unit", () => {
+  const other = { ...groupA, supplyGroupId: "other", depositWon: 3_000_000, rentWon: 40_000 };
+  const { money } = priceJudgment([groupA, other], [groupA.depositWon], true);
+  assert.equal(money.note, "월 임대료 5만 160원");
+});
+
 test("privacy explanation distinguishes temporary housing storage and exact-value loan transmission", () => {
   const text = trust[0].desc;
   assert.match(text, /탭에 임시 보관/);
@@ -270,4 +346,40 @@ test("financial conditions show source exceptions alongside the default threshol
   assert.equal(assets.text, "총자산 34,500만원 이하");
   assert.equal(assets.detail, `${exemption}\n${relief}`);
   assert.equal(other.detail, undefined);
+});
+
+test("혜택 판정 전후에 중복 수혜 제한과 선정 우선순위를 따로 표시한다", () => {
+  const { toBenefitDetail } = require("../src/features/benefits/api.ts");
+  const { BenefitNotes } = require("../src/features/benefits/components/BenefitNotes.tsx");
+  const priority = "65세 이상 고령·주택 노후도 순으로 우선 지원";
+  const overlap = "유사한 지원을 받는 경우 중복 지원하지 않음";
+  const detail = {
+    header: { title: "태백시 주거취약계층 주거환경개선 지원사업", category: "HOUSING" },
+    supports: [],
+    documents: [],
+    sources: [],
+    conditions: [
+      { type: "PRIORITY", rawText: priority },
+      { type: "EXCLUSIVE", rawText: overlap },
+    ],
+  };
+  const evaluation = { overall: "NEEDS_INPUT", conditions: [], notes: [priority, overlap] };
+  for (const result of [undefined, evaluation]) {
+    const benefit = toBenefitDetail(detail, result);
+    assert.equal(benefit.overlap, overlap);
+    assert.equal(benefit.priority, priority);
+    assert.deepEqual(benefit.elig, []);
+    const html = render(BenefitNotes, benefit);
+    assert.match(html, /함께 못 받는 혜택<\/dt><dd[^>]*>유사한 지원/);
+    assert.match(html, /선정 우선순위<\/dt><dd[^>]*>65세 이상/);
+  }
+
+  const onlyPriority = toBenefitDetail(
+    { ...detail, conditions: [detail.conditions[0]] },
+    { ...evaluation, notes: [priority] },
+  );
+  const html = render(BenefitNotes, onlyPriority);
+  assert.match(html, /선정 우선순위/);
+  assert.doesNotMatch(html, /함께 못 받는 혜택/);
+  assert.equal(render(BenefitNotes, toBenefitDetail({ ...detail, conditions: [] })), "");
 });

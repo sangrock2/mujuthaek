@@ -1,6 +1,7 @@
 "use client";
 
 import { useDetailTitle } from "@/shared/lib/useDetailTitle";
+import { BenefitNotes } from "../components/BenefitNotes";
 
 import { QueryFeedback } from "@/shared/states/QueryFeedback";
 import Link from "next/link";
@@ -64,11 +65,7 @@ export function MBenefitDetail({ id }: { id: string }) {
               </dd>
             </div>
           </dl>
-          {b.overlap && (
-            <div className="rounded-control bg-check-bg text-check-text px-[14px] py-[12px] text-[14px] leading-[1.5] font-semibold">
-              <span className="font-extrabold">함께 못 받는 혜택</span> · {b.overlap}
-            </div>
-          )}
+          <BenefitNotes overlap={b.overlap} priority={b.priority} />
           {b.budget && (
             <Link
               href={routes.loans}

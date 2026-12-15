@@ -1,5 +1,6 @@
 package kr.mujuthaek.api.notice.client;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,20 +38,30 @@ public class ExtractionReviewClient {
   /** 목록 한 번에 받는 최대 건수(검수 API 상한과 같음). */
   private static final int LIST_LIMIT = 1000;
 
+  // 공고 승인 시 큰 원문과 발행 이벤트를 검증하고 저장할 시간을 확보해요
+  private static final Duration APPROVAL_READ_TIMEOUT = Duration.ofSeconds(30);
   private final RestClient http;
+  private final RestClient approvalHttp;
 
   @Autowired
   public ExtractionReviewClient(ExtractionReviewProperties properties) {
-    this(properties, defaultBuilder(properties));
+    this.http = client(properties, defaultBuilder(properties, properties.timeout()));
+    this.approvalHttp = client(properties, defaultBuilder(properties, APPROVAL_READ_TIMEOUT));
   }
 
   /** 요청 빌더를 받아요(시험에서 가짜 서버를 붙일 때). */
   public ExtractionReviewClient(ExtractionReviewProperties properties, RestClient.Builder builder) {
+    this.http = client(properties, builder);
+    this.approvalHttp = http;
+  }
+
+  private static RestClient client(
+      ExtractionReviewProperties properties, RestClient.Builder builder) {
     builder.baseUrl(properties.baseUrl());
     if (properties.hasToken()) {
       builder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.token());
     }
-    this.http = builder.build();
+    return builder.build();
   }
 
   /** 그 상태(PENDING·APPROVED·REJECTED·SUPERSEDED)의 검수 목록. 응답의 items 배열(오래된 것부터 최대 1000건). */
@@ -218,7 +229,7 @@ public class ExtractionReviewClient {
     if (edits != null && !edits.isEmpty()) {
       body.put("edits", edits);
     }
-    return post(jobId, "approve", body);
+    return post(approvalHttp, jobId, "approve", body);
   }
 
   /**
@@ -241,7 +252,7 @@ public class ExtractionReviewClient {
 
   /** 반려. 발행하지 않아요. */
   public JsonNode reject(String jobId, String note, String reviewer) {
-    return post(jobId, "reject", body(note, reviewer));
+    return post(http, jobId, "reject", body(note, reviewer));
   }
 
   /** 혜택 검수 상세: payload(정제 결과)·source(받은 원본). */
@@ -306,10 +317,12 @@ public class ExtractionReviewClient {
     return body;
   }
 
-  private JsonNode post(String jobId, String action, Map<String, Object> body) {
+  private JsonNode post(
+      RestClient transport, String jobId, String action, Map<String, Object> body) {
     return call(
         () ->
-            http.post()
+            transport
+                .post()
                 .uri("/reviews/{id}/{action}", jobId, action)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
@@ -349,10 +362,11 @@ public class ExtractionReviewClient {
     }
   }
 
-  private static RestClient.Builder defaultBuilder(ExtractionReviewProperties properties) {
+  private static RestClient.Builder defaultBuilder(
+      ExtractionReviewProperties properties, Duration readTimeout) {
     var factory = new SimpleClientHttpRequestFactory();
     factory.setConnectTimeout(properties.timeout());
-    factory.setReadTimeout(properties.timeout());
+    factory.setReadTimeout(readTimeout);
     // 본문을 모아 Content-Length를 붙여 보내요. 조각 전송(chunked)이면 파이썬 http.server가 본문을 빈 것으로 읽어 승인·반려·다시 열기가
     // 400이 됐어요(2026-10-25 로컬 실제 흐름에서 발견, 가짜 서버 시험으로는 안 보임)
     return RestClient.builder().requestFactory(new BufferingClientHttpRequestFactory(factory));

@@ -29,6 +29,7 @@ export type Benefit = {
   /** 내 집 '준비할 돈'에 반영되는 혜택 */
   budget: boolean;
   overlap: string;
+  priority?: string;
   elig: BenefitEligibility[];
   how: string[];
   docs: string;

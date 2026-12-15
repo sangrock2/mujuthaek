@@ -59,7 +59,7 @@ export function useNoticeUnits(id: string, enabled: boolean) {
   };
 }
 
-/** 응답 한 줄 → 화면 집 하나. 신청 가능 · 준비할 돈은 내 판정의 주택형별 값으로 */
+/** 신청 가능 여부는 주택형별로, 준비할 돈은 해당 호의 보증금으로 확인해요 */
 export function toUnit(
   u: ApiUnit,
   sites: NoticeSite[],
@@ -93,8 +93,10 @@ export function toUnit(
     station: "",
     ok: Boolean(judgment?.mineTypes.includes(type)),
     otherTarget: judgment ? "다른 대상" : "판정 전",
-    // 주택형 값은 같은 주택형 보증금 하나로 계산한 값이라, 고른 집은 그 집 보증금으로 다시 계산해요 (UnitPrep)
-    prep: judgment?.prepByType[type] ?? "확인 필요",
+    prep:
+      u.prices.length > 1 || u.depositWon === null
+        ? "확인 필요"
+        : (judgment?.prepByDeposit.get(u.depositWon) ?? "확인 필요"),
     siteId: u.siteId ?? undefined,
     lifeScore: site?.lifeScore,
     // 호마다 좌표가 없어서 그림 지도 위치는 쓰지 않아요 (단지 위치는 카카오맵으로)

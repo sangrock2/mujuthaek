@@ -10,7 +10,11 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import kr.mujuthaek.api.common.exception.CustomException;
 import kr.mujuthaek.api.common.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
@@ -26,6 +30,43 @@ class ExtractionReviewClientTest {
   private static final String BASE = "http://extraction.test:8092";
   private static final String JOB = "6f1c2a6b-9d10-4f41-9d7e-3f1c2a6b9d10";
   private MockRestServiceServer server;
+
+  @Test
+  void slowApprovalWaitsForTheReceiptWithoutRepeatingTheRequest() throws Exception {
+    var calls = new AtomicInteger();
+    var upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    upstream.createContext(
+        "/reviews/" + JOB + "/approve",
+        exchange -> {
+          try (exchange) {
+            calls.incrementAndGet();
+            exchange.getRequestBody().readAllBytes();
+            try {
+              Thread.sleep(450);
+            } catch (InterruptedException ex) {
+              Thread.currentThread().interrupt();
+              return;
+            }
+
+            byte[] body = "{\"eventId\":\"published\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+          }
+        });
+    upstream.start();
+    try {
+      String url = "http://127.0.0.1:" + upstream.getAddress().getPort();
+      var client =
+          new ExtractionReviewClient(
+              new ExtractionReviewProperties(url, null, Duration.ofMillis(150)));
+      assertThat(client.approve(JOB, null, "admin", null).path("eventId").asString())
+          .isEqualTo("published");
+      assertThat(calls.get()).isOne();
+    } finally {
+      upstream.stop(0);
+    }
+  }
 
   private ExtractionReviewClient client(String token) {
     var builder = RestClient.builder();
