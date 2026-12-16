@@ -9,6 +9,7 @@ import { useConditions } from "@/features/conditions/store";
 import { useCriteria } from "@/features/eligibility/criteria";
 import { formatWon } from "@/features/notice/format";
 import { prepareNoteLabel } from "@/features/notice/labels";
+import { unitPriceKey } from "@/features/notice/unitPriceKey";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
 import { endpoints } from "@/shared/lib/api/endpoints";
@@ -45,6 +46,9 @@ export type ApiEvaluation = {
   missingInputs: string[];
   unitTypes: {
     houseType: string;
+    supplyGroupId: string | null;
+    targetGroups: string[];
+    overall: ApiOverall;
     eligible: boolean;
     prepareCost: {
       depositWon: number | null;
@@ -90,10 +94,8 @@ export type NoticeJudgment = {
   /** 유리한 대상부터 (지원 가능 → 확인 필요 → 지원 불가) */
   targets: JudgedTarget[];
   money?: NoticeMoney;
-  /** 내 조건으로 신청할 수 있는 주택형 */
-  mineTypes: string[];
-  /** 호별 계산이 실패했을 때 같은 보증금으로 계산한 금액만 사용해요 */
-  prepByDeposit: Map<number, string>;
+  /** 공고 상세의 같은 공급 묶음·대상·보증금으로 대조한 행만 담아요 */
+  units: Map<string, { verdict: ListingVerdict; prep?: string }>;
 };
 
 const verdictOf: Record<ApiOverall, ListingVerdict> = {
@@ -124,46 +126,19 @@ function itemOf(i: ApiItem): JudgedItem {
   };
 }
 
-// 판정 응답에는 가격 대상이 없어서 주택형과 보증금을 원래 가격표의 같은 줄에서 확인해요
-function matchingPrice(
-  prices: StandardNotice["unitPrices"],
-  houseType: string,
-  depositWon: number | null,
-) {
-  if (depositWon === null || !prices) {
+type QuotedUnit = ApiEvaluation["unitTypes"][number] & { rentWon: number | null };
+
+/** 현재 가격표와 일치하고 신청 가능한 행끼리만 비교해요 */
+function moneyOf(pool: QuotedUnit[], cashWon: number | null): NoticeMoney | undefined {
+  if (!pool.length) {
     return undefined;
   }
 
-  const matches = prices.filter((p) => p.houseType === houseType && p.depositWon === depositWon);
-  const first = matches[0];
-
-  if (!first || first.rentWon === null || matches.some((p) => p.rentWon !== first.rentWon)) {
-    return undefined;
-  }
-
-  const targets = new Set(matches.map((p) => p.targetGroups.join("·")));
-
-  return { rentWon: first.rentWon, target: targets.size === 1 ? first.targetGroups.join("·") : "" };
-}
-
-/** 준비할 돈: 신청할 수 있는 주택형 중 가장 적게 드는 것 (없으면 전체 중) */
-function moneyOf(
-  e: ApiEvaluation,
-  prices: StandardNotice["unitPrices"],
-  cashWon: number | null,
-): NoticeMoney | undefined {
-  if (!e.unitTypes.length) {
-    return undefined;
-  }
-
-  const mine = e.unitTypes.filter((u) => u.eligible);
-  const pool = mine.length ? mine : e.unitTypes;
   const known = pool.filter((u) => u.prepareCost.prepareWon !== null);
   const pick = known.length
     ? known.reduce((a, b) => (b.prepareCost.prepareWon! < a.prepareCost.prepareWon! ? b : a))
     : pool[0];
   const { depositWon, loan, prepareWon, note } = pick.prepareCost;
-  const price = matchingPrice(prices, pick.houseType, depositWon);
   const cash =
     cashWon === null || prepareWon === null
       ? null
@@ -171,7 +146,7 @@ function moneyOf(
         ? "쓸 수 있는 돈으로 준비할 수 있어요"
         : `쓸 수 있는 돈보다 ${formatWon(prepareWon - cashWon)} 더 필요해요`;
   return {
-    type: [pick.houseType, price?.target].filter(Boolean).join(" · "),
+    type: [pick.houseType, pick.targetGroups.join("·")].filter(Boolean).join(" · "),
     deposit: depositWon === null ? "원문 확인" : formatWon(depositWon),
     loanName: loan ? `${loan.name} 예상` : undefined,
     loanShortName: loan
@@ -180,7 +155,9 @@ function moneyOf(
     loan: loan ? formatWon(loan.amountWon) : undefined,
     prep:
       prepareWon !== null ? formatWon(prepareWon) : (prepareNoteLabel[note ?? ""] ?? "확인 필요"),
-    note: [price && `월 임대료 ${formatWon(price.rentWon)}`, cash].filter(Boolean).join(" · "),
+    note: [pick.rentWon !== null && `월 임대료 ${formatWon(pick.rentWon)}`, cash]
+      .filter(Boolean)
+      .join(" · "),
   };
 }
 
@@ -190,11 +167,29 @@ export function toJudgment(
   notice: StandardNotice,
   cashWon: number | null,
 ): NoticeJudgment {
-  const prepByDeposit = new Map<number, string>();
-  for (const { prepareCost } of e.unitTypes) {
-    const { depositWon, prepareWon } = prepareCost;
-    if (depositWon !== null && prepareWon !== null) {
-      prepByDeposit.set(depositWon, formatWon(prepareWon));
+  const units: NoticeJudgment["units"] = new Map();
+  const eligible: QuotedUnit[] = [];
+  const rents = new Map<string, number | null>();
+  for (const price of notice.unitPrices ?? []) {
+    const key = unitPriceKey(price);
+    rents.set(key, rents.has(key) ? null : price.rentWon);
+  }
+
+  for (const unit of e.unitTypes) {
+    const { depositWon, prepareWon } = unit.prepareCost;
+    const key = unitPriceKey({ ...unit, depositWon });
+    if (!key || !rents.has(key)) {
+      continue;
+    }
+
+    if (e.overall === "ELIGIBLE" && unit.eligible && unit.overall === "ELIGIBLE") {
+      units.set(key, {
+        verdict: "ok",
+        prep: prepareWon === null ? undefined : formatWon(prepareWon),
+      });
+      eligible.push({ ...unit, rentWon: rents.get(key) ?? null });
+    } else {
+      units.set(key, { verdict: unit.overall === "INELIGIBLE" ? "no" : "check" });
     }
   }
 
@@ -211,9 +206,8 @@ export function toJudgment(
     verdict: verdictOf[e.overall],
     reason: e.reason ?? undefined,
     targets,
-    money: moneyOf(e, notice.unitPrices, cashWon),
-    mineTypes: e.unitTypes.filter((u) => u.eligible).map((u) => u.houseType),
-    prepByDeposit,
+    money: moneyOf(eligible, cashWon),
+    units,
   };
 }
 
@@ -239,19 +233,30 @@ export function mockJudgment(n: StandardNotice): NoticeJudgment {
       },
     ],
     money: n.money,
-    mineTypes: n.doc.housing.flatMap((h) => h.types.filter((t) => t.mine).map((t) => t.code)),
-    prepByDeposit: new Map(),
+    units: new Map(),
   };
 }
 
 /** 주택형 표에 내 조건으로 신청할 수 있는 주택형을 표시해요 */
-export function withMine(doc: NoticeDoc, mineTypes: string[]): NoticeDoc {
-  if (!mineTypes.length) return doc;
+export function withMine(doc: NoticeDoc, judgment: NoticeJudgment | null): NoticeDoc {
+  if (!judgment) {
+    return doc;
+  }
+
   return {
     ...doc,
     housing: doc.housing.map((h) => ({
       ...h,
-      types: h.types.map((t) => ({ ...t, mine: mineTypes.includes(t.code) })),
+      types: h.types.map((t) => {
+        if (!t.priceKeys?.length) {
+          return t;
+        }
+
+        const rows = t.priceKeys.map((key) => judgment.units.get(key)?.verdict);
+        const mine = rows.every((v) => v === "ok");
+
+        return { ...t, mine, checkTarget: !mine && !rows.every((v) => v === "no") };
+      }),
     })),
   };
 }

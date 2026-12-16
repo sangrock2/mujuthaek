@@ -108,7 +108,6 @@ class Store(Protocol):
     def post_by_id(self, post_id: UUID) -> PostRow | None: ...
     def insert_post(self, post: PostRow) -> None: ...
     def update_list_fields(self, post_id: UUID, list_status: str | None, deadline_on: date | None, list_item: dict[str, Any] | None = None) -> None: ...
-    def set_parent(self, post_id: UUID, parent_post_id: UUID) -> None: ...
     def queued_posts(self, source_code: str, board_key: str, limit: int) -> list[PostRow]: ...
     def notices_posted_on(self, source_code: str, posted_on: date) -> list[PostRow]: ...
     def recent_notices(self, source_code: str, limit: int = 300) -> list[PostRow]: ...
@@ -232,9 +231,6 @@ class PostgresStore:
             (list_status, deadline_on, item, post_id, list_status, deadline_on, item),
         )
 
-    def set_parent(self, post_id: UUID, parent_post_id: UUID) -> None:
-        self.conn.execute("update raw_posts set parent_post_id = %s, updated_at = now() where id = %s", (parent_post_id, post_id))
-
     def queued_posts(self, source_code: str, board_key: str, limit: int) -> list[PostRow]:
         rows = self.conn.execute(
             f"select {POST_COLUMNS} from raw_posts where source_code = %s and board_key = %s "
@@ -343,9 +339,12 @@ class PostgresStore:
                 if f.text:
                     cur.execute("insert into raw_texts (id, file_id, text) values (%s, %s, %s)", (uuid7(), file_id, f.text))
             cur.execute(
-                "update raw_posts set status = 'DONE', latest_version = %s, attempts = 0, last_error = null, updated_at = now() where id = %s",
-                (new.version, new.post.id),
+                "update raw_posts set status = 'DONE', latest_version = %s, parent_post_id = %s, attempts = 0, last_error = null, updated_at = now() "
+                "where id = %s and (parent_post_id is null or parent_post_id = %s)",
+                (new.version, new.post.parent_post_id, new.post.id, new.post.parent_post_id),
             )
+            if cur.rowcount != 1:
+                raise RuntimeError("저장 중 원공고 연결이 바뀌어 새 버전을 저장하지 않았습니다.")
             if new.event is not None:
                 outbox.add(cur, new.event)
 

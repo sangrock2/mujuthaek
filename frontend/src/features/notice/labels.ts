@@ -45,4 +45,5 @@ export const prepareNoteLabel: Record<string, string> = {
   SCORE_UNKNOWN: "청약 가점 확인 필요",
   PRICE_NOT_ANNOUNCED: "금액 확인 필요",
   NO_ELIGIBLE_TYPE: "신청할 수 있는 주택형이 없어요",
+  TARGET_UNCONFIRMED: "주택형별 신청 대상 확인 필요",
 };

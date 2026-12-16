@@ -30,6 +30,8 @@ def affected(paths):
                     'requirements.txt', 'requirements-dev.txt', 'build.gradle.kts', 'settings.gradle.kts',
                     'gradle.properties', 'verification-metadata.xml', 'gradle-wrapper.properties', 'libs.versions.toml'):
             selected.add('dependencies')
+        if path in ('.github/workflows/ci.yml', 'backend/infra/ci/gradle_check.py'):
+            selected.update(('api', 'notification'))
         if path.startswith(('frontend/e2e/', 'backend/infra/e2e/')) or path.startswith('frontend/scripts/e2e'):
             selected.add('e2e')
         elif path.startswith('frontend/') or path == '.vercelignore':

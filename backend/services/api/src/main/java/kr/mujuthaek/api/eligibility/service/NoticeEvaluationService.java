@@ -1,8 +1,11 @@
 package kr.mujuthaek.api.eligibility.service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import kr.mujuthaek.api.eligibility.dto.response.NoticeEvaluationResponse;
 import kr.mujuthaek.api.eligibility.rule.Applicant;
 import kr.mujuthaek.api.eligibility.rule.IncomeBenchmarks;
@@ -11,6 +14,7 @@ import kr.mujuthaek.api.eligibility.rule.Overall;
 import kr.mujuthaek.api.eligibility.rule.PrepareCost;
 import kr.mujuthaek.api.eligibility.service.JudgingFrames.Frame;
 import kr.mujuthaek.api.notice.service.NoticeQueryService;
+import kr.mujuthaek.api.notice.service.NoticeQueryService.UnitPrice;
 import org.springframework.stereotype.Service;
 
 /**
@@ -77,15 +81,78 @@ public class NoticeEvaluationService {
                 .toList();
       }
     }
-    boolean eligible = overall == Overall.ELIGIBLE;
+
+    var byName = new HashMap<String, Overall>();
+    for (var target : targets) {
+      byName.merge(target.name(), target.overall(), (left, right) -> Overall.NEEDS_INPUT);
+    }
+
+    var groups =
+        source.unitTypes().stream()
+            .collect(
+                Collectors.groupingBy(
+                    UnitPrice::houseType,
+                    Collectors.mapping(UnitPrice::supplyGroupId, Collectors.toSet())));
+
+    // 하나뿐인 판정도 특정 주택형에 한정됐다면 다른 주택형에 적용하지 않는다
+    boolean common =
+        targets.size() <= 1
+            && source.unitTypes().stream().allMatch(u -> u.targetGroups().isEmpty())
+            && byName.keySet().stream()
+                .noneMatch(
+                    name ->
+                        groups.keySet().stream()
+                            .anyMatch(
+                                type ->
+                                    type.equals(name)
+                                        || name != null && name.startsWith(type + " ")));
+    Overall fallback = common ? overall : Overall.NEEDS_INPUT;
     var unitTypes =
         source.unitTypes().stream()
             .map(
-                u ->
-                    new NoticeEvaluationResponse.UnitType(
-                        u.houseType(), eligible, prepare.apply(u.depositWon())))
+                u -> {
+                  boolean uniqueType = groups.get(u.houseType()).size() == 1;
+                  Overall result = unitOverall(u, byName, fallback, uniqueType);
+
+                  return new NoticeEvaluationResponse.UnitType(
+                      u.houseType(),
+                      u.supplyGroupId(),
+                      u.targetGroups(),
+                      result,
+                      result == Overall.ELIGIBLE,
+                      prepare.apply(u.depositWon()));
+                })
             .toList();
+
     return new NoticeEvaluationResponse(
         source.noticeId(), overall, reason, targets, missing, unitTypes);
+  }
+
+  // 추출 단계에서 주택형 한정 조건은 '59A 청년'처럼 별도 대상이 된다
+  // 이름 일부만 일치하는 '청년'과 '소득 없는 청년'은 같은 요금 대상으로 간주하지 않는다
+  private static Overall unitOverall(
+      UnitPrice unit, Map<String, Overall> byName, Overall fallback, boolean uniqueType) {
+    if (unit.supplyGroupId() == null || unit.supplyGroupId().isBlank()) {
+      return Overall.NEEDS_INPUT;
+    }
+
+    if (unit.targetGroups().isEmpty()) {
+      return uniqueType ? byName.getOrDefault(unit.houseType(), fallback) : fallback;
+    }
+
+    var results =
+        unit.targetGroups().stream()
+            .map(
+                name -> {
+                  String scoped = unit.houseType() + " " + name;
+                  if (byName.containsKey(scoped)) {
+                    return uniqueType ? byName.get(scoped) : Overall.NEEDS_INPUT;
+                  }
+
+                  return byName.getOrDefault(name, Overall.NEEDS_INPUT);
+                })
+            .toList();
+
+    return Overall.best(results);
   }
 }

@@ -138,12 +138,6 @@ public class NoticeQueryService {
             row.needsCheck());
     JsonNode payload = payload(current);
     var related = new java.util.ArrayList<NoticeDetailResponse.FollowUp>();
-    if (current.sourceClosedOn() != null) {
-      NoticeDetailMapper.excludeCancelledApplications(payload, current.sourceClosedOn());
-      related.add(
-          new NoticeDetailResponse.FollowUp(
-              "기관 조기 마감 안내", current.sourceClosureUrl(), current.sourceClosedOn(), List.of()));
-    }
     followUps
         .findByNotice(row.id())
         .forEach(
@@ -170,7 +164,8 @@ public class NoticeQueryService {
                         s.score(),
                         s.calculatedAt().atZone(clock.getZone()).toOffsetDateTime()))
             .toList(),
-        List.copyOf(related),
+        NoticeDetailMapper.withSourceClosure(
+            payload, current.sourceClosedOn(), current.sourceClosureUrl(), List.copyOf(related)),
         current.version(),
         current.reviewed(),
         local(current.updatedAt()),
@@ -416,7 +411,12 @@ public class NoticeQueryService {
       boolean eligibilityComplete) {}
 
   public record UnitPrice(
-      String houseType, java.math.BigDecimal exclusiveM2, Long depositWon, Long rentWon) {}
+      String houseType,
+      java.math.BigDecimal exclusiveM2,
+      Long depositWon,
+      Long rentWon,
+      String supplyGroupId,
+      List<String> targetGroups) {}
 
   /** 자격 조건을 다 읽었다고 볼 수 있는 추출 상태. */
   private static final java.util.Set<String> ELIGIBILITY_COMPLETE =
@@ -469,7 +469,15 @@ public class NoticeQueryService {
     JsonNode notice = payload.path("notice");
     var units =
         NoticeDetailMapper.unitTypes(notice).stream()
-            .map(u -> new UnitPrice(u.houseType(), u.exclusiveM2(), u.depositWon(), u.rentWon()))
+            .map(
+                u ->
+                    new UnitPrice(
+                        u.houseType(),
+                        u.exclusiveM2(),
+                        u.depositWon(),
+                        u.rentWon(),
+                        u.supplyGroupId(),
+                        u.targetGroups()))
             .toList();
     String coverage =
         notice.path("quality").path("coverage").path("eligibility").path("status").asString("");

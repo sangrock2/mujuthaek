@@ -21,7 +21,7 @@ public interface NoticeSearchApiSpec {
               + "지원 불가 공고는 includeIneligible이 true일 때만 넣고, counts는 지원 불가를 빼기 전 개수예요. "
               + "sort는 RECOMMENDED(기본: 지원 가능 → 확인 필요 → 지원 불가, 같으면 마감 임박 → 생활권 총점) · DEADLINE · "
               + "PREPARE_COST(준비할 돈 적은 순) · AREA_SCORE(생활권 총점 높은 순)예요. "
-              + "prepareCostWon은 주택형 중 가장 적은 준비할 돈이고, 모르면 null이며 이유는 prepareCostNote예요. "
+              + "prepareCostWon은 신청 가능한 주택형 중 가장 적은 준비금이에요. 대상이 불명확하면 null이며 이유는 prepareCostNote예요. "
               + "응답의 nextCursor를 다음 요청의 cursor로 넘기면 이어서 받아요(hasNext가 false면 끝).")
   @ApiResponse(responseCode = "200", description = "공고 목록")
   @ApiResponse(

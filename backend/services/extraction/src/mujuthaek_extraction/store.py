@@ -32,7 +32,7 @@ from mujuthaek_extraction import extraction_stats
 from mujuthaek_extraction.cost_alert import monthly_costs
 from mujuthaek_extraction.intake.adapter import PDF_TEXT_DOCUMENT_ID, TEXT_LED_NAME
 from mujuthaek_extraction.pipeline import Outcome
-from mujuthaek_extraction.publication_gate import PublicationGate
+from mujuthaek_extraction.publication_gate import PublicationGate, cancel_benefit_holds, cancel_notice_holds
 from mujuthaek_extraction.review_visibility import ACTIVE_BENEFIT, ACTIVE_REVIEW_GROUPS, CURRENT_NOTICE, REPORTED_BENEFIT, REVIEW_GROUP_ID
 from mujuthaek_extraction.verify.verifier import DROPPED_VALUE_CODES
 from mujuthaek_platform import outbox
@@ -189,13 +189,15 @@ def _supersede_pending(cur, job_id: str, raw_post_id: str | None, raw_version: A
     if not raw_post_id or not isinstance(raw_version, int):
         return 0
     common = {"job": job_id, "post": raw_post_id, "version": raw_version}
-    cur.execute(_SUPERSEDE_SQL, {**common, "target": raw_post_id, "below": raw_version, "note": f"v{raw_version} 발행으로 대체됨"})
-    count = cur.rowcount
+    cur.execute(_SUPERSEDE_SQL + " returning r.job_id", {**common, "target": raw_post_id, "below": raw_version, "note": f"v{raw_version} 발행으로 대체됨"})
+    replaced = cur.fetchall()
     if corrected_post:
         note = f"정정공고({raw_post_id} v{raw_version}) 발행으로 대체됨"
-        cur.execute(_SUPERSEDE_CORRECTED_SQL, {**common, "target": corrected_post, "below": None, "note": note})
-        count += cur.rowcount
+        cur.execute(_SUPERSEDE_CORRECTED_SQL + " returning r.job_id", {**common, "target": corrected_post, "below": None, "note": note})
+        replaced.extend(cur.fetchall())
+    count = len(replaced)
     if count:
+        cancel_notice_holds(cur, [row[0] for row in replaced])
         log.info("이전 검수 대기 건을 대체됨으로 정리", extra={"jobId": job_id, "rawPostId": raw_post_id, "rawVersion": raw_version, "superseded": count})
     return count
 
@@ -414,6 +416,7 @@ class JobStore:
                 (payload["rawPolicyId"], payload["version"]),
             ).fetchone():
                 return False
+            cancel_benefit_holds(cur, payload["rawPolicyId"])
             published = self.publication_gate.enqueue(cur, event)
             result_id = _insert_benefit_result(cur, event, "EXTRACTED", raw_event.get("payload"))
             if _refresh_reported_review(cur, result_id, payload):
@@ -464,16 +467,16 @@ class JobStore:
         row = self.conn.execute(
             "select v.id, v.raw_policy_id, v.raw_version, v.status, v.reasons, v.note, v.opened_by, v.created_at, v.decided_at, v.decided_by, v.edits,"
             " r.payload, coalesce(r.source_payload, (select o.source_payload from benefit_results o where o.raw_policy_id = r.raw_policy_id"
-            " and o.source_payload is not null and o.raw_version = r.raw_version order by o.created_at desc limit 1)), r.event_id"
+            " and o.source_payload is not null and o.raw_version = r.raw_version order by o.created_at desc limit 1)), r.event_id, v.result_id"
             " from benefit_reviews v join benefit_results r on r.id = v.result_id where v.id = %s",
             (review_id,),
         ).fetchone()
         if row is None:
             return None
         keys = ("reviewId", "rawPolicyId", "rawVersion", "reviewStatus", "reasons", "note", "openedBy", "queuedAt", "decidedAt", "decidedBy", "edits")
-        keys += ("payload", "source", "eventId")
+        keys += ("payload", "source", "eventId", "resultId")
         item = dict(zip(keys, row, strict=True))
-        for key in ("reviewId", "rawPolicyId", "eventId"):
+        for key in ("reviewId", "rawPolicyId", "eventId", "resultId"):
             item[key] = str(item[key])
         return item
 
@@ -485,18 +488,23 @@ class JobStore:
         note: str | None,
         reviewer: str | None,
         edits: list[dict[str, Any]] | None = None,
+        *,
+        expected_result_id: str,
     ) -> None:
         """대기 중인 혜택 검수를 승인(APPROVED)·반려(REJECTED)하고 고친 결과 이벤트를 발행합니다. 대기 건이 아니거나
         더 새 버전 결과가 이미 나갔으면 LookupError(트랜잭션째 되돌림)."""
         payload = event["payload"]
         with self.conn.transaction(), self.conn.cursor() as cur:
             _lock_notice(cur, payload["rawPolicyId"])
-            row = cur.execute("select raw_policy_id, raw_version, status from benefit_reviews where id = %s for update", (review_id,)).fetchone()
+            row = cur.execute("select raw_policy_id, raw_version, status, result_id from benefit_reviews where id = %s for update", (review_id,)).fetchone()
             if row is None or row[2] != "PENDING":
                 raise LookupError(f"대기 중인 검수가 아닙니다({row[2] if row else '없음'}).")
+            if (str(row[0]), row[1], str(row[3])) != (payload["rawPolicyId"], payload["version"], expected_result_id):
+                raise LookupError("검수 중 혜택 정보가 변경됐습니다. 최신 결과를 다시 확인해 주세요.")
             newer = cur.execute("select 1 from benefit_results where raw_policy_id = %s and raw_version > %s limit 1", (str(row[0]), row[1])).fetchone()
             if newer:
                 raise LookupError(f"더 새 버전 결과가 이미 나가 v{row[1]} 검수는 처리할 수 없습니다.")
+            cancel_benefit_holds(cur, payload["rawPolicyId"])
             outbox.add(cur, event)
             result_id = _insert_benefit_result(cur, event, decision, None)
             cur.execute(
@@ -744,6 +752,7 @@ class JobStore:
                 raise _not_pending(cur, job_id)  # 대체된 건이면 대체한 버전을 알려 줌
             if job and _newer_published(cur, raw_post_id, job[1]):  # 아직 대체되지 않은 옛 버전(예외로 트랜잭션째 되돌림)
                 raise LookupError(f"더 새 버전이 이미 발행되어 v{job[1]} 결과는 승인할 수 없습니다. 새 버전을 검수하세요.")
+            cancel_notice_holds(cur, [job_id])
             cur.execute(
                 "update extraction_jobs set status = 'APPROVED', candidate = %s, completed_event_id = %s, updated_at = now() where id = %s",
                 (Jsonb(candidate), event["eventId"], job_id),
@@ -753,12 +762,16 @@ class JobStore:
 
     def reject(self, job_id: str, note: str | None, reviewer: str | None = None) -> None:
         with self.conn.transaction(), self.conn.cursor() as cur:
+            owner = cur.execute("select raw_post_id from extraction_jobs where id = %s", (job_id,)).fetchone()
+            if owner:
+                _lock_notice(cur, owner[0])
             cur.execute(
                 "update review_queue set status = 'REJECTED', note = %s, decided_at = now(), decided_by = %s where job_id = %s and status = 'PENDING'",
                 (note, reviewer, job_id),
             )
             if cur.rowcount != 1:
                 raise _not_pending(cur, job_id)
+            cancel_notice_holds(cur, [job_id])
 
     def reopen(self, raw_post_id: str, reviewer: str | None = None, note: str | None = None) -> dict[str, Any] | None:
         """그 원본의 가장 새로 발행한 결과를 검수 대기로 다시 엽니다(관리자 화면: 사용자 제보로 공고 값을 고칠 때, 2026-10-25).

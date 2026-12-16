@@ -23,8 +23,12 @@ public record NoticeEvaluationResponse(
     List<String> missingInputs,
     List<UnitType> unitTypes) {
 
-  /**
-   * @param eligible 공고 판정이 지원 가능인지 (주택형별 대상 구분은 아직 없어요)
-   */
-  public record UnitType(String houseType, boolean eligible, PrepareCost.Result prepareCost) {}
+  // 같은 주택형도 공급 묶음과 가격 대상이 다르면 별도 판정한다
+  public record UnitType(
+      String houseType,
+      String supplyGroupId,
+      List<String> targetGroups,
+      Overall overall,
+      boolean eligible,
+      PrepareCost.Result prepareCost) {}
 }

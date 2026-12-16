@@ -101,7 +101,7 @@ jobs:
         run: docker info
       # gradlew의 저장소 실행 비트에 의존하지 않아요.
       - name: 포맷·테스트·커버리지 검사
-        run: bash ./gradlew --no-daemon --stacktrace check securityDependencyInventory --init-script ../../infra/security/dependencies.init.gradle
+        run: python3 ../../infra/ci/gradle_check.py
       - name: Audit resolved runtime dependencies
         run: python3 ../../infra/security/audit_dependencies.py build/reports/security/dependencies.json --output build/reports/security/audit.json
       - name: 검사 보고서 보관

@@ -101,7 +101,12 @@ function Step2({ form }: { form: ProfileForm }) {
       <div className="flex flex-col gap-[8px]">
         <label className={pLabel}>
           자산 합계 (예금 · 자동차 · 부동산)
-          <UnitInput unit="만 원" placeholder="4,500" {...form.sessionField("asset")} />
+          <UnitInput
+            unit="만 원"
+            placeholder="4,500"
+            disabled={form.assetUnknown}
+            {...form.sessionField("asset")}
+          />
         </label>
         <label className="text-text-sub flex cursor-pointer items-center gap-[8px] text-[14px] font-medium">
           <input

@@ -54,6 +54,34 @@ def test_full_run_writes_all_tables(pg, client, file_store, settings, monkeypatc
     assert pg.conn.execute("select status, new_count from crawl_runs").fetchone() == ("SUCCESS", 2)
 
 
+def test_late_correction_parent_and_version_roll_back_with_the_outbox(pg, client, file_store, settings, monkeypatch):
+    from mujuthaek_platform import outbox
+
+    rows = [
+        ("11", "[정정공고]김제하동 국민임대주택 모집공고", date(2026, 10, 5)),
+        ("10", "김제하동 국민임대주택 모집공고", date(2026, 10, 1)),
+    ]
+    pages(client, rows)
+    run(FakeSource(rows[:1]), client, pg, file_store, settings, monkeypatch)
+    run(FakeSource(rows), client, pg, file_store, settings, monkeypatch)
+    add = outbox.add
+
+    def fail_add(cur, event):
+        if event["payload"]["kind"] == "CORRECTION":
+            raise RuntimeError("outbox unavailable")
+        add(cur, event)
+
+    monkeypatch.setattr(outbox, "add", fail_add)
+    run(FakeSource(rows), client, pg, file_store, settings, monkeypatch, recheck=True)
+    assert pg.conn.execute("select parent_post_id, latest_version from raw_posts where post_key='11'").fetchone() == (None, 1)
+    monkeypatch.setattr(outbox, "add", add)
+    run(FakeSource(rows), client, pg, file_store, settings, monkeypatch, recheck=True)
+    run(FakeSource(rows), client, pg, file_store, settings, monkeypatch, recheck=True)
+    parent = pg.conn.execute("select id from raw_posts where post_key='10'").fetchone()[0]
+    assert pg.conn.execute("select parent_post_id, latest_version from raw_posts where post_key='11'").fetchone() == (parent, 2)
+    assert pg.conn.execute("select payload->'payload'->>'supersedesPostId' from outbox where payload->'payload'->>'version'='2'").fetchall() == [(str(parent),)]
+
+
 def test_recheck_and_relay(pg, client, file_store, settings, monkeypatch):
     rows = ROWS[:1]
     pages(client, rows)

@@ -105,9 +105,10 @@ class FakeBenefitStore:
         self.decided = []
 
     def benefit_review(self, review_id):
-        return {"reviewStatus": "PENDING", "payload": copy.deepcopy(self.stored)}
+        return {"reviewStatus": "PENDING", "payload": copy.deepcopy(self.stored), "resultId": "res-1", "rawVersion": self.stored["version"]}
 
-    def decide_benefit(self, review_id, decision, event, note, reviewer, edits):
+    def decide_benefit(self, review_id, decision, event, note, reviewer, edits, *, expected_result_id):
+        assert expected_result_id == "res-1"
         self.decided.append(event)
 
 
@@ -122,7 +123,7 @@ def test_benefit_approval_cleans_links_saved_before_the_check():
         yield store
 
     service = ReviewService(session, lambda kind, producer, body: {**new_event(kind, producer, body), "eventId": str(uuid.uuid4())})
-    status, body = service.benefit_decide("r-1", "APPROVED", {})
+    status, body = service.benefit_decide("r-1", "APPROVED", {"resultId": "res-1", "rawVersion": stored["version"]})
     assert status == 200, body
     [event] = store.decided
     assert event["payload"]["source"]["detailUrl"] is None

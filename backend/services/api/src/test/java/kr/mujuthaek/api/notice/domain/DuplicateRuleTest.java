@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.util.Set;
 import kr.mujuthaek.api.notice.domain.DuplicateRule.Identity;
+import kr.mujuthaek.api.notice.domain.DuplicateRule.Publication;
 import org.junit.jupiter.api.Test;
 
 class DuplicateRuleTest {
@@ -12,6 +13,124 @@ class DuplicateRuleTest {
   private static final LocalDate DAY = LocalDate.of(2026, 10, 16);
   private static final Identity BASE =
       new Identity("서울특별시 서초구청", DAY, "서초구 서리풀 청년아트타운 잔여세대 입주자 모집공고", Set.of("11650"));
+
+  @Test
+  void 단지가_일부만_겹치는_광역_모집은_단독_모집과_다르다() {
+    Set<String> region = Set.of("47150");
+    Identity multiple =
+        new Identity(
+            "LH",
+            DAY,
+            "구미시, 김천시, 의성군 행복주택 예비입주자 모집",
+            region,
+            Set.of("김천삼락 행복주택", "김천평화 행복주택", "구미송정포레"),
+            "행복주택");
+    Identity single =
+        new Identity(
+            "LH",
+            DAY.plusDays(1),
+            "김천삼락 행복주택 입주자격완화 예비입주자 모집",
+            region,
+            Set.of("김천삼락 행복주택"),
+            "행복주택");
+    Identity sameTitle =
+        new Identity("LH", DAY, multiple.title(), region, single.complexNames(), "행복주택");
+
+    assertThat(DuplicateRule.likelySame(multiple, single)).isFalse();
+    assertThat(DuplicateRule.likelySame(single, multiple)).isFalse();
+    assertThat(DuplicateRule.likelySame(multiple, sameTitle)).isFalse();
+  }
+
+  @Test
+  void 단지_번호의_끝자리나_주택_유형만_같아도_합치지_않는다() {
+    Identity one = new Identity("LH", DAY, "1단지 행복주택", Set.of(), Set.of("1단지 행복주택"), "행복주택");
+    Identity eleven = new Identity("LH", DAY, "11단지 행복주택", Set.of(), Set.of("11단지 행복주택"), "행복주택");
+    Identity unnamed = new Identity("LH", DAY, "다른 단지 행복주택", Set.of(), Set.of("행복주택"), "행복주택");
+
+    assertThat(DuplicateRule.likelySame(one, eleven)).isFalse();
+    assertThat(DuplicateRule.likelySame(eleven, one)).isFalse();
+    assertThat(DuplicateRule.likelySame(one, unnamed)).isFalse();
+  }
+
+  @Test
+  void 로마_숫자를_지우지_않고_공급_유형과_제목을_구분한다() {
+    Set<String> names = Set.of("은슬림9");
+    String title = "신혼·신생아 매입임대주택";
+    Identity first = new Identity("SH", DAY, title + "Ⅰ", Set.of(), names, title + "Ⅰ");
+    Identity second = new Identity("SH", DAY, title + "Ⅱ", Set.of(), names, title + "Ⅱ");
+    Identity ascii = new Identity("SH", DAY, title + " I", Set.of(), names, title + " I");
+
+    assertThat(DuplicateRule.likelySame(first, ascii)).isTrue();
+    assertThat(DuplicateRule.likelySame(first, second)).isFalse();
+    assertThat(
+            DuplicateRule.likelySame(
+                first,
+                new Identity("SH", DAY, first.title(), Set.of(), names, second.supplyType())))
+        .isFalse();
+    assertThat(
+            DuplicateRule.likelySame(
+                first, new Identity("SH", DAY, second.title(), Set.of(), names, null)))
+        .isFalse();
+  }
+
+  @Test
+  void 옥류서원처럼_신청_기간이_겹치지_않으면_다른_모집이다() {
+    Publication first = new Publication("sh", Set.of("pdf"), DAY, DAY.plusDays(5));
+    Publication second =
+        new Publication("myhome", Set.of("pdf"), DAY.plusDays(6), DAY.plusDays(12));
+
+    assertThat(DuplicateRule.compatible(first, second)).isFalse();
+    assertThat(DuplicateRule.compatible(second, first)).isFalse();
+  }
+
+  @Test
+  void 같은_출처의_다른_글은_공고문_전체가_일치할_때만_합친다() {
+    Publication combined = new Publication("gh", Set.of("49형·59형"), DAY, DAY);
+    Publication unknown = new Publication("gh", Set.of(), DAY, DAY);
+
+    assertThat(
+            DuplicateRule.compatible(
+                combined, new Publication("GH", combined.pdfHashes(), DAY, DAY)))
+        .isTrue();
+    assertThat(
+            DuplicateRule.compatible(combined, new Publication("gh", Set.of("다른 공고문"), DAY, DAY)))
+        .isFalse();
+    assertThat(
+            DuplicateRule.compatible(
+                combined, new Publication("gh", Set.of("49형·59형", "별도 첨부"), DAY, DAY)))
+        .isFalse();
+    assertThat(DuplicateRule.compatible(unknown, unknown)).isFalse();
+    Publication missing = new Publication("myhome", Set.of(), DAY, DAY);
+    assertThat(DuplicateRule.compatible(unknown, missing)).isFalse();
+    assertThat(DuplicateRule.needsReview(unknown, missing)).isTrue();
+  }
+
+  @Test
+  void 출처가_달라도_모집_대상과_주택형_원문을_모두_검사한다() {
+    var youth =
+        new Identity(
+            "LH", DAY, "예시 행복주택 청년 16A 예비입주자 모집", Set.of("47150"), Set.of("예시 행복주택"), "행복주택");
+    var senior =
+        new Identity(
+            "한국토지주택공사",
+            DAY,
+            "예시 행복주택 고령자 26A 예비입주자 모집",
+            Set.of("47150"),
+            Set.of("예시 행복주택"),
+            "행복주택");
+    assertThat(DuplicateRule.likelySame(youth, senior)).isFalse();
+
+    var a = new Publication("lh", Set.of("pdf"), DAY, DAY, Set.of("16a"), Set.of("청년"));
+    var b = new Publication("myhome", Set.of("pdf"), DAY, DAY, Set.of("26a"), Set.of("청년"));
+    var c = new Publication("myhome", Set.of("pdf"), DAY, DAY, Set.of("16a"), Set.of("고령자"));
+    var other = new Publication("myhome", Set.of("other"), DAY, DAY);
+    assertThat(DuplicateRule.compatible(a, b)).isFalse();
+    assertThat(DuplicateRule.compatible(a, c)).isFalse();
+    assertThat(DuplicateRule.compatible(a, other)).isFalse();
+    assertThat(DuplicateRule.needsReview(a, other)).isTrue();
+    assertThat(DuplicateRule.compatible(a, new Publication("myhome", a.pdfHashes(), DAY, DAY)))
+        .isTrue();
+  }
 
   @Test
   void 기관_공고일_제목_지역이_모두_같으면_같은_공고다() {

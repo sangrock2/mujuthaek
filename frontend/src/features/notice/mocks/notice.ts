@@ -45,7 +45,13 @@ export type NoticeUnit = MapPoint & {
   label?: string;
   siteName?: string;
   /** 가격 대상이 여럿이면 대상별 보증금·월세. depositWon은 준비할 돈 계산용 (실제 API에서만) */
-  prices?: { target: string; deposit: string; rent: string; depositWon?: number | null }[];
+  prices?: {
+    target: string;
+    deposit: string;
+    rent: string;
+    depositWon?: number | null;
+    eligible?: boolean;
+  }[];
   /** 모바일 지도 말풍선용 짧은 이름 */
   short?: string;
   addr?: string;
@@ -128,6 +134,7 @@ export type StandardNotice = NoticeBase & {
   kind: "standard";
   /** 호별 금액을 범위로 묶기 전의 가격표. 같은 주택형에도 대상별 임대 조건이 여러 개예요 */
   unitPrices?: {
+    supplyGroupId: string | null;
     houseType: string;
     targetGroups: string[];
     depositWon: number | null;

@@ -46,6 +46,8 @@ import kr.mujuthaek.api.notice.service.internal.NoticeStatusService;
 import kr.mujuthaek.api.notice.service.internal.PolicyDuplicateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -1534,6 +1536,49 @@ class NoticeIngestionIntegrationTest {
     assertThat(listed()).hasSize(2);
   }
 
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void 두_단지_모집과_그중_한_단지_모집은_공개_순서와_상관없이_다시_훑어도_합치지_않는다(boolean multipleFirst) {
+    ObjectNode multiple = fixture();
+    ObjectNode single = anotherOriginal("myhome");
+    ObjectNode payload = (ObjectNode) single.path("payload");
+    ObjectNode notice = (ObjectNode) payload.path("notice");
+    String title = "서리풀 청년아트타운 잔여세대 입주자 모집공고";
+    payload.put("title", title);
+    ((ObjectNode) notice.path("notice")).put("title", title);
+    ((ObjectNode) notice.path("sourceReferences").get(0)).put("sourceTitle", title);
+
+    // 두 건물 모두 첫 단지 소속으로 두어 여러 단지 중 한 곳만 겹치는 모집을 재현해요
+    JsonNode locations = notice.path("locations");
+    ((ObjectNode) locations.get(1))
+        .put("complexName", locations.get(0).path("complexName").asString());
+
+    assertSeparatePublications(
+        multipleFirst ? multiple : single, multipleFirst ? single : multiple);
+  }
+
+  @Test
+  void 같은_출처에서_제목과_단지가_같아도_원본_글과_PDF가_다르면_다시_훑어도_합치지_않는다() {
+    assertSeparatePublications(fixture(), anotherOriginal("shpdf"));
+  }
+
+  private void assertSeparatePublications(ObjectNode first, ObjectNode second) {
+    assertThat(ingestion.apply(body(first))).isEqualTo(IngestionOutcome.PUBLISHED);
+    clock.set("2026-10-19T10:00");
+    assertThat(ingestion.apply(body(second))).isEqualTo(IngestionOutcome.PUBLISHED);
+
+    List<UUID> ids = listed();
+    assertThat(ids).hasSize(2);
+    assertThat(outcomes()).doesNotContain("PUBLISHED:AUTO_MERGED");
+    assertThat(events.stream(NoticePublished.class).map(NoticePublished::noticeId))
+        .containsExactlyInAnyOrderElementsOf(ids);
+    assertThat(repository.findOpenIdentities()).hasSize(2);
+
+    assertThat(ingestion.mergeDuplicates()).isZero();
+    assertThat(listed()).containsExactlyInAnyOrderElementsOf(ids);
+    assertThat(events.stream(NoticeUpdated.class)).isEmpty();
+  }
+
   @Test
   void 정정을_다시_정정한_글도_원래_공고에_반영된다() {
     // 원공고 N → 정정 C1 → C1을 정정하는 C2: 줄기의 출처는 N이라 C2도 기준 출처의 새 버전이에요
@@ -1676,6 +1721,55 @@ class NoticeIngestionIntegrationTest {
               assertThat(e.changedFields()).contains("sources");
             });
     assertThat(ingestion.mergeDuplicates()).isZero(); // 다시 돌려도 더 합칠 공고 없음
+  }
+
+  @Test
+  void 숨긴_공고는_신규와_재검사_모두_합치지_않는다() {
+    ingestion.apply(body(fixture()));
+    UUID hidden = onlyNotice();
+    jdbc.sql("update notice.notices set hidden = true where id=:id").param("id", hidden).update();
+    ingestion.apply(body(samePostElsewhere(fixture())));
+    UUID visible =
+        jdbc.sql("select id from notice.notices where not hidden and merged_into is null")
+            .query(UUID.class)
+            .single();
+
+    assertThat(visible).isNotEqualTo(hidden);
+    assertThat(query.detail(visible).header().id()).isEqualTo(visible);
+    assertThat(ingestion.mergeDuplicates()).isZero();
+    assertThat(merges.tryMerge(visible, hidden)).isPresent();
+    assertThat(merges.tryMerge(hidden, visible)).isPresent();
+    assertThat(listed()).containsExactlyInAnyOrder(hidden, visible);
+    assertThat(repository.findOpenIdentities())
+        .extracting(NoticeRepository.Peer::noticeId)
+        .containsExactly(visible);
+  }
+
+  @Test
+  void 출처와_원문이_다르면_합치지_않고_검수_후보로_남긴다() {
+    assertSeparatePublications(fixture(), anotherOriginal("myhome"));
+    assertThat(merges.pendingCandidates()).hasSize(1);
+  }
+
+  @Test
+  void 버전이_그대로인_공고도_분리하면_누락됐던_위치만_복구한다() {
+    ingestion.apply(body(fixture()));
+    UUID kept = onlyNotice();
+    ingestion.apply(body(samePostElsewhere(fixture())));
+    UUID merged = mergedInto(kept);
+    events.clear();
+
+    ingestion.unmerge(merged);
+
+    assertThat(events.stream(NoticeLocationsChanged.class).map(NoticeLocationsChanged::noticeId))
+        .containsExactly(merged);
+    assertThat(events.stream(NoticePublished.class)).isEmpty();
+    assertThat(
+            jdbc.sql("select count(*) from area.notice_location_jobs where notice_id=:id")
+                .param("id", merged)
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
   }
 
   @Test
@@ -2192,6 +2286,23 @@ class NoticeIngestionIntegrationTest {
     ((ObjectNode) event.path("payload").path("notice").path("input")).put("rawPostId", id);
     ((ObjectNode) event.path("payload").path("notice").path("sourceReferences").get(0))
         .put("rawPostId", id);
+    return event;
+  }
+
+  private ObjectNode anotherOriginal(String sourceCode) {
+    ObjectNode event = samePostElsewhere(fixture());
+    ObjectNode payload = (ObjectNode) event.path("payload");
+    ObjectNode notice = (ObjectNode) payload.path("notice");
+    ObjectNode reference = (ObjectNode) notice.path("sourceReferences").get(0);
+    String url = "https://example.org/notices/311522";
+    payload.put("provider", sourceCode);
+    reference.put("sourceCode", sourceCode).put("sourceNoticeId", "311522").put("detailUrl", url);
+    for (JsonNode document : notice.path("documents")) {
+      if ("PDF".equals(document.path("kind").asString())) {
+        ((ObjectNode) document).put("sha256", "a".repeat(64)).put("originalUrl", url);
+      }
+    }
+
     return event;
   }
 

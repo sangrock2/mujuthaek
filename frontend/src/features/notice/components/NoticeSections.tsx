@@ -412,6 +412,11 @@ export function NoticeSections({
                         <tr key={`${t.code}-${i}`} className={cn(t.mine && "bg-brand-soft")}>
                           <td className={cn(td, "font-bold", t.mine && "rounded-l-[12px]")}>
                             {t.code}
+                            {t.checkTarget && (
+                              <span className="text-text-sub block text-[12px] font-normal">
+                                대상 확인 필요
+                              </span>
+                            )}
                           </td>
                           <td className={td}>{t.areaSqm === null ? "–" : `${t.areaSqm}㎡`}</td>
                           {hasTarget(h.types) && <td className={td}>{t.target ?? "–"}</td>}
@@ -451,6 +456,7 @@ export function NoticeSections({
                         hasTarget(h.types) && t.target,
                         t.offered !== null && `${t.offered}호`,
                         t.mine && "신청 가능",
+                        t.checkTarget && "대상 확인 필요",
                       ]
                         .filter(Boolean)
                         .join(" · ")}

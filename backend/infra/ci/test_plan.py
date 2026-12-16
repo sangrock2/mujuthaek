@@ -30,6 +30,11 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.selected([path]), expected)
 
+    def test_java_check_inputs_select_both_services(self):
+        self.assertEqual(self.selected(['backend/infra/ci/gradle_check.py']), {'api', 'notification', 'infra'})
+        self.assertEqual(self.selected(['.github/workflows/ci.yml']),
+                         {'api', 'notification', 'infra', 'workflows', 'dependencies'})
+
     def test_shared_inputs_and_dependencies(self):
         self.assertEqual(self.selected(['backend/libs/python-platform/src/logging.py']), {'platform', 'collector', 'extraction'})
         self.assertEqual(self.selected(['backend/libs/java-common/build.gradle.kts']), {'api', 'notification', 'e2e', 'dependencies'})

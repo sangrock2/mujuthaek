@@ -57,7 +57,7 @@ public class NoticeMergeService {
   /** from 공고를 into 공고에 합쳐요. 잘못된 요청이면 IllegalArgumentException (운영자 명령용). */
   @Transactional
   public void merge(UUID from, UUID into) {
-    tryMerge(from, into)
+    tryMerge(from, into, false, false)
         .ifPresent(
             reason -> {
               throw new IllegalArgumentException(reason);
@@ -76,6 +76,10 @@ public class NoticeMergeService {
   /** reprocess: 과거 공고 재처리 중 합침이면 true (NoticeUpdated에 실어 사용자 알림을 보내지 않게, 리뷰 2026-10-22). */
   @Transactional
   public Optional<String> tryMerge(UUID from, UUID into, boolean reprocess) {
+    return tryMerge(from, into, reprocess, true);
+  }
+
+  private Optional<String> tryMerge(UUID from, UUID into, boolean reprocess, boolean automatic) {
     if (from.equals(into)) {
       return Optional.of("같은 공고는 합칠 수 없어요");
     }
@@ -96,6 +100,14 @@ public class NoticeMergeService {
     if (source.mergedInto() != null || target.mergedInto() != null) {
       return Optional.of("이미 다른 공고에 합쳐진 공고예요");
     }
+    if (source.hidden() || target.hidden()) {
+      return Optional.of("숨긴 공고는 합칠 수 없어요");
+    }
+
+    if (automatic && (notices.markedNotSame(from, into) || notices.hasPreparations(from, into))) {
+      return Optional.of("분리 결정 또는 연결된 준비함을 확인해 주세요");
+    }
+
     if (!source.field().equals(target.field())) {
       return Optional.of("분야가 다른 공고는 합칠 수 없어요");
     }

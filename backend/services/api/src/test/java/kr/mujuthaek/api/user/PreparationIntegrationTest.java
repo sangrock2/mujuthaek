@@ -378,7 +378,16 @@ class PreparationIntegrationTest {
             .single();
     var second = service.create(user.userId(), secondNotice).preparation();
     service.addTask(user.userId(), first.id(), "원래 공고의 할 일", null, first.revision());
-    service.addTask(user.userId(), second.id(), "합쳐질 공고의 할 일", null, second.revision());
+    var completed =
+        service.document(
+            user.userId(),
+            second.id(),
+            second.documents().getFirst().source().path("id").asString(),
+            "DONE",
+            second.sourceRevision(),
+            second.revision());
+    service.addTask(user.userId(), second.id(), "합쳐질 공고의 할 일", null, completed.revision());
+    assertThat(merges.tryMerge(secondNotice, noticeId)).isPresent();
     merges.merge(secondNotice, noticeId);
     var list = service.list(user.userId(), null, null, 100);
     assertThat(list.items()).hasSize(1);
@@ -388,6 +397,20 @@ class PreparationIntegrationTest {
     assertThat(list.items().getFirst().reviewReasons()).contains("NOTICE_MERGED");
     assertThat(service.get(user.userId(), second.id()).id()).isEqualTo(first.id());
     assertThat(service.get(user.userId(), second.id()).noticeId()).isEqualTo(noticeId);
+
+    ingestion.unmerge(secondNotice);
+    var original = service.get(user.userId(), first.id());
+    var restored = service.get(user.userId(), second.id());
+    assertThat(original.tasks())
+        .extracting(PreparationService.TaskView::title)
+        .containsExactly("원래 공고의 할 일");
+    assertThat(restored.tasks())
+        .extracting(PreparationService.TaskView::title)
+        .containsExactly("합쳐질 공고의 할 일");
+    assertThat(restored.noticeId()).isEqualTo(secondNotice);
+    assertThat(restored.progress().done()).isEqualTo(1);
+    assertThat(original.progress().done()).isZero();
+    assertThat(service.list(user.userId(), null, null, 100).items()).hasSize(2);
   }
 
   @Test

@@ -3,6 +3,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { formatWon } from "@/features/notice/format";
+import { unitPriceKey } from "@/features/notice/unitPriceKey";
 import type { NoticeJudgment } from "@/features/notice/judgment";
 import { api } from "@/shared/lib/api/client";
 import { endpoints } from "@/shared/lib/api/endpoints";
@@ -59,7 +60,7 @@ export function useNoticeUnits(id: string, enabled: boolean) {
   };
 }
 
-/** 신청 가능 여부는 주택형별로, 준비할 돈은 해당 호의 보증금으로 확인해요 */
+/** 한 호에 여러 가격이 있으면 신청 가능한 대상의 요금만 준비금에 사용해요 */
 export function toUnit(
   u: ApiUnit,
   sites: NoticeSite[],
@@ -68,6 +69,22 @@ export function toUnit(
   const site = sites.find((s) => s.id === u.siteId);
   const type = u.houseType ?? "";
   const siteName = u.siteName ?? site?.name ?? undefined;
+  const prices = u.prices.length ? u.prices : [{ targets: [], depositWon: u.depositWon }];
+  const rows = prices.map((price) => {
+    const key = unitPriceKey({
+      supplyGroupId: u.id,
+      houseType: type,
+      targetGroups: price.targets,
+      depositWon: price.depositWon,
+    });
+
+    return judgment?.units.get(key);
+  });
+  const firstEligible = rows.findIndex((row) => row?.verdict === "ok");
+  const ok = firstEligible >= 0;
+  const price = u.prices[firstEligible] ?? u;
+  const excluded = rows.every((row) => row?.verdict === "no");
+
   return {
     id: u.id,
     name: [siteName, u.unitLabel].filter(Boolean).join(" ") || "공급 주택",
@@ -77,26 +94,24 @@ export function toUnit(
     type: type || "주택형 확인",
     area: u.exclusiveM2 === null ? "면적 확인" : `${u.exclusiveM2}㎡`,
     floor: u.floor ?? "층 확인",
-    deposit: u.depositWon === null ? "원문 확인" : formatWon(u.depositWon),
-    depositWon: u.depositWon,
-    rent: u.rentWon === null ? "월세 원문 확인" : `월 ${formatWon(u.rentWon)}`,
+    deposit: price.depositWon === null ? "원문 확인" : formatWon(price.depositWon),
+    depositWon: price.depositWon,
+    rent: price.rentWon === null ? "월세 원문 확인" : `월 ${formatWon(price.rentWon)}`,
     // 가격 대상이 둘 이상일 때만 (하나면 deposit·rent와 같아요)
     prices:
       u.prices.length > 1
-        ? u.prices.map((p) => ({
+        ? u.prices.map((p, i) => ({
             target: p.targets.join("·") || "모든 신청자",
+            eligible: rows[i]?.verdict === "ok",
             deposit: p.depositWon === null ? "원문 확인" : formatWon(p.depositWon),
             rent: p.rentWon === null ? "월세 원문 확인" : `월 ${formatWon(p.rentWon)}`,
             depositWon: p.depositWon,
           }))
         : undefined,
     station: "",
-    ok: Boolean(judgment?.mineTypes.includes(type)),
-    otherTarget: judgment ? "다른 대상" : "판정 전",
-    prep:
-      u.prices.length > 1 || u.depositWon === null
-        ? "확인 필요"
-        : (judgment?.prepByDeposit.get(u.depositWon) ?? "확인 필요"),
+    ok,
+    otherTarget: !judgment ? "판정 전" : excluded ? "다른 대상" : "대상 확인 필요",
+    prep: rows.length === 1 && rows[0]?.prep ? rows[0].prep : "확인 필요",
     siteId: u.siteId ?? undefined,
     lifeScore: site?.lifeScore,
     // 호마다 좌표가 없어서 그림 지도 위치는 쓰지 않아요 (단지 위치는 카카오맵으로)
