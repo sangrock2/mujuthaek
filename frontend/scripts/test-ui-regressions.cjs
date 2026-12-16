@@ -32,10 +32,10 @@ for (const ext of [".ts", ".tsx"]) {
 }
 
 const { defaultDevice } = require("../src/features/profile/defaults.ts");
-const { toApplicant } = require("../src/features/conditions/applicant.ts");
+const { toApplicant, availableCashWon } = require("../src/features/conditions/applicant.ts");
 const { migrateDevice } = require("../src/features/conditions/store.ts");
 const { birthProblem } = require("../src/features/profile/components/BirthField.tsx");
-const { formatWon } = require("../src/shared/lib/money.ts");
+const { formatWon, parseManWon } = require("../src/shared/lib/money.ts");
 const { browserApiOrigin, secureApiOrigin } = require("../src/shared/lib/api/origin.ts");
 assert.equal(browserApiOrigin(undefined, "https://api.example.com", true), "");
 assert.equal(browserApiOrigin("", "https://api.example.com", true), "");
@@ -82,6 +82,50 @@ const emptySession = {
   available: "",
   rankChecks: [],
 };
+for (const [input, won] of [
+  ["3,200.5", 32_005_000],
+  ["3200", 32_000_000],
+  [" 0.0001 ", 1],
+  ["999.9999", 9_999_999],
+  ["0", 0],
+]) {
+  assert.equal(parseManWon(input), won);
+  assert.equal(availableCashWon({ ...emptySession, available: input }), won);
+}
+for (const input of [
+  "",
+  " ",
+  "-100",
+  "1.2.3",
+  "1,23",
+  "1.",
+  "1.00001",
+  "3a5",
+  "1e3",
+  "9999999999999",
+]) {
+  assert.equal(parseManWon(input), null, input);
+}
+const moneyCriteria = {
+  year: 2026,
+  medianIncomeMonthlyWon: { 1: 3_000_000 },
+  assetCutsWon: [32_005_000],
+  carCutsWon: [32_004_999, 32_005_000],
+};
+const applicantWithAmount = (amount) =>
+  toApplicant(
+    { ...empty, householdSize: "1명" },
+    { ...emptySession, income: amount, asset: amount, car: amount },
+    moneyCriteria,
+  );
+const decimalApplicant = applicantWithAmount("3,200.5");
+assert.deepEqual(decimalApplicant.income.MEDIAN_INCOME, { gtPct: 80, lePct: 90, year: 2026 });
+assert.deepEqual(decimalApplicant.assets, { leWon: 32_005_000 });
+assert.deepEqual(decimalApplicant.car, { gtWon: 32_004_999, leWon: 32_005_000 });
+const invalidApplicant = applicantWithAmount("-100");
+for (const field of ["income", "assets", "car"]) {
+  assert.equal(invalidApplicant[field], undefined);
+}
 const withoutSize = JSON.parse(
   JSON.stringify(
     toApplicant(empty, emptySession, {

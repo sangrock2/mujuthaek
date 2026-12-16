@@ -124,6 +124,7 @@ export function useInterest(kind: InterestKind) {
     save: save.mutateAsync,
     saving: save.isPending,
     error: q.isError,
+    refresh: q.refetch,
     saveFailed: save.isError,
     remove: remove.mutateAsync,
   };

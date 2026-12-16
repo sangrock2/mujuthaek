@@ -163,6 +163,7 @@ export function MProfile() {
                   unit="만 원"
                   placeholder="4,500"
                   className="min-h-[54px]"
+                  disabled={form.assetUnknown}
                   {...form.sessionField("asset")}
                 />
               </label>

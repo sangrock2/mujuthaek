@@ -1,5 +1,6 @@
 import type { Criteria } from "@/features/eligibility/criteria";
 import type { DeviceConditions, SessionConditions } from "./types";
+import { parseManWon } from "@/shared/lib/money";
 
 /**
  * 판정 입력 (POST 본문의 applicant). 나이는 생년월일로 정확히 판정하도록 생년월일을 보내요 (서버는 저장하지 않아요).
@@ -72,15 +73,9 @@ const PCT_STEP = 10;
 /** 이보다 크면 "이 % 초과"로만 보내요 */
 const PCT_MAX = 300;
 
-/** "3,200" (만 원) → 원. 비었으면 null */
-const manWon = (v: string) => {
-  const digits = v.replace(/\D/g, "");
-  return digits ? Number(digits) * 10_000 : null;
-};
-
 /** 쓸 수 있는 돈 (원). 준비할 돈과 비교하는 데만 쓰고 서버로 보내지 않아요 */
 export function availableCashWon(session: SessionConditions | null) {
-  return session ? manWon(session.available) : null;
+  return session ? parseManWon(session.available) : null;
 }
 
 /**
@@ -183,7 +178,7 @@ export function toApplicant(
   a.rankChecks = rankChecks.length ? rankChecks : undefined;
   if (!criteria) return a;
 
-  const income = manWon(session.income);
+  const income = parseManWon(session.income);
   if (income !== null && size) {
     const monthly = income / 12;
     const bands: Applicant["income"] = {};
@@ -201,12 +196,12 @@ export function toApplicant(
       a.incomeYear = criteria.year;
     }
   }
-  const asset = session.assetUnknown ? null : manWon(session.asset);
+  const asset = session.assetUnknown ? null : parseManWon(session.asset);
   if (asset !== null && criteria.assetCutsWon.length) {
     a.assets = wonBand(asset, criteria.assetCutsWon);
   }
   // 차가 없으면 0원. 값을 넣지 않았으면 보내지 않아요(자동차가액 조건은 '확인 필요')
-  const car = session.noCar ? 0 : manWon(session.car ?? "");
+  const car = session.noCar ? 0 : parseManWon(session.car ?? "");
   if (car !== null && criteria.carCutsWon.length) {
     a.car = wonBand(car, criteria.carCutsWon);
   }

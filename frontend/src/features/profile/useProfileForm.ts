@@ -13,6 +13,7 @@ import type { DeviceConditions, SessionConditions } from "@/features/conditions/
 import { defaultDevice } from "./defaults";
 import { profileStepOf } from "@/features/conditions/needs";
 import { birthProblem } from "@/features/profile/components/BirthField";
+import { parseManWon } from "@/shared/lib/money";
 import { routes, safeNext } from "@/shared/lib/routes";
 import type { RankCriteria } from "@/features/profile/mocks/profile";
 import { useConditionsPreview } from "./preview";
@@ -62,6 +63,10 @@ const emptySession: SessionConditions = {
 type TextKey = "birth" | "homelessPeriod" | "bankbookPeriod" | "paymentCount";
 type SessionTextKey = "income" | "asset" | "car" | "available";
 
+function invalidAmount(value = "") {
+  return value.trim() !== "" && parseManWon(value) === null;
+}
+
 /** 조건 입력 3단계 상태 (PC/모바일 공통). 처음 값은 이 기기에 저장한 조건에서 가져와요 */
 export function useProfileForm() {
   const hasStoredConditions = useHasStoredConditions();
@@ -77,6 +82,7 @@ export function useProfileForm() {
   const [loaded, setLoaded] = useState(false);
   /** 생년월일이 맞지 않아 1단계에서 막혔는지 (그때부터 이유를 보여 줘요) */
   const [birthBlocked, setBirthBlocked] = useState(false);
+  const [checkAmounts, setCheckAmounts] = useState(false);
 
   // 저장소를 읽을 수 있게 되면 한 번만 이어서 채워요 (렌더 중 상태 맞추기)
   if (!loaded && stored.status === "ready") {
@@ -85,8 +91,19 @@ export function useProfileForm() {
     if (stored.session) setSess({ ...emptySession, ...stored.session });
   }
 
-  // 「지금 조건으로」: 입력 중인 조건으로 바로 세요 (목업은 단계별 예시)
-  const preview = useConditionsPreview(device, sess, loaded, data.previewByStep[step - 1]);
+  const invalid = {
+    income: invalidAmount(sess.income),
+    asset: !sess.assetUnknown && invalidAmount(sess.asset),
+    car: !sess.noCar && invalidAmount(sess.car),
+    available: invalidAmount(sess.available),
+  };
+  const invalidFinances = invalid.income || invalid.asset || invalid.car;
+  const preview = useConditionsPreview(
+    device,
+    sess,
+    loaded && !invalidFinances,
+    data.previewByStep[step - 1],
+  );
 
   const patch = (p: Partial<DeviceConditions>) => setDevice((d) => ({ ...d, ...p }));
   const patchSess = (p: Partial<SessionConditions>) => setSess((v) => ({ ...v, ...p }));
@@ -98,6 +115,7 @@ export function useProfileForm() {
   });
   const sessionField = (key: SessionTextKey) => ({
     value: sess[key] ?? "",
+    invalid: checkAmounts && invalid[key],
     onChange: (e: { target: { value: string } }) => patchSess({ [key]: e.target.value }),
   });
 
@@ -111,18 +129,26 @@ export function useProfileForm() {
     return ok;
   };
 
+  const goTo = (destination: number) => {
+    if (destination > 1 && !canLeaveStep1()) {
+      return;
+    }
+
+    if (destination === 3 && invalidFinances) {
+      setCheckAmounts(true);
+      setStep(2);
+      return;
+    }
+
+    setStep(destination);
+  };
+
   return {
     data,
     step,
-    goTo: (n: number) => {
-      if (n > 1 && !canLeaveStep1()) return;
-      setStep(n);
-    },
+    goTo,
     prev: () => setStep((s) => Math.max(1, s - 1)),
-    next: () => {
-      if (step === 1 && !canLeaveStep1()) return;
-      setStep((s) => Math.min(3, s + 1));
-    },
+    next: () => goTo(Math.min(3, step + 1)),
     birthBlocked,
     isLast: step === 3,
     preview,
@@ -168,7 +194,16 @@ export function useProfileForm() {
     },
     /** 확인하기: 저장하고 결과(홈, 또는 ?next로 받은 곳)로 */
     submit: () => {
-      if (!canLeaveStep1()) return;
+      if (!canLeaveStep1()) {
+        return;
+      }
+
+      if (invalidFinances || invalid.available) {
+        setCheckAmounts(true);
+        setStep(invalidFinances ? 2 : 3);
+        return;
+      }
+
       saveConditions({ ...device, selectionVersion: 2, needsReconfirmation: false }, sess);
       router.push(next);
     },

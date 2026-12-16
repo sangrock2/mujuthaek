@@ -1,4 +1,4 @@
-import { formatWon } from "@/shared/lib/money";
+import { formatWon, parseManWon } from "@/shared/lib/money";
 import { estimateRank, marryOptions } from "@/features/profile/useProfileForm";
 import type { Regions } from "@/shared/lib/regions";
 import type { RankCriteria } from "@/features/profile/mocks/profile";
@@ -16,11 +16,6 @@ export function ageOf(birth: string, today = new Date()) {
   if (today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d)) age -= 1;
   return age >= 0 && age < 130 ? age : null;
 }
-
-const won = (v: string) => {
-  const n = Number(v.replace(/\D/g, ""));
-  return v.trim() ? formatWon(n * 10_000) : null;
-};
 
 const marryLabel = (c: DeviceConditions) =>
   marryOptions.find((o) => o.key === c.marry)?.label ?? "미입력";
@@ -50,11 +45,13 @@ export function conditionChips(
 ) {
   const age = ageOf(c.birth);
   const rank = session ? estimateRank(criteria, session.rankChecks) : null;
+  const income = session ? parseManWon(session.income) : null;
+
   return [
     age !== null && `만 ${age}세`,
     searchChip(c, regions),
     place(c, regions),
-    session && won(session.income) && `연소득 ${won(session.income)}`,
+    income !== null && `연소득 ${formatWon(income)}`,
     marryLabel(c),
     ...c.statuses,
     rank && `${rank}순위`,

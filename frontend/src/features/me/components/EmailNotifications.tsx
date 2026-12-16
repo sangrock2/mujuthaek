@@ -139,10 +139,12 @@ export function EmailNotifications() {
   const [message, setMessage] = useState("");
   const [now, setNow] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [confirmation, setConfirmation] = useState<"edit" | "withdraw">("withdraw");
   const addressField = useRef<HTMLInputElement>(null);
   const addressId = useId();
   const codeId = useId();
-  const withdrawalTitleId = useId();
+  const confirmationTitleId = useId();
+  const confirmationDescriptionId = useId();
   const data = query.data;
   const address = data?.email ?? draftAddress ?? contactEmail ?? "";
   const verification = data?.verification;
@@ -192,8 +194,14 @@ export function EmailNotifications() {
       setDraft(null);
       setDraftAddress(action === "edit" ? "" : null);
       setCode("");
-      if (action === "edit") addressField.current?.focus();
-      if (action === "withdraw") dialog.current?.close();
+      if (action === "edit" || action === "withdraw") {
+        dialog.current?.close();
+      }
+
+      if (action === "edit") {
+        addressField.current?.focus();
+      }
+
       setMessage(
         {
           request: "인증번호를 보냈어요.",
@@ -205,7 +213,10 @@ export function EmailNotifications() {
       );
     },
     onError: (error, action) => {
-      if (action === "withdraw") dialog.current?.close();
+      if (action === "withdraw" || action === "edit") {
+        dialog.current?.close();
+      }
+
       setMessage(emailError(error, action));
       if (action === "request" || action === "verify")
         void client.invalidateQueries({ queryKey: key });
@@ -213,6 +224,16 @@ export function EmailNotifications() {
   });
   const busy = mutation.isPending;
   const hasPreference = options.some(([name]) => preferences[name]);
+
+  function confirmChange(action: "edit" | "withdraw") {
+    if (action === "edit" && !data?.verified) {
+      mutation.mutate("edit");
+      return;
+    }
+
+    setConfirmation(action);
+    dialog.current?.showModal();
+  }
 
   function submitAddress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -282,7 +303,7 @@ export function EmailNotifications() {
                   className={secondary}
                   disabled={busy}
                   aria-label="이메일 수정하기"
-                  onClick={() => mutation.mutate("edit")}
+                  onClick={() => confirmChange("edit")}
                 >
                   수정하기
                 </button>
@@ -407,7 +428,7 @@ export function EmailNotifications() {
                 type="button"
                 className={cn(button, "text-text-sub underline-offset-4 hover:underline")}
                 disabled={busy}
-                onClick={() => dialog.current?.showModal()}
+                onClick={() => confirmChange("withdraw")}
               >
                 동의 철회
               </button>
@@ -442,17 +463,20 @@ export function EmailNotifications() {
 
       <dialog
         ref={dialog}
-        aria-labelledby={withdrawalTitleId}
+        aria-labelledby={confirmationTitleId}
+        aria-describedby={confirmationDescriptionId}
         className="bg-surface text-text rounded-card border-line backdrop:bg-text/40 fixed inset-0 m-auto w-[calc(100%_-_32px)] max-w-[400px] border p-[20px]"
         onCancel={(event) => {
           if (busy) event.preventDefault();
         }}
       >
-        <h3 id={withdrawalTitleId} className="text-[18px] font-extrabold">
-          이메일 알림 동의를 철회할까요?
+        <h3 id={confirmationTitleId} className="text-[18px] font-extrabold">
+          {confirmation === "edit" ? "알림 이메일을 수정할까요?" : "이메일 알림 동의를 철회할까요?"}
         </h3>
-        <p className="text-text-sub my-[12px] text-[14px]">
-          이메일 알림 동의가 철회되고 알림 발송이 중단돼요.
+        <p id={confirmationDescriptionId} className="text-text-sub my-[12px] text-[14px]">
+          {confirmation === "edit"
+            ? "수정하면 기존 주소의 인증과 알림 수신 동의가 즉시 해제돼요. 새 주소를 인증할 때까지 이메일 알림이 중단돼요."
+            : "이메일 알림 동의가 철회되고 알림 발송이 중단돼요."}
         </p>
         <div className="flex flex-wrap justify-end gap-[8px]">
           <button
@@ -467,9 +491,9 @@ export function EmailNotifications() {
             type="button"
             className={cn(button, "text-danger-text border-line border")}
             disabled={busy}
-            onClick={() => mutation.mutate("withdraw")}
+            onClick={() => mutation.mutate(confirmation)}
           >
-            동의 철회하기
+            {confirmation === "edit" ? "알림 중단 후 수정" : "동의 철회하기"}
           </button>
         </div>
       </dialog>
