@@ -83,6 +83,30 @@ def test_correction_listed_before_its_original_is_linked(client, store, file_sto
     assert event["payload"]["supersedesPostId"] == str(original.id)
 
 
+def test_late_parent_republishes_unchanged_correction_once_after_retry(client, store, file_store, settings, monkeypatch):
+    rows = [
+        ("11", "[정정공고]김제하동 국민임대주택 모집공고", date(2026, 10, 5)),
+        ("10", "김제하동 국민임대주택 모집공고", date(2026, 10, 1)),
+    ]
+    pages(client, rows)
+    run(FakeSource(rows[:1]), client, store, file_store, settings, monkeypatch)
+    correction = store.by_key("11")
+    assert store.events[0]["payload"]["supersedesPostId"] is None
+
+    # 원공고를 발견한 뒤에도 상세 조회가 실패하면 연결만 따로 확정하면 안 돼요.
+    client.pages["https://a.kr/view?id=11"] = "BROKEN"
+    run(FakeSource(rows), client, store, file_store, settings, monkeypatch, recheck=True)
+    assert correction.parent_post_id is None and correction.latest_version == 1
+    client.pages["https://a.kr/view?id=11"] = "본문"
+    run(FakeSource(rows), client, store, file_store, settings, monkeypatch, recheck=True)
+    original = store.by_key("10")
+    assert correction.parent_post_id == original.id
+    assert run(FakeSource(rows), client, store, file_store, settings, monkeypatch, recheck=True).new_count == 0
+    versions = [v for v in store.versions if v.post.id == correction.id]
+    assert versions[0].content_hash == versions[1].content_hash
+    assert [(v.version, v.event["payload"]["supersedesPostId"]) for v in versions] == [(1, None), (2, str(original.id))]
+
+
 def test_correction_links_to_the_round_before_it_not_a_later_one(client, store, file_store, settings, monkeypatch):
     """매달 같은 이름으로 올라오는 공고: 정정공고는 자기보다 먼저 올라온 회차에 연결돼요 (LH 김제하동 국민임대 같은 경우)."""
     rows = [

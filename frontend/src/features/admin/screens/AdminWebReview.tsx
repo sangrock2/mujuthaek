@@ -13,6 +13,7 @@ import {
   useReviewQueue,
 } from "@/features/admin/queries";
 import { MOCK_TRACE_REVIEW_ID, traceJobOf } from "@/features/admin/trace";
+import { ApiError } from "@/shared/lib/api/client";
 import { cn } from "@/shared/lib/cn";
 import { safeExternalUrl } from "@/shared/lib/safeUrl";
 import { routes } from "@/shared/lib/routes";
@@ -162,7 +163,8 @@ export function AdminWebReview() {
     (member ? { ...row, id: member.id, title: member.title, version: member.version } : row);
   /** 상세(승인·반려에 쓰는 칸 정보)를 받기 전에는 처리하지 않아요 */
   const ready = USE_MOCKS || !!detail.data;
-  const curEdits = edits[cur.id] ?? {};
+  const editKey = cur.reviewedResult?.resultId ?? cur.id;
+  const curEdits = edits[editKey] ?? {};
   const edited = Object.keys(curEdits).length > 0;
   const pending = Math.max(0, queue.total - (items.length - shown.length));
   const meta = reviewMeta.get(cur.id);
@@ -201,7 +203,7 @@ export function AdminWebReview() {
         ? { checked: true as const, status: await checkNoticeApproval(cur.id) }
         : USE_MOCKS
           ? undefined
-          : await decideReview(cur.id, kind === "ok", curEdits, rejectReason);
+          : await decideReview(cur.id, kind === "ok", curEdits, rejectReason, cur.reviewedResult);
       if (result?.checked) {
         const pendingConfirmed = checkOnly && result.status === "PENDING";
         const approved = result.status === "APPROVED";
@@ -250,6 +252,14 @@ export function AdminWebReview() {
           });
       });
     } catch (e) {
+      if (meta?.kind === "benefit" && e instanceof ApiError && e.status === 409) {
+        setRejectReason(null);
+        setError("혜택 검수 결과가 변경됐어요. 최신 내용을 다시 확인해 주세요.");
+        await detail.refetch();
+        queue.reload();
+        return;
+      }
+
       setError(`처리하지 못했어요 · ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setBusy(false);
@@ -535,7 +545,7 @@ export function AdminWebReview() {
                             onChange={(e) =>
                               setEdits({
                                 ...edits,
-                                [cur.id]: { ...curEdits, [f.label]: e.target.value },
+                                [editKey]: { ...curEdits, [f.label]: e.target.value },
                               })
                             }
                             className={cn(

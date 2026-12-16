@@ -26,10 +26,10 @@
 혜택(주거·이주 정책) 검수 (2026-10-25): 확인 필요(needsReview) 정제 결과와 정책 제보로 다시 연 결과. 결과는 이미 발행돼 있고
 (policy.extracted, quality.needsReview=true), 처리하면 고친 결과를 reprocess=true(알림 없음)로 다시 발행합니다.
   GET  /benefit-reviews?status=PENDING          목록 (PENDING·APPROVED·REJECTED·SUPERSEDED) · &reported=true·false · &afterAt=&afterId= 이어 받기(hasMore)
-  GET  /benefit-reviews/{reviewId}              상세 (payload: 정제 결과, source: 받은 원본 payload)
-  POST /benefit-reviews/{reviewId}/approve      승인 → 확인 필요를 풀어 다시 발행. 본문(선택): {"edits": [{"path": "/conditions/0/value", "value": …}],
-                                                "note": "메모", "reviewer": "검수자"}. 원본·버전·출처·품질 칸은 못 바꿉니다
-  POST /benefit-reviews/{reviewId}/reject       반려 → relevant=false(서비스에 안 보임)로 다시 발행. 본문(선택): {"note", "reviewer"}
+  GET  /benefit-reviews/{reviewId}              상세 (payload: 정제 결과, source: 받은 원본 payload, resultId: 결과 ID, rawVersion: 수집 버전)
+  POST /benefit-reviews/{reviewId}/approve      승인 → 확인 필요를 풀어 다시 발행. 본문에 상세의 resultId와 rawVersion 필수. 변경됐으면 409.
+                                                edits, note, reviewer는 선택. 원본·버전·출처·품질 칸은 못 바꿉니다
+  POST /benefit-reviews/{reviewId}/reject       반려 → relevant=false로 다시 발행. resultId와 rawVersion 필수. note, reviewer는 선택.
   POST /benefit-reviews/reopen                  정책 제보로 그 정책의 가장 새 결과를 검수 대기로 다시 열기 {"rawPolicyId", "reviewer", "note"}
   GET  /benefits/{rawPolicyId}                  그 정책의 가장 새 결과 요약(제보 받을 정책이 있는지 볼 때)
 
@@ -450,6 +450,8 @@ class ReviewService:
                 return 404, {"error": "혜택 검수 항목이 없습니다."}
             if item["reviewStatus"] != "PENDING":
                 return 409, {"error": f"이미 {item['reviewStatus']} 처리된 항목입니다."}
+            if body.get("resultId") != item["resultId"] or type(body.get("rawVersion")) is not int or body["rawVersion"] != item["rawVersion"]:
+                return 409, {"error": "검수 중 혜택 정보가 변경됐습니다. 최신 결과를 다시 확인해 주세요."}
             payload = copy.deepcopy(item["payload"])
             edits = None
             if decision == "APPROVED" and body.get("edits") is not None:
@@ -476,7 +478,7 @@ class ReviewService:
             if errors:
                 return 422, {"error": "발행할 이벤트가 계약과 맞지 않습니다.", "details": errors[:20]}
             try:
-                store.decide_benefit(review_id, decision, event, body.get("note"), body.get("reviewer"), edits)
+                store.decide_benefit(review_id, decision, event, body.get("note"), body.get("reviewer"), edits, expected_result_id=item["resultId"])
             except LookupError as error:
                 return 409, {"error": str(error)}
         log.info("혜택 검수 처리", extra={"reviewId": review_id, "decision": decision, "eventId": event["eventId"]})

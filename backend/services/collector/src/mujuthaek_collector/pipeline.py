@@ -302,13 +302,15 @@ def process_safely(ctx: Context, post: PostRow) -> None:
 def process_post(ctx: Context, post: PostRow) -> bool:
     """상세 → 첨부 → 추출 → 버전 비교 → 저장·이벤트. 새 버전을 저장했으면 True."""
     source, client = ctx.source, ctx.client
+    parent_linked = False
     if post.kind == cls.CORRECTION and post.parent_post_id is None:
         # 목록은 최신 글이 먼저라, 같은 회차에 처음 본 원래 공고는 정정공고보다 늦게 등록돼요 (ih 검암역 푸르지오, 2026-10-21).
         # 상세는 목록 등록이 끝난 뒤에 열어서 이때는 원래 공고가 DB에 있어요
         parent = find_correction_parent(ctx.store, source.code, post.title, post.posted_on)
         if parent is not None and parent.id != post.id:
-            ctx.store.set_parent(post.id, parent.id)
-            post.parent_post_id = parent.id
+            # 본문이 같아도 정정 관계가 새로 생기면 추출기가 다시 받아야 해요. 연결은 버전·이벤트와 함께 저장해요.
+            post = dataclasses.replace(post, parent_post_id=parent.id)
+            parent_linked = True
     item = ListItem.from_json(post.list_item)
     if ctx.settings.active_only and recruitment.is_closed(post.list_status, post.deadline_on, ctx.today):
         ctx.store.mark_scope_skipped(post.id)
@@ -393,7 +395,7 @@ def process_post(ctx: Context, post: PostRow) -> bool:
     body = detail.body_text
     new_hash = content_hash(body, [f.file_hash for f, _ in saved])
     latest = ctx.store.latest_hash(post.id)
-    if latest and latest[1] == new_hash:
+    if latest and latest[1] == new_hash and not parent_linked:
         ctx.store.mark_done(post.id)  # 바뀐 게 없음 (새벽 정정 확인에서 대부분 여기로)
         return False
     version = (latest[0] if latest else 0) + 1

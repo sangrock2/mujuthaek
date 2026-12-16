@@ -120,6 +120,7 @@ const BENEFIT_SOURCE: Record<string, string> = {
 };
 type BenefitReviewDetail = {
   id: string;
+  resultId: string;
   /** 목록에서 붙여요(상세 응답에는 없음) */
   sourceCode?: string | null;
   rawVersion: number;
@@ -465,6 +466,7 @@ function benefitItem(d: BenefitReviewDetail): ReviewItem {
   reviewMeta.set(`b:${d.id}`, { kind: "benefit", id: d.id, fields, detailUrl: r.source.detailUrl });
   return {
     id: `b:${d.id}`,
+    reviewedResult: { resultId: d.resultId, rawVersion: d.rawVersion },
     reason: d.reasons.includes("REPORTED") ? "must" : "low",
     kind: `혜택 정책 · ${BENEFIT_SOURCE[d.sourceCode ?? ""] ?? d.sourceCode ?? "정책"}`,
     title: r.source.title,
@@ -621,10 +623,16 @@ export async function decideReview(
   approve: boolean,
   edits: Record<string, string>,
   rejectReason: string | null,
+  reviewedResult?: ReviewItem["reviewedResult"],
 ) {
   const meta = reviewMeta.get(itemId);
   if (!meta) throw new Error("검수 항목 정보가 없어요. 새로고침해 주세요");
   const body: Record<string, unknown> = {};
+  if (meta.kind === "benefit") {
+    body.resultId = reviewedResult?.resultId;
+    body.rawVersion = reviewedResult?.rawVersion;
+  }
+
   if (approve) {
     const list = Object.entries(edits).flatMap(([label, text]) => {
       const f = meta.fields[label];

@@ -271,11 +271,17 @@ public class ExtractionReviewClient {
       String action,
       String note,
       String reviewer,
-      List<Map<String, Object>> edits) {
+      List<Map<String, Object>> edits,
+      String resultId,
+      Integer rawVersion) {
     Map<String, Object> body = body(note, reviewer);
+    body.put("resultId", resultId);
+    body.put("rawVersion", rawVersion);
+
     if (edits != null && !edits.isEmpty()) {
       body.put("edits", edits);
     }
+
     return call(
         () ->
             http.post()

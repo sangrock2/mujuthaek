@@ -99,6 +99,7 @@ export type SourcePartKind = "ok" | "low" | "plain";
 
 export type ReviewItem = {
   id: string;
+  reviewedResult?: { resultId: string; rawVersion: number };
   noticeGroupId?: string;
   reviewMembers?: { id: string; title: string; sourceKind: string | null; version: string }[];
   reason: ReviewReason;

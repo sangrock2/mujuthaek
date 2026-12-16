@@ -52,6 +52,7 @@ public class AdminBenefitReviewService {
     return new AdminBenefitReviewDetailResponse(
         text(body.path("reviewId")),
         text(body.path("rawPolicyId")),
+        text(body.path("resultId")),
         body.path("rawVersion").asInt(),
         text(body.path("reviewStatus")),
         strings(body.path("reasons")),
@@ -84,7 +85,7 @@ public class AdminBenefitReviewService {
         edits.add(one);
       }
     }
-    JsonNode decision = client.benefitDecide(id, "approve", note(request, false), reviewer, edits);
+    JsonNode decision = decide(id, "approve", request, reviewer, edits);
     countsCache.clear();
     return new AdminReviewDecisionResponse(
         id, "APPROVED", decision == null ? null : text(decision.path("eventId")));
@@ -93,10 +94,26 @@ public class AdminBenefitReviewService {
   /** 반려: 서비스에 안 보이게 다시 내보내요. 사유가 있으면 메모 앞에 붙여 정제 결과의 relevanceReason에 남아요. */
   public AdminReviewDecisionResponse reject(
       String id, AdminReviewDecisionRequest request, String reviewer) {
-    JsonNode decision = client.benefitDecide(id, "reject", note(request, true), reviewer, null);
+    JsonNode decision = decide(id, "reject", request, reviewer, null);
     countsCache.clear();
     return new AdminReviewDecisionResponse(
         id, "REJECTED", decision == null ? null : text(decision.path("eventId")));
+  }
+
+  private JsonNode decide(
+      String id,
+      String action,
+      AdminReviewDecisionRequest request,
+      String reviewer,
+      List<Map<String, Object>> edits) {
+    return client.benefitDecide(
+        id,
+        action,
+        note(request, "reject".equals(action)),
+        reviewer,
+        edits,
+        request == null ? null : request.resultId(),
+        request == null ? null : request.rawVersion());
   }
 
   private static String note(AdminReviewDecisionRequest request, boolean withReason) {
