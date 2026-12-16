@@ -1,5 +1,16 @@
 # 운영 비용과 인증 점검
 
+## 공고 데이터 정합성 확인
+
+운영 호스트에서 이 폴더의 `python3 data_integrity.py`를 실행한다. 컨테이너 이름이 다르면 `--container 이름`을 지정한다. Docker 접근 권한이 필요하다. 각 조회는 읽기 전용이며 SQL 제한 시간은 20초다. 모델 호출이나 정정, 재발행을 하지 않는다.
+
+- 종료 코드 0은 검사 대상이 있고 이상 후보가 없다는 뜻이다. 1은 검토할 항목이 있음을 뜻한다. 2는 대상 부재 또는 조회 오류다. 원문과 사용자 정보는 출력하지 않으며 항목별 표본 ID는 10개로 제한한다.
+- `invalid_merge`, `merge_document_review`는 병합 연결과 원문 PDF를 비교한다. 대표 공고의 정상 정정으로도 PDF가 달라질 수 있으므로 원본을 대조한 뒤 판단한다.
+- `missing_version`, `missing_source`, `unlinked_source`, `correction_parent`는 공개 버전과 수집 원문 연결을 확인한다. `published_deadline`, `agency_deadline_review`, `closure_status`는 복수 접수 기간과 기관 조기 마감을 고려한다. 수집 마감일은 현재 원문 버전이 일치할 때만 비교한다.
+- `missing_location`과 `failed_location`은 주소가 있는데 작업과 결과가 모두 없는 경우와 재시도 소진을 구분한다. 보류한 위치와 처리 중인 작업을 누락으로 세지 않는다.
+- `approval_not_applied`와 `decided_hold`는 검수 결정 후 15분이 지난 주거·사업공간 공고의 승인 이벤트와 종결되지 않은 보류본을 확인한다. 이 두 항목과 `correction_parent`의 표본은 추출 작업 ID다. 나머지는 공개 공고 ID다.
+- 세 DB는 시점이 다른 읽기 전용 조회로 대조한다. 수집·심사 중 변동이 생길 수 있으므로 조치 전에는 해당 ID의 최신 버전과 원문을 확인한다. 주택형별 자격과 준비금은 사용자 정보를 조회하지 않고 정해진 예시를 사용하는 API·화면 회귀 테스트에서 검증한다.
+
 `Operations monitor`는 main의 GitHub Actions에서 매일 09:15 KST에 실행됩니다. 예약 실행은 GitHub 상황에 따라 늦어질 수 있습니다. Actions에서 수동 실행할 때 `send_report`를 선택하면 전체 결과를 소유자 이메일로 보내고 Slack에는 경고 요약만 보냅니다.
 
 - AWS 월 예산: 비공개 설정에 지정한 크레딧 차감 전 기준. 기존 AWS Budgets의 실제 비용 50%·80%·100%, 예상 비용 100% 알림을 유지합니다. 기존 예산 이름의 문자열은 과거 식별자일 수 있으며 실제 한도는 AWS 설정으로 확인합니다.
