@@ -1121,8 +1121,7 @@ def test_extraction_stats_separate_missing_usage_and_historical_reservations(sto
         (0.03, None, None),
     ]:
         store.conn.execute(
-            "insert into extraction_spend(id,run_id,job_id,model,reserved_usd,cost_usd,settlement_kind) "
-            "values (%s,%s,%s,'test',%s,%s,%s)",
+            "insert into extraction_spend(id,run_id,job_id,model,reserved_usd,cost_usd,settlement_kind) values (%s,%s,%s,'test',%s,%s,%s)",
             (uuid.uuid4(), uuid.uuid4(), failed, reserved, settled, kind),
         )
     stats = store.extraction_stats(7)

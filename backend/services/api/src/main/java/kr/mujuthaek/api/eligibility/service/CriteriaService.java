@@ -95,6 +95,17 @@ public class CriteriaService {
     return monthlyIncome(kind, year, LocalDate.now(clock.withZone(SEOUL)));
   }
 
+  // 공고가 지정한 연도와 표만 조회하고, 다음 해는 이미 고시된 값만 사용해요
+  Long incomeForReference(String kind, int year, int householdSize) {
+    LocalDate today = LocalDate.now(clock.withZone(SEOUL));
+    Map<String, Long> table =
+        year > today.getYear()
+            ? store.baseIncome(List.of(kind), year)
+            : monthlyIncome(kind, year, today);
+
+    return monthlyWon(kind, table, householdSize);
+  }
+
   private int currentYear(LocalDate today) {
     // 작년 관리자 입력이 올해의 고시값을 가리지 않도록 두 표를 함께 비교해요
     return java.util.stream.Stream.of(
@@ -154,19 +165,24 @@ public class CriteriaService {
             cache.computeIfAbsent(
                 "URBAN_WORKER_INCOME" + year, k -> monthlyIncome("URBAN_WORKER_INCOME", year));
       }
-      Long exact = table.get(String.valueOf(householdSize));
-      int last = "MEDIAN_INCOME".equals(kind) ? 7 : 8;
 
-      if (exact != null || householdSize <= last || !table.containsKey(String.valueOf(last))) {
-        return exact;
-      }
-
-      Map<Integer, Long> bySize = new LinkedHashMap<>();
-      table.forEach((key, value) -> bySize.put(Integer.valueOf(key), value));
-      var amount = BaseValues.byHouseholdSize(bySize, householdSize);
-
-      return amount.isPresent() ? amount.getAsLong() : null;
+      return monthlyWon(kind, table, householdSize);
     };
+  }
+
+  private static Long monthlyWon(String kind, Map<String, Long> table, int householdSize) {
+    Long exact = table.get(String.valueOf(householdSize));
+    int last = "MEDIAN_INCOME".equals(kind) ? 7 : 8;
+
+    if (exact != null || householdSize <= last || !table.containsKey(String.valueOf(last))) {
+      return exact;
+    }
+
+    Map<Integer, Long> bySize = new LinkedHashMap<>();
+    table.forEach((key, value) -> bySize.put(Integer.valueOf(key), value));
+    var amount = BaseValues.byHouseholdSize(bySize, householdSize);
+
+    return amount.isPresent() ? amount.getAsLong() : null;
   }
 
   private static Map<String, Long> monthly(JsonNode data) {

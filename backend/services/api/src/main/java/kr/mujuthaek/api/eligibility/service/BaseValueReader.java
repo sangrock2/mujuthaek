@@ -22,7 +22,11 @@ class BaseValueReader implements BaseValues {
   @Override
   public OptionalLong find(BaseValueKind kind, int year, String program, int householdSize) {
     if (kind.byHouseholdSize()) {
-      Long monthly = criteria.benchmarks().monthlyWon(kind.name(), year, householdSize);
+      if (!"".equals(program)) {
+        return OptionalLong.empty();
+      }
+
+      Long monthly = criteria.incomeForReference(kind.name(), year, householdSize);
 
       return monthly == null ? OptionalLong.empty() : OptionalLong.of(monthly);
     }
