@@ -141,6 +141,21 @@ public final class NoticeDetailMapper {
         schedules(JsonNodeFactory.instance.objectNode().set("schedules", schedules), today));
   }
 
+  // 상세와 준비함에서 같은 접수 일정을 제외하고 같은 기관 안내를 노출한다
+  public static List<FollowUp> withSourceClosure(
+      JsonNode payload, LocalDate closedOn, String closureUrl, List<FollowUp> followUps) {
+    if (closedOn == null) {
+      return followUps;
+    }
+
+    excludeCancelledApplications(payload, closedOn);
+    List<FollowUp> related = new ArrayList<>();
+    related.add(new FollowUp("기관 조기 마감 안내", closureUrl, closedOn, List.of()));
+    related.addAll(followUps);
+
+    return List.copyOf(related);
+  }
+
   public static void excludeCancelledApplications(JsonNode payload, LocalDate closedOn) {
     if (!(payload.path("notice").path("schedules")
         instanceof tools.jackson.databind.node.ArrayNode schedules)) {
@@ -718,10 +733,11 @@ public final class NoticeDetailMapper {
       Map<String, PriceTier> tiers = new LinkedHashMap<>();
       collectPrices(detail, at, g, tiers);
       List<NoticeUnitResponse.Price> prices = new ArrayList<>();
+      List<String> groupTargets = strings(g.path("scope").path("targetGroups"));
       for (PriceTier t : tiers.values()) {
         prices.add(
             new NoticeUnitResponse.Price(
-                t.targets,
+                t.targets.isEmpty() ? groupTargets : t.targets,
                 t.depositHeld ? null : amount(t.deposit),
                 t.rentHeld ? null : amount(t.rent)));
       }

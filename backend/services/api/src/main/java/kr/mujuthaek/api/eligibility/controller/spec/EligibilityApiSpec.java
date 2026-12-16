@@ -37,6 +37,7 @@ public interface EligibilityApiSpec {
       summary = "공고 자격 판정",
       description =
           "공고의 판정 틀로 공급 대상별 결과와 조건별 근거, 주택형별 준비할 돈을 줘요. "
+              + "주택형은 supplyGroupId와 targetGroups로 구분해요. 대상을 확인할 수 없는 행은 NEEDS_INPUT이고 eligible은 false예요. "
               + "overall은 ELIGIBLE(지원 가능) · NEEDS_INPUT(확인 필요) · INELIGIBLE(지원 불가)이고, "
               + "대상 중 하나라도 지원 가능이면 지원 가능, 아니면 확인 필요가 있으면 확인 필요예요. "
               + "판정 틀이 아직 없거나 자격 조건을 다 읽지 못한 공고는 확인 필요이고 reason에 이유를 줘요. "

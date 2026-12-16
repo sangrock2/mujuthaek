@@ -13,15 +13,21 @@ import java.util.List;
 import java.util.UUID;
 import kr.mujuthaek.api.eligibility.repository.CriteriaStore;
 import kr.mujuthaek.api.eligibility.repository.LoanProductStore;
+import kr.mujuthaek.api.eligibility.rule.ApplicantBuilder;
+import kr.mujuthaek.api.eligibility.rule.Judgment;
+import kr.mujuthaek.api.eligibility.rule.Overall;
 import kr.mujuthaek.api.eligibility.service.CriteriaService;
+import kr.mujuthaek.api.eligibility.service.JudgingFrames.Frame;
 import kr.mujuthaek.api.eligibility.service.NoticeEvaluationService;
 import kr.mujuthaek.api.eligibility.service.NoticeSearchService;
 import kr.mujuthaek.api.eligibility.service.PrepareCostService;
 import kr.mujuthaek.api.notice.NoticeApiFixture;
 import kr.mujuthaek.api.notice.NoticeFixtures;
+import kr.mujuthaek.api.notice.service.NoticeQueryService.UnitPrice;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class NoticeSearchApiTest {
@@ -70,6 +76,99 @@ class NoticeSearchApiTest {
                       "minAge":%d,"maxAge":%d}]}],"notes":[]}"""
                       .formatted(min, max)));
         });
+  }
+
+  private UUID pricedNotice(String secondTarget) {
+    return f.notice(
+        p -> {
+          schedule(p, "2026-10-01", "2026-10-30");
+          NoticeFixtures.judgment(
+              p,
+              NoticeFixtures.JSON.readTree(
+                  """
+            {"schema":"housing-judgment.v1","rawPostId":"x","rawVersion":1,"referenceDate":"2026-10-01",
+             "common":[],"groups":[
+               {"id":"student","name":"대학생","criteria":[
+                 {"kind":"AGE","id":"student-age","quote":null,"page":null,"inReview":false,"reviewReason":null,"minAge":19,"maxAge":24}]},
+               {"id":"youth","name":"청년","criteria":[
+                 {"kind":"AGE","id":"youth-age","quote":null,"page":null,"inReview":false,"reviewReason":null,"minAge":25,"maxAge":39}]}
+             ],"notes":[]}
+            """));
+          var prices = (ArrayNode) p.path("notice").path("supplyGroups").path(0).path("prices");
+
+          for (var original : prices.valueStream().toList()) {
+            ((ArrayNode) original.path("scope").path("targetGroups")).add("대학생");
+            var other = (ObjectNode) original.deepCopy();
+            other.put("id", "second-" + original.path("id").asString());
+            ((ObjectNode) other.path("scope")).putArray("targetGroups").add(secondTarget);
+
+            if ("DEPOSIT".equals(other.path("kind").asString())) {
+              other.put("amountKrw", 3000000);
+              other.put("sourceAmount", "3000000");
+            }
+
+            prices.add(other);
+          }
+        });
+  }
+
+  @Test
+  void sameHouseTypeOnlyUsesTheEligiblePriceForSearchAndDetail() throws Exception {
+    UUID id = pricedNotice("청년");
+    var applicant = new ApplicantBuilder().birthMonth(1997, 3).build();
+    var result = evaluations.evaluate(id, applicant);
+
+    assertThat(result.overall()).isEqualTo(Overall.ELIGIBLE);
+    assertThat(result.unitTypes()).hasSize(2);
+    assertThat(result.unitTypes().getFirst().eligible()).isFalse();
+    assertThat(result.unitTypes().getFirst().overall()).isEqualTo(Overall.INELIGIBLE);
+    assertThat(result.unitTypes().getLast().supplyGroupId()).isEqualTo("unit-201");
+    assertThat(result.unitTypes().getLast().targetGroups()).containsExactly("청년");
+    assertThat(result.unitTypes().getLast().eligible()).isTrue();
+
+    mvc.perform(
+            post("/api/v1/notices/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].prepareCostWon").value(3000000));
+  }
+
+  @Test
+  void youthEligibilityDoesNotProveASeparateIncomeTier() throws Exception {
+    UUID id = pricedNotice("소득 없는 청년");
+    var applicant = new ApplicantBuilder().birthMonth(1997, 3).build();
+    var result = evaluations.evaluate(id, applicant);
+
+    assertThat(result.unitTypes().getLast().overall()).isEqualTo(Overall.NEEDS_INPUT);
+    assertThat(result.unitTypes().getLast().eligible()).isFalse();
+
+    mvc.perform(
+            post("/api/v1/notices/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body("")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].prepareCostWon").doesNotExist())
+        .andExpect(jsonPath("$.items[0].prepareCostNote").value("TARGET_UNCONFIRMED"));
+  }
+
+  @Test
+  void aScopedNameCannotIdentifyTwoSupplyGroupsWithTheSameType() {
+    var applicant = new ApplicantBuilder().birthMonth(1997, 3).build();
+    var age = new Judgment.Age(new Judgment.Basics("age", null, null, false, null), 19, 39);
+    var group = new Judgment.Group("target", "20A 청년", List.of(age));
+    var judgment = new Judgment(NoticeApiFixture.TODAY, List.of(), List.of(group));
+    var a = new UnitPrice("20A", null, 1000000L, null, "site-a", List.of("청년"));
+    var b = new UnitPrice("20A", null, 2000000L, null, "site-b", List.of("청년"));
+    var evaluate = evaluations.evaluator(applicant);
+    var one =
+        evaluate.apply(new Frame(UUID.randomUUID(), "HOUSING", null, judgment, List.of(a), true));
+    var both =
+        evaluate.apply(
+            new Frame(UUID.randomUUID(), "HOUSING", null, judgment, List.of(a, b), true));
+
+    assertThat(one.unitTypes().getFirst().eligible()).isTrue();
+    assertThat(both.unitTypes()).allMatch(u -> u.overall() == Overall.NEEDS_INPUT && !u.eligible());
   }
 
   private String body(String extra) {

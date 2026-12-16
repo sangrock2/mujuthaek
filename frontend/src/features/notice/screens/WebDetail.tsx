@@ -413,7 +413,7 @@ export function WebDetail({ id }: { id: string }) {
       </WebPage>
     );
   }
-  const doc = withMine(n.doc, j.judgment?.mineTypes ?? []);
+  const doc = withMine(n.doc, j.judgment);
   const money = j.judgment?.money;
   const benefits = relatedBenefits.data ?? n.benefits ?? [];
   /** 원문 PDF가 있으면 근거의 PDF·쪽·문장을 옆에 열고, 없으면 기관 사이트로 */

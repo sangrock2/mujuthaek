@@ -1,5 +1,6 @@
 // GET /api/v1/notices/{id} 응답 (백엔드 NoticeDetailResponse) → 공고 상세 화면 값
 import { dueText } from "@/features/notice/format";
+import { unitPriceKey } from "@/features/notice/unitPriceKey";
 import { API_BASE_URL } from "@/shared/lib/api/client";
 import { safeAppPath, safeExternalUrl } from "@/shared/lib/safeUrl";
 import {
@@ -337,6 +338,7 @@ function housingTypes(rows: ApiUnitType[], byUnit: boolean): NoticeHousingType[]
   if (!byUnit) {
     return rows.map((u) => ({
       code: u.houseType,
+      priceKeys: [unitPriceKey(u)],
       areaSqm: u.exclusiveM2,
       offered: u.supplyCount,
       depositWon: u.depositWon,
@@ -360,6 +362,7 @@ function housingTypes(rows: ApiUnitType[], byUnit: boolean): NoticeHousingType[]
     const rent = range(same.map((u) => u.rentWon));
     return {
       code: same[0].houseType,
+      priceKeys: same.map(unitPriceKey),
       areaSqm: same[0].exclusiveM2,
       offered: ids.length ? ids.reduce((sum, id) => sum + (countOf.get(id) ?? 0), 0) : null,
       depositWon: deposit.min,
@@ -636,12 +639,15 @@ export function toNotice(d: ApiNoticeDetail, now = new Date()): StandardNotice {
     facts: factsOf(d),
     eligibility: [],
     doc: docOf(d, todayYmd(now)),
-    unitPrices: d.unitTypes.map(({ houseType, targetGroups, depositWon, rentWon }) => ({
-      houseType,
-      targetGroups,
-      depositWon,
-      rentWon,
-    })),
+    unitPrices: d.unitTypes.map(
+      ({ supplyGroupId, houseType, targetGroups, depositWon, rentWon }) => ({
+        supplyGroupId,
+        houseType,
+        targetGroups,
+        depositWon,
+        rentWon,
+      }),
+    ),
     life: lifeSites.length
       ? { score: lifeSites[0].score, min: lifeSites.at(-1)!.score, sites: lifeSites }
       : undefined,

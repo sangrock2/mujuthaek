@@ -63,16 +63,13 @@ public class PreparationSourceQuery {
                           f.path("schedules"),
                           today))
               .toList();
+      var payload = json.readTree(r.payload());
+      var related =
+          NoticeDetailMapper.withSourceClosure(
+              payload, r.sourceClosedOn(), r.sourceClosureUrl(), followUps);
       var detail =
           NoticeDetailMapper.map(
-              header,
-              json.readTree(r.payload()),
-              List.of(),
-              followUps,
-              r.version(),
-              r.reviewed(),
-              r.updatedAt(),
-              today);
+              header, payload, List.of(), related, r.version(), r.reviewed(), r.updatedAt(), today);
       ObjectNode tree = json.valueToTree(detail);
       ObjectNode content = json.createObjectNode();
       content.put("snapshotVersion", 1);
