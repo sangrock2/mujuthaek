@@ -1,29 +1,13 @@
-"""관리자 「추출 비용·품질」 집계 (검수 API GET /stats/extraction?days=, 2026-11-11).
-
-기간: 한국 시간 오늘을 넣어 최근 days일(1~90). 오늘이 11일이고 days=7이면 5일 0시부터예요.
-
-공고 단위(처리 공고)는 원본·버전(rawPostId + version)이에요. 같은 버전을 다시 처리하면 작업이 여러 개라
-- 상태는 그 기간의 마지막 작업으로 셉니다(실패 뒤 다시 처리해 게시됐으면 게시). 원본 ID가 없는 작업(형식이 틀린 이벤트)은 작업 하나가 하나예요.
-- 비용은 그 버전의 기간 안 작업 비용(cost_usd, 예산 기준 추정: 응답 못 받은 호출은 최악 비용)을 모두 더합니다.
-상태 묶음: 자동 게시 COMPLETED · 부분 게시 PARTIAL · 검수로 감 IN_REVIEW·INTAKE_REVIEW·APPROVED · 실패 FAILED·WAITING_SOURCE·INTERRUPTED
-  · 그 밖 REJECTED(형식 오류)·UNSUPPORTED(규칙 없는 분야)·SUPERSEDED(더 새 버전이 이미 게시).
-  검수 없이 게시 = 자동 게시 + 부분 게시(보류 항목이 검수 목록에 올라도 공고는 이미 게시돼요).
-  승인하면 작업 상태가 APPROVED로 바뀌어 원래 상태가 남지 않아요: 확인 표시로 검수 목록에 올랐던 자동·부분 게시 공고도 승인 뒤에는
-  「검수로 감」으로 셉니다(검수 없이 게시 비율은 그만큼 낮게 나올 수 있어요).
-
-작업 기록(usage) 집계는 「추출 과정 보기」(trace_view)와 같은 규칙이에요. 기간 안 작업을 최근 것부터 MAX_USAGE_JOBS개까지 봅니다(넘으면 truncated).
-- 담당별 비용: V2 호출 기록(usage.v2.calls)의 담당별 비용 + V1 방식 호출(그림 판독·재확인 등, usage.totals) 합계. 비중은 이 합계 대비예요.
-- 캐시로 읽은 입력 비율: 캐시 읽기 토큰 ÷ 입력 토큰(입력 토큰에 캐시 읽기가 들어 있어요).
-- 멈춤: 담당이 끝내기 전에 멈춘 기록(usage.v2.calls의 stopped, 데우기·구조 시도 포함)을 이유별로: 호출 상한·예산 상한·출력 한도·오류.
-- 넣기 거절: 넣기 도구(add_<섹션>) 결과가 거절·오류인 횟수(담당·기준표 담당·해결 담당 대화 모두). 남은 거절은 끝까지 넣지 못한 항목 수.
-- 해결 담당: 경고가 남아 해결 담당이 돈 담당 수, 그 결과를 채택한 담당 수, 해결 대화 수.
-사용자 정보는 작업 기록에 없어요(공고 원문·추출 값만).
-"""
+"""한국 시간 기준 추출 시도·사용량 비용 및 원본 버전별 최종 상태. 상세 기록은 별도로 집계한다."""
 
 from __future__ import annotations
 
+import logging
+from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Iterable
 from datetime import date, timedelta
+from threading import Lock, Thread
+from time import monotonic
 from typing import Any
 
 from mujuthaek_extraction.model.credit import BILLING_LIMIT_CODES
@@ -34,17 +18,19 @@ MAX_USAGE_JOBS = 3000  # 작업 기록(usage)을 풀어 볼 최대 작업 수. �
 TOP_JOBS = 10
 
 AUTO, PARTIAL, REVIEW, FAILED, OTHER = "AUTO", "PARTIAL", "REVIEW", "FAILED", "OTHER"
-GROUP_LABELS = {AUTO: "자동 게시", PARTIAL: "부분 게시", REVIEW: "검수로 감", FAILED: "실패", OTHER: "그 밖"}
-STATUS_GROUP = {
-    "COMPLETED": AUTO,
-    "PARTIAL": PARTIAL,
-    "IN_REVIEW": REVIEW,
-    "INTAKE_REVIEW": REVIEW,
-    "APPROVED": REVIEW,
-    "FAILED": FAILED,
-    "WAITING_SOURCE": FAILED,
-    "INTERRUPTED": FAILED,
+GROUP_LABELS = {
+    AUTO: "자동 통과",
+    PARTIAL: "부분 통과",
+    REVIEW: "검수 대기",
+    "APPROVED": "승인",
+    FAILED: "실패",
+    "WAITING_SOURCE": "원문 대기",
+    "INTERRUPTED": "중단",
+    "REJECTED": "반려·거절",
+    "SUPERSEDED": "대체됨",
+    OTHER: "기타",
 }
+STATUS_GROUP = {**{k: k for k in GROUP_LABELS}, "COMPLETED": AUTO, "IN_REVIEW": REVIEW, "INTAKE_REVIEW": REVIEW}
 
 CALL_LIMIT, BUDGET, OUTPUT_LIMIT, ERROR = "CALL_LIMIT", "BUDGET", "OUTPUT_LIMIT", "ERROR"
 STOP_LABELS = {CALL_LIMIT: "호출 상한", BUDGET: "예산 상한", OUTPUT_LIMIT: "출력 한도", ERROR: "오류"}
@@ -66,19 +52,15 @@ def stop_kind(reason: str) -> str:
     return ERROR
 
 
-def statuses(rows: Iterable[tuple[str | None, int, float]]) -> dict[str, Any]:
-    """[(마지막 작업 상태, 공고 수, 비용)] → 상태 묶음별 공고 수·비율과 원래 상태별 공고 수, 검수 없이 게시 비율."""
+def statuses(rows: Iterable[tuple[str | None, int]]) -> dict[str, Any]:
     raw: dict[str, int] = {}
-    groups = {g: {"group": g, "label": label, "notices": 0, "costUsd": 0.0} for g, label in GROUP_LABELS.items()}
-    for status, notices, cost in rows:
+    groups = {g: {"group": g, "label": label, "notices": 0} for g, label in GROUP_LABELS.items()}
+    for status, notices in rows:
         raw[status or "UNKNOWN"] = raw.get(status or "UNKNOWN", 0) + int(notices)
-        group = groups[status_group(status)]
-        group["notices"] += int(notices)
-        group["costUsd"] += float(cost)
+        groups[status_group(status)]["notices"] += int(notices)
     total = sum(raw.values())
     for g in groups.values():
         g["ratio"] = round(g["notices"] / total, 4) if total else None
-        g["costUsd"] = round(g["costUsd"], 4)
     published = groups[AUTO]["notices"] + groups[PARTIAL]["notices"]
     return {
         "groups": list(groups.values()),
@@ -99,7 +81,7 @@ def usage_stats(usages: Iterable[Any]) -> dict[str, Any]:
     add_rejections = rejected_left = 0
     resolver = {"agents": 0, "adopted": 0, "conversations": 0}
     for usage in usages:
-        view = trace_view(usage if isinstance(usage, dict) else None)
+        view = trace_view(usage if isinstance(usage, dict) else None, include_sources=False)
         jobs += 1
         v2_jobs += view["engine"] == "V2"
         totals = view["totals"]
@@ -165,130 +147,161 @@ def _add_rejections(agent: dict[str, Any]) -> int:
 # ---- DB 읽기 (store.JobStore.extraction_stats가 부름) ----
 # 기간 시작: 한국 시간 오늘 0시에서 days-1일 전
 _SINCE = "(date_trunc('day', now() at time zone 'Asia/Seoul') - make_interval(days => %(days)s - 1)) at time zone 'Asia/Seoul'"
-# 기간 안 작업과 그 공고(원본·버전, 원본 ID가 없으면 작업 ID)
-_WINDOW = (
-    "with w as (select id, status, cost_usd, created_at, error,"
-    " coalesce(raw_post_id::text || ':' || coalesce(raw_version::text, ''), id::text) as notice"
-    f" from extraction_jobs where created_at >= {_SINCE})"
+# 기간 안의 각 시도는 한 번만 센다. 사용량 응답이 없던 호출은 예산에만 들어간다.
+_JOBS_SQL = f"""
+with ledger as (
+    select s.job_id,
+        sum(s.cost_usd) filter (where s.settlement_kind = 'USAGE') as confirmed,
+        sum(s.cost_usd) filter (where s.settlement_kind is null and s.cost_usd <> s.reserved_usd) as inferred,
+        sum(s.reserved_usd) filter (
+            where s.settlement_kind = 'UNCERTAIN' or s.cost_usd is null or
+                (s.settlement_kind is null and s.cost_usd = s.reserved_usd)
+        ) as uncertain
+    from extraction_spend s join extraction_jobs j on s.job_id = j.id
+    where j.created_at >= {_SINCE}
+    group by s.job_id
 )
-_PERIOD_SQL = (
-    "select to_char((date_trunc('day', now() at time zone 'Asia/Seoul') - make_interval(days => %(days)s - 1)), 'YYYY-MM-DD'),"
-    " to_char(now() at time zone 'Asia/Seoul', 'YYYY-MM-DD')"
-)
-# 공고마다 마지막 작업 상태와 기간 안 비용 합 → 상태별 공고 수·비용 합·공고당 최대 비용
-# 과거 장부에는 정산 방식이 없으므로 예약액과 정확히 같은 비용은 보수적으로 분리합니다.
-# 작업 비용은 호출 수만큼 중복되지 않게 원본·버전별로 먼저 집계합니다.
-_NOTICES_SQL = (
-    _WINDOW
-    + f"""
-, last as (
-    select distinct on (notice) notice, status from w order by notice, created_at desc, id desc
-), spent as (
-    select notice, sum(cost_usd) as cost from w group by notice
-), ledger as (
-    select w.notice,
-           sum(s.cost_usd) filter (where s.cost_usd <> s.reserved_usd) as usage_cost,
-           sum(s.cost_usd) filter (where s.cost_usd = s.reserved_usd) as reserved_cost,
-           sum(s.cost_usd) filter (where s.cost_usd = s.reserved_usd and
-               w.error ~* '({"|".join(sorted(BILLING_LIMIT_CODES))})'
-           ) as credit_cost
-    from w join extraction_spend s on s.job_id = w.id group by w.notice
-)
-select l.status, count(*), coalesce(sum(s.cost), 0), coalesce(max(s.cost), 0),
-       coalesce(sum(a.usage_cost), 0), coalesce(sum(a.reserved_cost), 0), coalesce(sum(a.credit_cost), 0)
-from last l join spent s using (notice) left join ledger a using (notice) group by l.status
+select j.id, case when j.status in ('IN_REVIEW', 'INTAKE_REVIEW') and r.status in ('REJECTED','SUPERSEDED')
+                  then r.status else j.status end,
+       j.created_at, to_char(j.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD'),
+       coalesce(j.list_title, j.list_source_title), j.source_code, j.raw_post_id, j.raw_version,
+       coalesce(l.confirmed,0), coalesce(l.inferred,0), coalesce(l.uncertain,0),
+       case when l.job_id is null then coalesce(j.cost_usd,0) else 0 end,
+       j.error ~* '({"|".join(sorted(BILLING_LIMIT_CODES))})'
+from extraction_jobs j left join ledger l on l.job_id = j.id left join review_queue r on r.job_id = j.id
+where j.created_at >= {_SINCE} order by j.created_at desc, j.id desc
 """
-)
-_JOBS_SQL = _WINDOW + " select count(*), coalesce(sum(cost_usd), 0) from w"
-_DAILY_SQL = (
-    _WINDOW + " select to_char(created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as day, count(*), count(distinct notice), coalesce(sum(cost_usd), 0)"
-    " from w group by day order by day"
-)
-_TOP_SQL = (
-    "select id, status, cost_usd, created_at, coalesce(list_title, list_source_title), source_code, raw_post_id, raw_version"
-    f" from extraction_jobs where created_at >= {_SINCE} and cost_usd > 0 order by cost_usd desc, created_at desc, id limit %(top)s"
-)
-_USAGE_SQL = f"select usage from extraction_jobs where created_at >= {_SINCE} order by created_at desc, id desc limit %(limit)s"
+_USAGE_SQL = "select usage from extraction_jobs where id = any(%s::uuid[])"
+_PERIOD_SQL = f"select to_char(({_SINCE}) at time zone 'Asia/Seoul', 'YYYY-MM-DD'), to_char(now() at time zone 'Asia/Seoul', 'YYYY-MM-DD')"
 
 
-def collect(conn, days: int, usage_limit: int = MAX_USAGE_JOBS, top: int = TOP_JOBS) -> dict[str, Any]:
-    """기간(한국 시간 최근 days일)의 추출 비용·품질 집계. 작업 기록은 서버 커서로 조금씩 읽어 한꺼번에 올리지 않아요."""
-    params = {"days": days, "top": top, "limit": usage_limit}
+def collect(conn, days: int) -> dict[str, Any]:
+    params = {"days": days}
     since, today = conn.execute(_PERIOD_SQL, params).fetchone()
-    rows = conn.execute(_NOTICES_SQL, params).fetchall()
-    jobs, cost = conn.execute(_JOBS_SQL, params).fetchone()
-    daily = {day: (int(j), int(n), float(c)) for day, j, n, c in conn.execute(_DAILY_SQL, params).fetchall()}
-    top_rows = conn.execute(_TOP_SQL, params).fetchall()
+    rows = conn.execute(_JOBS_SQL, params).fetchall()
+    return assemble(days, since, today, rows)
+
+
+def collect_usage(conn, job_ids: tuple[str, ...]) -> dict[str, Any]:
     with conn.transaction(), conn.cursor(name="extraction_stats_usage") as cur:
-        cur.itersize = 50
-        cur.execute(_USAGE_SQL, params)
-        usage = usage_stats(row[0] for row in cur)
-    return assemble(days, since, today, rows, int(jobs), float(cost), daily, top_rows, usage, usage_limit)
+        cur.itersize = 20
+        cur.execute(_USAGE_SQL, (list(job_ids),))
+        return usage_stats(row[0] for row in cur)
 
 
-def cost_breakdown(rows: list[tuple[Any, ...]]) -> dict[str, float]:
-    total = sum(float(row[2]) for row in rows)
-    usage = sum(float(row[4]) for row in rows if len(row) >= 7)
-    reserved = sum(float(row[5]) for row in rows if len(row) >= 7)
-    credit = sum(float(row[6]) for row in rows if len(row) >= 7)
-    return {
-        "usageEstimateUsd": round(usage, 4),
-        "reservationMatchUsd": round(reserved, 4),
-        "creditLimitMatchUsd": round(credit, 4),
-        "unclassifiedUsd": round(max(0.0, total - usage - reserved), 4),
-    }
+def _breakdown() -> dict[str, Any]:
+    return dict(jobs=0, usageEstimateUsd=0, confirmedUsd=0, inferredUsd=0, reservationMatchUsd=0, creditLimitMatchUsd=0, unclassifiedUsd=0)
 
 
-def assemble(
-    days: int,
-    since: str,
-    today: str,
-    notice_rows: list[tuple[Any, ...]],
-    jobs: int,
-    cost: float,
-    daily: dict[str, tuple[int, int, float]],
-    top_rows: list[tuple[Any, ...]],
-    usage: dict[str, Any],
-    usage_limit: int = MAX_USAGE_JOBS,
-) -> dict[str, Any]:
-    """SQL 결과와 작업 기록 집계를 화면 응답 하나로. 하루 추이는 작업이 없는 날도 0으로 채워요."""
-    notices = sum(int(r[1]) for r in notice_rows)
-    first, last = date.fromisoformat(since), date.fromisoformat(today)
-    trend = []
-    for n in range((last - first).days + 1):
-        day = (first + timedelta(days=n)).isoformat()
-        j, k, c = daily.get(day, (0, 0, 0.0))
-        trend.append({"date": day, "jobs": j, "notices": k, "costUsd": round(c, 4)})
+def assemble(days: int, since: str, today: str, rows: list[tuple[Any, ...]]) -> dict[str, Any]:
+    """공고 상태는 최신 작업 기준, 비용과 실패 횟수는 각 시도 기준이다. 금액은 장부 정밀도로 합산한다."""
+    latest: dict[tuple, str] = {}
+    per_notice: Counter = Counter()
+    daily_notices: dict[str, set] = defaultdict(set)
+    daily_cost: Counter = Counter()
+    daily_jobs: Counter = Counter()
+    attempts = {g: _breakdown() for g in GROUP_LABELS}
+    total = _breakdown()
+    ranked = []
+    for job, status, created, day, title, source, raw_id, version, confirmed, inferred, unknown, unmatched, credit in rows:
+        notice = (raw_id, version) if raw_id else (job,)
+        latest.setdefault(notice, status)
+        cost = confirmed + inferred
+        per_notice[notice] += cost
+        daily_cost[day] += cost
+        daily_jobs[day] += 1
+        daily_notices[day].add(notice)
+        group = status_group(status)
+        for item in (total, attempts[group]):
+            item["jobs"] += 1
+            item["usageEstimateUsd"] += cost
+            item["confirmedUsd"] += confirmed
+            item["inferredUsd"] += inferred
+            item["reservationMatchUsd"] += unknown
+            item["creditLimitMatchUsd"] += unknown if credit else 0
+            item["unclassifiedUsd"] += unmatched
+        if cost > 0:
+            ranked.append(
+                dict(
+                    jobId=str(job),
+                    status=status,
+                    statusGroup=group,
+                    costUsd=float(cost),
+                    createdAt=created.isoformat(),
+                    title=title,
+                    sourceCode=source,
+                    rawPostId=str(raw_id) if raw_id else None,
+                    rawVersion=version,
+                )
+            )
+
+    notices = len(latest)
+    dates = [(date.fromisoformat(since) + timedelta(days=n)).isoformat() for n in range(days)]
+    for item in (total, *attempts.values()):
+        for key in item:
+            if key.endswith("Usd"):
+                item[key] = round(float(item[key]), 6)
+    final = statuses(Counter(latest.values()).items())
+    for group in final["groups"]:
+        attempt = attempts[group["group"]]
+        group.update(jobs=attempt["jobs"], costUsd=attempt["usageEstimateUsd"])
+    cost = total["usageEstimateUsd"]
     return {
         "days": days,
         "since": since,
         "until": today,
-        "jobs": jobs,
+        "jobs": len(rows),
         "notices": notices,
-        "costUsd": round(cost, 4),
-        "costBreakdown": {
-            "all": cost_breakdown(notice_rows),
-            "failed": cost_breakdown([row for row in notice_rows if status_group(row[0]) == FAILED]),
-        },
+        "costBasis": "USAGE_BY_ATTEMPT",
+        "costUsd": cost,
+        "costBreakdown": {"all": total, "failed": attempts[FAILED]},
         "costPerNotice": {
-            "avgUsd": round(cost / notices, 4) if notices else None,
-            "maxUsd": round(max((float(r[3]) for r in notice_rows), default=0.0), 4) if notices else None,
+            "avgUsd": round(cost / notices, 6) if notices else None,
+            "maxUsd": round(float(max(per_notice.values())), 6) if notices else None,
         },
-        "statuses": statuses((r[0], int(r[1]), float(r[2])) for r in notice_rows),
-        "daily": trend,
-        "topJobs": [
-            {
-                "jobId": str(job_id),
-                "status": status,
-                "statusGroup": status_group(status),
-                "costUsd": round(float(job_cost), 4),
-                "createdAt": created.isoformat() if hasattr(created, "isoformat") else created,
-                "title": title,
-                "sourceCode": source,
-                "rawPostId": str(raw_post_id) if raw_post_id else None,
-                "rawVersion": raw_version,
-            }
-            for job_id, status, job_cost, created, title, source, raw_post_id, raw_version in top_rows
-        ],
-        "usage": {**usage, "limit": usage_limit, "truncated": jobs > usage["jobs"]},
+        "statuses": final,
+        "daily": [dict(date=d, jobs=daily_jobs[d], notices=len(daily_notices[d]), costUsd=round(float(daily_cost[d]), 6)) for d in dates],
+        "topJobs": sorted(ranked, key=lambda j: -j["costUsd"])[:TOP_JOBS],
+        "_usageIds": tuple(str(row[0]) for row in rows[:MAX_USAGE_JOBS]),
     }
+
+
+class UsageCache:
+    """상세 추적은 요청 밖에서 한 번만 읽는다. 동일한 작업 목록의 결과만 재사용한다."""
+
+    def __init__(self, store_session):
+        self.session = store_session
+        self.lock = Lock()
+        self.running = False
+        self.results: OrderedDict = OrderedDict()
+
+    def get(self, ids: tuple[str, ...], jobs: int) -> dict[str, Any]:
+        metadata = {"limit": MAX_USAGE_JOBS, "truncated": jobs > len(ids)}
+        if not ids:
+            return {**usage_stats([]), **metadata, "state": "ready"}
+        with self.lock:
+            cached = self.results.get(ids)
+            if cached and cached[0] > monotonic():
+                self.results.move_to_end(ids)
+                return {**cached[1], **metadata}
+            if not self.running:
+                self.running = True
+                Thread(target=self._read, args=(ids,), daemon=True, name="extraction-usage").start()
+        return {**usage_stats([]), **metadata, "state": "pending"}
+
+    def _read(self, ids: tuple[str, ...]) -> None:
+        try:
+            with self.session() as store:
+                result = store.extraction_usage(ids)
+            result = {**result, "state": "ready"}
+            ttl = 300
+        except Exception:
+            logging.getLogger(__name__).exception("추출 상세 통계 조회 실패")
+            result = {**usage_stats([]), "state": "error"}
+            ttl = 5
+        with self.lock:
+            self.running = False
+            self.results[ids] = (monotonic() + ttl, result)
+            self.results.move_to_end(ids)
+            while len(self.results) > 6:
+                self.results.popitem(last=False)

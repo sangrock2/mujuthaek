@@ -1181,7 +1181,6 @@ const AREA: Record<string, string> = {
   ih: "주거 · 인천",
   bmc: "주거 · 부산",
   dcco: "주거 · 대전",
-  dudc: "주거 · 대구",
   gbdc: "주거 · 경북",
   gndc: "주거 · 경남",
   umca: "주거 · 울산",
@@ -1259,16 +1258,7 @@ export const sourceAction = (code: string, action: "run" | "pause" | "resume") =
   api.post(apiPath`/api/admin/sources/${code}/${action}`);
 
 // ---------- 기준값 ----------
-type CriteriaYears = {
-  years: {
-    year: number;
-    validFrom: string;
-    state: string;
-    data: { monthlyWon?: Record<string, number> };
-    source: string | null;
-    updatedAt: string;
-  }[];
-};
+type CriteriaYears = { years: AdminCriteria["incomeYears"] };
 type CriteriaHistory = {
   kind: string;
   changes: {
@@ -1290,11 +1280,6 @@ export async function liveCriteria(base: AdminCriteria): Promise<AdminCriteria> 
     api.get<Usage>("/api/admin/criteria/URBAN_WORKER_INCOME/usage"),
     api.get<Usage>("/api/admin/criteria/RANK_CRITERIA/usage"),
   ]);
-  const current = median.years.find((y) => y.state === "IN_EFFECT") ?? median.years[0];
-  const monthly = current?.data.monthlyWon ?? {};
-  const incomeBase = Object.keys(monthly)
-    .sort((a, b) => Number(a) - Number(b))
-    .map((k) => monthly[k]);
   const usage = (name: string, u: Usage) =>
     [
       u.housing ? { name: `${name} · 주거 공고`, ratio: `판정 틀 ${u.housing}개` } : null,
@@ -1313,7 +1298,7 @@ export async function liveCriteria(base: AdminCriteria): Promise<AdminCriteria> 
   const rules = [...usage("기준 중위소득", mUse), ...other];
   return {
     ...base,
-    incomeBase,
+    incomeYears: median.years,
     rulesCount: mUse.total,
     rules,
     history: [

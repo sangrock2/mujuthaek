@@ -20,8 +20,8 @@
   GET  /reviews/stats?days=7         처리 통계(최근 days일·오늘): 그대로 승인·고쳐서 승인·반려 수, 처리까지 걸린 시간 중앙값(분)
   GET  /costs?month=2026-10          분야별 유료 AI 호출 수·비용과 월 상한 대비 비율(한국 시간 달, month 없으면 이번 달, cost_alert.py)
   GET  /stats/extraction?days=30     관리자 「추출 비용·품질」(extraction_stats.py): 최근 days일(1~90, 한국 시간)의 처리 공고 수, 상태 묶음별 비율
-                                     (검수 없이 게시 비율), 공고당 평균·최대 비용, 담당별 비용 비중, 캐시 읽기 비율, 멈춤·넣기 거절·해결 담당 채택,
-                                     하루 추이, 비용이 큰 작업
+                                     (자동·부분 통과 비율), 각 시도의 사용량 비용, 불확실한 예약액, 하루 추이와 비용이 큰 작업
+                                     담당별 비중·캐시·멈춤 등 상세 기록은 usage.state가 ready일 때 제공
 
 혜택(주거·이주 정책) 검수 (2026-10-25): 확인 필요(needsReview) 정제 결과와 정책 제보로 다시 연 결과. 결과는 이미 발행돼 있고
 (policy.extracted, quality.needsReview=true), 처리하면 고친 결과를 reprocess=true(알림 없음)로 다시 발행합니다.
@@ -60,6 +60,7 @@ from urllib.parse import parse_qs, urlparse
 from mujuthaek_extraction.assemble.details import upgrade_stored
 from mujuthaek_extraction.contracts import tools
 from mujuthaek_extraction.extraction_stats import MAX_DAYS as MAX_STATS_DAYS
+from mujuthaek_extraction.extraction_stats import UsageCache
 from mujuthaek_extraction.links import public_link
 from mujuthaek_extraction.publish import approved_payload, source_files
 from mujuthaek_extraction.store import REVIEW_REASON_SQL, SUPERSEDED, superseded_message
@@ -202,6 +203,7 @@ class ReviewService:
         monthly_budget_usd: float | None = None,
     ):
         self.store_session = store_session
+        self.usage_cache = UsageCache(store_session)
         self.new_event = new_event
         self.monthly_budget_usd = monthly_budget_usd  # 비용 집계에 상한 대비 비율을 붙일 때 씁니다
 
@@ -221,7 +223,11 @@ class ReviewService:
         if not 1 <= value <= MAX_STATS_DAYS:
             return 400, {"error": f"days는 1~{MAX_STATS_DAYS} 사이 정수입니다."}
         with self.store_session() as store:
-            return 200, store.extraction_stats(value)
+            result = store.extraction_stats(value)
+        ids = result.pop("_usageIds", None)
+        if ids is not None:
+            result["usage"] = self.usage_cache.get(ids, result["jobs"])
+        return 200, result
 
     def activity(self, days: str | None, limit: str | None) -> tuple[int, Any]:
         """처리 기록. days는 1~90(기본 30), limit은 1~1000(기본 300)."""

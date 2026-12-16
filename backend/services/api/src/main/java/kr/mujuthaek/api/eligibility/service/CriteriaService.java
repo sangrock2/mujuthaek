@@ -2,6 +2,7 @@ package kr.mujuthaek.api.eligibility.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import kr.mujuthaek.api.eligibility.dto.response.CriteriaResponse;
 import kr.mujuthaek.api.eligibility.repository.CriteriaStore;
 import kr.mujuthaek.api.eligibility.repository.CriteriaStore.CriteriaRow;
 import kr.mujuthaek.api.eligibility.repository.LoanProductStore;
+import kr.mujuthaek.api.eligibility.rule.BaseValues;
 import kr.mujuthaek.api.eligibility.rule.IncomeBenchmarks;
 import kr.mujuthaek.api.eligibility.rule.PrepareCost.LoanProduct;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @Transactional(readOnly = true)
 public class CriteriaService {
+
+  private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
   private final CriteriaStore store;
   private final LoanProductStore loans;
@@ -45,22 +49,20 @@ public class CriteriaService {
     if (year != null && (year < 2000 || year > 2200)) {
       throw new CustomException(ErrorCode.VALIDATION_FAILED);
     }
-    LocalDate today = LocalDate.now(clock);
-    int y =
-        year != null
-            ? year
-            : store
-                .latestYear(today)
-                .or(() -> store.latestBaseYear(today.getYear()))
-                .orElseThrow(() -> new CustomException(ErrorCode.CRITERIA_NOT_FOUND));
-    Optional<CriteriaRow> ranks = store.find("RANK_CRITERIA", y);
-    Map<String, Long> median = monthlyIncome("MEDIAN_INCOME", y);
+    LocalDate today = LocalDate.now(clock.withZone(SEOUL));
+    int y = year == null ? currentYear(today) : year;
+    // 연도를 지정한 조회는 예정값을 미리 보여 주고 기본 조회와 실제 판정에는 시행일을 적용해요
+    LocalDate asOf = year == null ? today : LocalDate.of(y, 12, 31);
+    Optional<CriteriaRow> ranks =
+        store.find("RANK_CRITERIA", y).filter(row -> !row.validFrom().isAfter(asOf));
+    Map<String, Long> median = monthlyIncome("MEDIAN_INCOME", y, asOf);
     // 도시근로자 소득은 보통 전해 값이 마지막이라, 그해 값이 없으면 가장 가까운 앞 해 값을 줘요 (urbanWorkerIncomeYear)
     int urbanYear = y;
-    Map<String, Long> urban = monthlyIncome("URBAN_WORKER_INCOME", y);
+    Map<String, Long> urban = monthlyIncome("URBAN_WORKER_INCOME", y, asOf);
+
     for (int back = 1; urban.isEmpty() && back <= 2; back++) {
       urbanYear = y - back;
-      urban = monthlyIncome("URBAN_WORKER_INCOME", urbanYear);
+      urban = monthlyIncome("URBAN_WORKER_INCOME", urbanYear, asOf);
     }
     if (median.isEmpty() && urban.isEmpty() && ranks.isEmpty()) {
       throw new CustomException(ErrorCode.CRITERIA_NOT_FOUND);
@@ -68,6 +70,7 @@ public class CriteriaService {
     LocalDate validFrom =
         store
             .find("MEDIAN_INCOME", y)
+            .filter(row -> !row.validFrom().isAfter(asOf))
             .or(() -> ranks)
             .map(CriteriaRow::validFrom)
             .orElse(LocalDate.of(y, 1, 1));
@@ -89,8 +92,30 @@ public class CriteriaService {
    * 값.
    */
   public Map<String, Long> monthlyIncome(String kind, int year) {
+    return monthlyIncome(kind, year, LocalDate.now(clock.withZone(SEOUL)));
+  }
+
+  private int currentYear(LocalDate today) {
+    // 작년 관리자 입력이 올해의 고시값을 가리지 않도록 두 표를 함께 비교해요
+    return java.util.stream.Stream.of(
+            store.latestYear(today), store.latestBaseYear(today.getYear()))
+        .flatMap(Optional::stream)
+        .max(Integer::compareTo)
+        .orElseThrow(() -> new CustomException(ErrorCode.CRITERIA_NOT_FOUND));
+  }
+
+  private Map<String, Long> monthlyIncome(String kind, int year, LocalDate asOf) {
+    if (year > asOf.getYear()) {
+      return Map.of();
+    }
+
     Map<String, Long> set =
-        store.find(kind, year).map(r -> monthly(json.readTree(r.data()))).orElse(Map.of());
+        store
+            .find(kind, year)
+            .filter(row -> !row.validFrom().isAfter(asOf))
+            .map(r -> monthly(json.readTree(r.data())))
+            .orElse(Map.of());
+
     if (!set.isEmpty()) {
       return set;
     }
@@ -129,7 +154,18 @@ public class CriteriaService {
             cache.computeIfAbsent(
                 "URBAN_WORKER_INCOME" + year, k -> monthlyIncome("URBAN_WORKER_INCOME", year));
       }
-      return table.get(String.valueOf(householdSize));
+      Long exact = table.get(String.valueOf(householdSize));
+      int last = "MEDIAN_INCOME".equals(kind) ? 7 : 8;
+
+      if (exact != null || householdSize <= last || !table.containsKey(String.valueOf(last))) {
+        return exact;
+      }
+
+      Map<Integer, Long> bySize = new LinkedHashMap<>();
+      table.forEach((key, value) -> bySize.put(Integer.valueOf(key), value));
+      var amount = BaseValues.byHouseholdSize(bySize, householdSize);
+
+      return amount.isPresent() ? amount.getAsLong() : null;
     };
   }
 

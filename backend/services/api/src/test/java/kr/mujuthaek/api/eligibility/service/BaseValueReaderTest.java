@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 class BaseValueReaderTest {
 
   private final BaseValueRepository repository = mock(BaseValueRepository.class);
-  private final BaseValueReader reader = new BaseValueReader(repository);
+  private final CriteriaService criteria = mock(CriteriaService.class);
+  private final BaseValueReader reader = new BaseValueReader(repository, criteria);
 
   private static BaseValue row(int householdSize, long amountWon) {
     BaseValue value = mock(BaseValue.class);
@@ -25,9 +26,10 @@ class BaseValueReaderTest {
 
   @Test
   void incomeIsLookedUpByHouseholdSize() {
-    List<BaseValue> rows = List.of(row(1, 100), row(2, 150));
-    when(repository.findByKindAndYearAndProgram(BaseValueKind.MEDIAN_INCOME, 2026, ""))
-        .thenReturn(rows);
+    when(criteria.benchmarks())
+        .thenReturn(
+            (kind, year, size) ->
+                kind.equals("MEDIAN_INCOME") && year == 2026 ? 50L + size * 50L : null);
     assertThat(reader.find(BaseValueKind.MEDIAN_INCOME, 2026, "", 2)).hasValue(150);
     assertThat(reader.find(BaseValueKind.MEDIAN_INCOME, 2026, "", 4)).hasValue(250);
     assertThat(reader.find(BaseValueKind.URBAN_WORKER_INCOME, 2026, "", 1)).isEmpty();

@@ -23,11 +23,23 @@ public class CriteriaAdminStore {
     this.jdbc = jdbc;
   }
 
-  /** 그 종류의 연도별 값 (최근 연도부터). */
+  // 판정과 동일하게 같은 해의 관리자 입력이 있으면 우선하고 나머지 해는 고시 표에서 읽어요
   public List<CriteriaSet> sets(String kind) {
     return jdbc.sql(
-            "select kind, year, valid_from, data::text as data, source, updated_by, updated_at"
-                + " from eligibility.criteria_sets where kind = :kind order by year desc")
+            """
+            select kind, year, valid_from, data::text as data, source, updated_by, updated_at
+            from eligibility.criteria_sets where kind = :kind
+            union all
+            select b.kind, b.year, make_date(b.year, 1, 1),
+                   jsonb_build_object('monthlyWon', jsonb_object_agg(b.household_size, b.amount_won))::text,
+                   string_agg(distinct b.source, ' · ' order by b.source), null, null
+            from eligibility.base_values b
+            where b.kind = :kind and b.program = '' and b.household_size > 0
+              and not exists (select 1 from eligibility.criteria_sets s
+                              where s.kind = b.kind and s.year = b.year)
+            group by b.kind, b.year
+            order by year desc
+            """)
         .param("kind", kind)
         .query(CriteriaAdminStore::set)
         .list();

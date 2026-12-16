@@ -10,12 +10,15 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import kr.mujuthaek.api.TestDatabase;
 import kr.mujuthaek.api.common.exception.GlobalExceptionHandlerAccess;
+import kr.mujuthaek.api.eligibility.repository.CriteriaAdminStore;
 import kr.mujuthaek.api.eligibility.repository.CriteriaStore;
+import kr.mujuthaek.api.eligibility.service.AdminCriteriaService;
 import kr.mujuthaek.api.eligibility.service.CriteriaService;
 import kr.mujuthaek.api.notice.NoticeFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -48,10 +51,85 @@ class CriteriaApiTest {
     jdbc.update("delete from eligibility.criteria_sets");
     jdbc.update(
         "insert into eligibility.criteria_sets (kind, year, valid_from, data) values"
-            + " ('MEDIAN_INCOME', 2026, '2026-01-01', '{\"monthlyWon\": {\"1\": 1000001, \"2\": 1600002}}'),"
-            + " ('RANK_CRITERIA', 2026, '2026-01-01', '{\"ranks\": [{\"rank\": 2, \"rule\": \"ALL\","
-            + " \"items\": [{\"key\": \"R2_ASSET\", \"label\": \"총자산가액 기준 이하\", \"limitWon\": 1}]}],"
-            + " \"byNoticeType\": {\"HAPPY_HOUSING\": [{\"rank\": 1, \"rule\": \"ANY\", \"items\": []}]}}')");
+            + " ('MEDIAN_INCOME', 2026, '2026-01-01', '{\"monthlyWon\": {\"1\": 1000001, \"2\":"
+            + " 1600002}}'), ('RANK_CRITERIA', 2026, '2026-01-01', '{\"ranks\": [{\"rank\": 2,"
+            + " \"rule\": \"ALL\", \"items\": [{\"key\": \"R2_ASSET\", \"label\": \"총자산가액 기준 이하\","
+            + " \"limitWon\": 1}]}], \"byNoticeType\": {\"HAPPY_HOUSING\": [{\"rank\": 1, \"rule\":"
+            + " \"ANY\", \"items\": []}]}}')");
+  }
+
+  @Test
+  void officialValuesAppearOnBothScreensAndEarlierOverridesDoNotHideTheNewYear() {
+    jdbc.update("delete from eligibility.criteria_sets");
+    var store = new CriteriaAdminStore(JdbcClient.create(jdbc));
+    var clock = Clock.fixed(LocalDate.of(2026, 10, 22).atStartOfDay(seoul).toInstant(), seoul);
+    var admin = new AdminCriteriaService(store, null, NoticeFixtures.JSON, clock);
+    var years = admin.criteria("MEDIAN_INCOME").years();
+
+    org.assertj.core.api.Assertions.assertThat(years)
+        .extracting(y -> y.year())
+        .contains(2025, 2026, 2027);
+    var current =
+        years.stream().filter(y -> y.state().equals("IN_EFFECT")).findFirst().orElseThrow();
+    var next = years.stream().filter(y -> y.state().equals("SCHEDULED")).findFirst().orElseThrow();
+    org.assertj.core.api.Assertions.assertThat(current.year()).isEqualTo(2026);
+    org.assertj.core.api.Assertions.assertThat(current.data().path("monthlyWon").path("7").asLong())
+        .isEqualTo(9515150);
+    org.assertj.core.api.Assertions.assertThat(next.data().path("monthlyWon").path("1").asLong())
+        .isEqualTo(2736042);
+    org.assertj.core.api.Assertions.assertThat(
+            service.benchmarks().monthlyWon("MEDIAN_INCOME", 2026, 8))
+        .isEqualTo(10474348L);
+    org.assertj.core.api.Assertions.assertThat(
+            service.benchmarks().monthlyWon("MEDIAN_INCOME", 2027, 1))
+        .isNull();
+    store.save(
+        "MEDIAN_INCOME",
+        2025,
+        LocalDate.of(2025, 1, 1),
+        "{\"monthlyWon\":{\"1\":123}}",
+        "테스트",
+        "admin");
+
+    org.assertj.core.api.Assertions.assertThat(service.criteria(null, null).year()).isEqualTo(2026);
+    org.assertj.core.api.Assertions.assertThat(store.sets("MEDIAN_INCOME"))
+        .filteredOn(y -> y.year() == 2025)
+        .hasSize(1);
+    org.assertj.core.api.Assertions.assertThat(service.monthlyIncome("MEDIAN_INCOME", 2025))
+        .containsEntry("1", 123L);
+  }
+
+  @Test
+  void scheduledNewYearSwitchesAtMidnightInSeoul() {
+    jdbc.update("delete from eligibility.criteria_sets");
+    var before =
+        Clock.fixed(java.time.Instant.parse("2026-12-31T14:59:59Z"), java.time.ZoneOffset.UTC);
+    var after = Clock.offset(before, java.time.Duration.ofSeconds(1));
+    var store = new CriteriaStore(jdbc);
+    var loans = new kr.mujuthaek.api.eligibility.repository.LoanProductStore(jdbc);
+
+    org.assertj.core.api.Assertions.assertThat(
+            new CriteriaService(store, loans, NoticeFixtures.JSON, before)
+                .criteria(null, null)
+                .year())
+        .isEqualTo(2026);
+    org.assertj.core.api.Assertions.assertThat(
+            new CriteriaService(store, loans, NoticeFixtures.JSON, after)
+                .criteria(null, null)
+                .year())
+        .isEqualTo(2027);
+  }
+
+  @Test
+  void scheduledOverrideIsPreviewableButInactiveUntilItsStart() {
+    jdbc.update(
+        "update eligibility.criteria_sets set valid_from='2026-12-01' where kind='MEDIAN_INCOME'");
+    org.assertj.core.api.Assertions.assertThat(
+            service.criteria(null, null).medianIncomeMonthlyWon())
+        .containsEntry("1", 2564238L);
+    org.assertj.core.api.Assertions.assertThat(
+            service.criteria(2026, null).medianIncomeMonthlyWon())
+        .containsEntry("1", 1000001L);
   }
 
   @Test

@@ -1111,6 +1111,28 @@ def test_review_api_pool_reuses_connections_and_caps_concurrency():
         pool.close()
 
 
+def test_extraction_stats_separate_missing_usage_and_historical_reservations(store):
+    failed = store.save(raw_event(), Outcome("FAILED", cost_usd=0.28))
+    for reserved, settled, kind in [
+        (0.02, 0.02, "USAGE"),
+        (0.10, 0.01, None),
+        (0.15, 0.15, None),
+        (0.10, 0.10, "UNCERTAIN"),
+        (0.03, None, None),
+    ]:
+        store.conn.execute(
+            "insert into extraction_spend(id,run_id,job_id,model,reserved_usd,cost_usd,settlement_kind) "
+            "values (%s,%s,%s,'test',%s,%s,%s)",
+            (uuid.uuid4(), uuid.uuid4(), failed, reserved, settled, kind),
+        )
+    stats = store.extraction_stats(7)
+    assert stats["jobs"] == stats["notices"] == 1
+    assert stats["costUsd"] == stats["daily"][-1]["costUsd"] == stats["topJobs"][0]["costUsd"] == 0.03
+    bucket = stats["costBreakdown"]["failed"]
+    assert bucket["confirmedUsd"] == 0.02 and bucket["inferredUsd"] == 0.01
+    assert bucket["reservationMatchUsd"] == 0.28 and bucket["unclassifiedUsd"] == 0
+
+
 def test_extraction_stats_count_notices_by_last_job_and_sum_costs_in_the_period(store):
     """관리자 「추출 비용·품질」(2026-11-11): 공고(원본·버전)는 기간의 마지막 작업 상태로, 비용은 다시 처리한 작업까지 더해 셉니다."""
     from tests.operations.test_trace_view import usage
@@ -1118,7 +1140,13 @@ def test_extraction_stats_count_notices_by_last_job_and_sum_costs_in_the_period(
     def saved(post_suffix, status, cost, **extra):
         event = raw_event() | {"eventId": str(uuid.uuid4())}
         event["payload"] = event["payload"] | {"rawPostId": f"01929a3e-0000-7000-8000-00000000{post_suffix}"}
-        return store.save(event, Outcome(status, cost_usd=cost, **extra))
+        job = store.save(event, Outcome(status, cost_usd=cost, **extra))
+        store.conn.execute(
+            "insert into extraction_spend(id, run_id, job_id, model, reserved_usd, cost_usd, settled_at, settlement_kind) "
+            "values (%s,%s,%s,'test',%s,%s,now(),'USAGE')",
+            (uuid.uuid4(), uuid.uuid4(), job, cost, cost),
+        )
+        return job
 
     saved("0b01", "FAILED", 0.02)
     first = saved("0b01", "COMPLETED", 0.05, usage=usage())  # 실패 뒤 다시 처리해 게시
@@ -1129,14 +1157,16 @@ def test_extraction_stats_count_notices_by_last_job_and_sum_costs_in_the_period(
 
     stats = store.extraction_stats(7)
     assert stats["notices"] == 3 and stats["jobs"] == 4 and stats["costUsd"] == pytest.approx(0.11)
-    assert stats["costPerNotice"] == {"avgUsd": pytest.approx(0.0367), "maxUsd": pytest.approx(0.07)}
+    assert stats["costPerNotice"] == {"avgUsd": pytest.approx(0.036667), "maxUsd": pytest.approx(0.07)}
     groups = {g["group"]: g["notices"] for g in stats["statuses"]["groups"]}
-    assert groups == {"AUTO": 1, "PARTIAL": 1, "REVIEW": 1, "FAILED": 0, "OTHER": 0}
+    assert {k: v for k, v in groups.items() if v} == {"AUTO": 1, "PARTIAL": 1, "REVIEW": 1}
+    assert stats["costBreakdown"]["failed"]["confirmedUsd"] == pytest.approx(0.02)
     assert stats["statuses"]["publishedWithoutReviewRatio"] == pytest.approx(0.6667)
     assert len(stats["daily"]) == 7 and stats["daily"][-1]["jobs"] == 4 and stats["daily"][-1]["notices"] == 3
     assert stats["topJobs"][0]["jobId"] == first and stats["topJobs"][0]["costUsd"] == pytest.approx(0.05)
-    assert stats["usage"]["jobs"] == 4 and stats["usage"]["v2Jobs"] == 1 and stats["usage"]["truncated"] is False
-    assert stats["usage"]["resolver"]["adopted"] == 1
+    details = store.extraction_usage(stats["_usageIds"])
+    assert details["jobs"] == 4 and details["v2Jobs"] == 1
+    assert details["resolver"]["adopted"] == 1
 
     month = store.extraction_stats(30)
     assert month["notices"] == 4 and month["topJobs"][0]["jobId"] == old
@@ -1149,6 +1179,7 @@ def test_extraction_stats_count_notices_by_last_job_and_sum_costs_in_the_period(
             return False
 
     service = ReviewService(lambda: Session(), new_event)
+    service.usage_cache.get = lambda ids, count: details
     status, body = service.extraction_stats("7")
     assert status == 200 and body["notices"] == 3
     assert service.extraction_stats("91")[0] == 400

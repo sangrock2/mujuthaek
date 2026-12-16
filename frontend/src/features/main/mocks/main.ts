@@ -75,14 +75,14 @@ export const mainLanding: MainLanding = {
         "GH 경기",
         "iH 인천",
         "부산",
-        "대구",
+        "대구 (LH)",
         "대전",
         "울산",
         "경북",
         "경남",
       ],
       summary:
-        "LH · 청약홈 · SH · 청년안심주택 · GH · iH · 부산 · 대구 · 대전 · 울산 · 경북 · 경남",
+        "LH · 청약홈 · SH · 청년안심주택 · GH · iH · 부산 · 대구 (LH) · 대전 · 울산 · 경북 · 경남",
     },
     {
       key: "policy",
