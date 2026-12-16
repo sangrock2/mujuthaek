@@ -81,6 +81,49 @@ def test_initial_review_holds_result_and_verified_release_is_idempotent(store):
     assert store.conn.execute("select status, completed_event_id is not null from extraction_jobs where id = %s", (job_id,)).fetchone() == ("COMPLETED", True)
 
 
+@pytest.mark.parametrize("decision", ["APPROVED", "REJECTED", "SUPERSEDED"])
+def test_bulk_release_cannot_publish_a_decided_or_replaced_hold(store, decision):
+    from mujuthaek_extraction.publication_gate import PublicationGate
+
+    store.publication_gate = PublicationGate("manual")
+    raw = versioned(1)
+    outcome = run(raw, NoticeModels(RecordedModel(answers()), None))
+    job = store.save(raw, outcome)
+    if decision == "REJECTED":
+        store.reject(job, "원문과 다름")
+    elif decision == "APPROVED":
+        event = {**outcome.event, "eventId": str(uuid.uuid4()), "payload": dict(outcome.event["payload"], reviewStatus="APPROVED")}
+        store.approve(job, outcome.candidate, event, "확인")
+    else:
+        store.publication_gate = PublicationGate("verified")
+        newer = versioned(2)
+        result = run(newer, NoticeModels(RecordedModel(answers()), None))
+        result.event["eventId"] = str(uuid.uuid4())
+        store.save(newer, result)
+    assert review_status(store, job) == decision
+    assert count(store, "select count(*) from publication_holds where cancelled_at is not null and released_at is null") == 1
+    # 이전 코드에서 남은 미종결 보류 기록도 발행 직전에 다시 판별해요.
+    store.conn.execute("update publication_holds set cancelled_at = null")
+    gate = PublicationGate("verified")
+    assert gate.release(store.conn) == gate.release(store.conn) == 0
+    assert count(store, "select count(*) from outbox") == (0 if decision == "REJECTED" else 1)
+    assert count(store, "select count(*) from publication_holds where cancelled_at is not null") == 1
+
+
+def test_bulk_release_sends_only_the_latest_held_version(store):
+    from mujuthaek_extraction.publication_gate import PublicationGate
+
+    store.publication_gate = PublicationGate("manual")
+    for version in (1, 2):
+        raw = versioned(version)
+        outcome = run(raw, NoticeModels(RecordedModel(answers()), None))
+        outcome.event["eventId"] = str(uuid.uuid4())
+        store.save(raw, outcome)
+    gate = PublicationGate("verified")
+    assert gate.release(store.conn) == 1 and gate.release(store.conn) == 0
+    assert store.conn.execute("select payload->'payload'->>'rawVersion' from outbox").fetchall() == [("2",)]
+
+
 def test_failed_job_is_not_marked_processed_and_can_be_retried(store):
     event = raw_event()
     store.save(event, Outcome("FAILED", error="모델 연결 실패"))
@@ -897,6 +940,11 @@ def benefit_service(store):
     return ReviewService(session, lambda kind, producer, body: {**new_event(kind, producer, body), "eventId": str(uuid.uuid4())})
 
 
+def decision_for(store, review_id, **values):
+    detail = store.benefit_review(review_id)
+    return dict(values, resultId=detail["resultId"], rawVersion=detail["rawVersion"])
+
+
 def test_benefit_needing_review_is_saved_listed_and_approved_with_edits(store):
     policy = str(uuid.uuid4())
     raw, event = benefit_event(policy, 1, needs_review=True)
@@ -909,7 +957,8 @@ def test_benefit_needing_review_is_saved_listed_and_approved_with_edits(store):
     assert detail["source"]["text"].startswith("제목: 가상 청년") and detail["payload"]["rawPolicyId"] == policy
 
     service = benefit_service(store)
-    status, body = service.benefit_decide(item["reviewId"], "APPROVED", {"edits": [{"path": "/summary", "value": "고친 요약"}], "reviewer": "admin-1"})
+    request = decision_for(store, item["reviewId"], edits=[{"path": "/summary", "value": "고친 요약"}], reviewer="admin-1")
+    status, body = service.benefit_decide(item["reviewId"], "APPROVED", request)
     assert status == 200, body
     published = store.conn.execute("select payload->'payload' from outbox order by created_at desc limit 1").fetchone()[0]
     assert published["summary"] == "고친 요약" and published["reprocess"] is True
@@ -941,7 +990,8 @@ def test_benefit_edit_cannot_touch_the_source_or_quality(store):
     raw, event = benefit_event(str(uuid.uuid4()), 1, needs_review=True)
     store.save_benefit(raw, event)
     [item] = store.benefit_reviews()
-    status, body = benefit_service(store).benefit_decide(item["reviewId"], "APPROVED", {"edits": [{"path": "/rawPolicyId", "value": "x"}]})
+    request = decision_for(store, item["reviewId"], edits=[{"path": "/rawPolicyId", "value": "x"}])
+    status, body = benefit_service(store).benefit_decide(item["reviewId"], "APPROVED", request)
     assert status == 422 and "고칠 수 없는" in body["error"]
 
 
@@ -956,7 +1006,8 @@ def test_reported_benefit_is_reopened_and_rejection_hides_it(store):
     assert service.benefit_reopen({"rawPolicyId": policy})[1] == {"reviewId": opened["reviewId"], "reopened": False}
     [item] = store.benefit_reviews()
     assert item["reported"] is True and "REPORTED" in item["reasons"]
-    status, _ = service.benefit_decide(opened["reviewId"], "REJECTED", {"note": "주거 지원 아님", "reviewer": "admin-1"})
+    request = decision_for(store, opened["reviewId"], note="주거 지원 아님", reviewer="admin-1")
+    status, _ = service.benefit_decide(opened["reviewId"], "REJECTED", request)
     assert status == 200
     assert store.benefit(policy)["relevant"] is False
     published = store.conn.execute("select payload->'payload' from outbox order by created_at desc limit 1").fetchone()[0]
@@ -981,6 +1032,48 @@ def test_reprocessing_keeps_the_review_opened_by_a_report(store):
     assert "REPORTED" in item["reasons"] and "EVIDENCE_NOT_FOUND" in item["reasons"]
     assert store.benefit_review(item["reviewId"])["payload"]["source"]["title"] == "가상 청년 월세 (재처리)"
     assert store.benefit_reviews("SUPERSEDED") == []
+
+
+@pytest.mark.parametrize("decision", ["APPROVED", "REJECTED"])
+@pytest.mark.parametrize("version", [1, 2])
+def test_reported_review_checks_the_displayed_result_again_under_lock(store, monkeypatch, decision, version):
+    policy = str(uuid.uuid4())
+    store.save_benefit(*benefit_event(policy, 1, needs_review=False))
+    service = benefit_service(store)
+    _, opened = service.benefit_reopen({"rawPolicyId": policy})
+    review_id = opened["reviewId"]
+    request = decision_for(store, review_id)
+    assert service.benefit_decide(review_id, decision, {})[0] == 409
+    assert service.benefit_decide(review_id, decision, dict(request, rawVersion=3))[0] == 409
+
+    decide = store.decide_benefit
+
+    def refresh_before_lock(*args, **kwargs):
+        store.save_benefit(*benefit_event(policy, version, needs_review=True, title="새 결과"))
+        decide(*args, **kwargs)
+
+    monkeypatch.setattr(store, "decide_benefit", refresh_before_lock)
+    assert service.benefit_decide(review_id, decision, request)[0] == 409
+    monkeypatch.setattr(store, "decide_benefit", decide)
+    assert service.benefit_decide(review_id, decision, request)[0] == 409
+    current = store.benefit_review(review_id)
+    assert current["reviewStatus"] == "PENDING" and current["resultId"] != request["resultId"]
+    assert current["rawVersion"] == version and count(store, "select count(*) from outbox") == 2
+    assert service.benefit_decide(review_id, decision, decision_for(store, review_id))[0] == 200
+
+
+def test_bulk_release_does_not_republish_a_rejected_benefit(store):
+    from mujuthaek_extraction.publication_gate import PublicationGate
+
+    store.publication_gate = PublicationGate("manual")
+    store.save_benefit(*benefit_event(str(uuid.uuid4()), 1, needs_review=False))
+    [item] = store.benefit_reviews()
+    review_id = item["reviewId"]
+    assert benefit_service(store).benefit_decide(review_id, "REJECTED", decision_for(store, review_id))[0] == 200
+    assert count(store, "select count(*) from publication_holds where cancelled_at is not null") == 1
+    store.conn.execute("update publication_holds set cancelled_at = null")
+    assert PublicationGate("verified").release(store.conn) == 0
+    assert store.conn.execute("select payload->'payload'->'relevant' from outbox").fetchall() == [(False,)]
 
 
 def test_newer_benefit_version_supersedes_the_pending_review_and_blocks_old_approval(store):

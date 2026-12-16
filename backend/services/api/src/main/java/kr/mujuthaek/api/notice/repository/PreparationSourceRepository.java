@@ -27,6 +27,8 @@ public class PreparationSourceRepository {
       LocalDate applyStart,
       LocalDate applyEnd,
       String detailUrl,
+      LocalDate sourceClosedOn,
+      String sourceClosureUrl,
       int version,
       boolean reviewed,
       OffsetDateTime updatedAt,
@@ -38,7 +40,8 @@ public class PreparationSourceRepository {
     return jdbc.sql(
             """
         select m.id requested_id, n.id, n.field, n.title, n.provider, n.status,
-          n.apply_start, n.apply_end, n.detail_url, n.current_version, n.reviewed, n.updated_at,
+          n.apply_start, n.apply_end, n.detail_url, n.source_closed_on, n.source_closure_url,
+          n.current_version, n.reviewed, n.updated_at,
           v.payload::text payload,
           coalesce((select jsonb_agg(jsonb_build_object('title', f.title, 'detailUrl', f.detail_url,
             'postedOn', f.posted_on, 'schedules', f.schedules) order by f.raw_post_id)
@@ -61,6 +64,8 @@ public class PreparationSourceRepository {
                     rs.getObject("apply_start", LocalDate.class),
                     rs.getObject("apply_end", LocalDate.class),
                     rs.getString("detail_url"),
+                    rs.getObject("source_closed_on", LocalDate.class),
+                    rs.getString("source_closure_url"),
                     rs.getInt("current_version"),
                     rs.getBoolean("reviewed"),
                     rs.getObject("updated_at", OffsetDateTime.class),

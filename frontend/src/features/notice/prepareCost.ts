@@ -29,8 +29,14 @@ const textOf = (r: ApiPrepareCost) =>
 
 /** 계산할 보증금: 가격 대상이 여럿이면 대상마다, 아니면 집 보증금 하나 */
 function depositsOf(unit: NoticeUnit) {
+  if (!unit.ok) {
+    return [];
+  }
+
   return unit.prices
-    ? unit.prices.map((p) => ({ target: p.target, depositWon: p.depositWon }))
+    ? unit.prices
+        .filter((p) => p.eligible)
+        .map((p) => ({ target: p.target, depositWon: p.depositWon }))
     : [{ target: undefined, depositWon: unit.depositWon }];
 }
 

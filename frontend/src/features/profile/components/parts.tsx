@@ -1,6 +1,7 @@
 "use client";
 
 import { Choice, CountSelect } from "./FamilyFields";
+import { useId } from "react";
 import { Lock } from "lucide-react";
 import { RankChip } from "@/shared/ui/Badge";
 import { Toggle } from "@/shared/ui/Toggle";
@@ -23,6 +24,7 @@ export function UnitInput({
   value,
   onChange,
   disabled,
+  invalid,
 }: {
   unit: string;
   placeholder: string;
@@ -31,29 +33,41 @@ export function UnitInput({
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   disabled?: boolean;
+  invalid?: boolean;
 }) {
+  const errorId = useId();
+
   return (
-    <span className="relative flex">
-      <input
-        type="text"
-        inputMode="numeric"
-        placeholder={placeholder}
-        aria-describedby={describedBy}
-        value={value}
-        onChange={onChange}
-        disabled={disabled}
-        className={cn(
-          pInput,
-          "flex-1",
-          "disabled:opacity-50",
-          unit.length > 1 ? "pr-[60px]" : "pr-[44px]",
-          className,
-        )}
-      />
-      <span className="text-text-sub pointer-events-none absolute top-1/2 right-[16px] -translate-y-1/2 text-[16px] font-semibold">
-        {unit}
+    <>
+      <span className="relative flex">
+        <input
+          type="text"
+          inputMode={unit === "만 원" ? "decimal" : "numeric"}
+          placeholder={placeholder}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? errorId : describedBy}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          className={cn(
+            pInput,
+            "flex-1",
+            "disabled:opacity-50",
+            invalid && "border-danger-text",
+            unit.length > 1 ? "pr-[60px]" : "pr-[44px]",
+            className,
+          )}
+        />
+        <span className="text-text-sub pointer-events-none absolute top-1/2 right-[16px] -translate-y-1/2 text-[16px] font-semibold">
+          {unit}
+        </span>
       </span>
-    </span>
+      {invalid && (
+        <span id={errorId} role="alert" className="text-danger-text text-[14px] font-medium">
+          0 이상의 금액을 만 원 단위로 입력해 주세요. 소수점 아래 4자리까지 쓸 수 있어요.
+        </span>
+      )}
+    </>
   );
 }
 

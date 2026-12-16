@@ -92,21 +92,34 @@ public class NoticeSearchService {
 
   private static NoticeSearchResponse.Item item(
       NoticeQueryService.Candidate c, NoticeEvaluationResponse e) {
-    Long prepare =
+    var eligible =
         e.unitTypes().stream()
-            .map(u -> u.prepareCost().prepareWon())
+            .filter(NoticeEvaluationResponse.UnitType::eligible)
+            .map(NoticeEvaluationResponse.UnitType::prepareCost)
+            .toList();
+    Long prepare =
+        eligible.stream()
+            .map(PrepareCost.Result::prepareWon)
             .filter(Objects::nonNull)
             .min(Long::compare)
             .orElse(null);
-    String note =
-        prepare != null
-            ? null
-            : e.unitTypes().stream()
-                .map(NoticeEvaluationResponse.UnitType::prepareCost)
+    String note = null;
+    if (prepare == null) {
+      if (eligible.isEmpty() && !e.unitTypes().isEmpty()) {
+        note =
+            e.unitTypes().stream().anyMatch(u -> u.overall() == Overall.NEEDS_INPUT)
+                ? "TARGET_UNCONFIRMED"
+                : "NO_ELIGIBLE_TYPE";
+      } else {
+        note =
+            eligible.stream()
                 .map(PrepareCost.Result::note)
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse("PRICE_NOT_ANNOUNCED");
+      }
+    }
+
     return new NoticeSearchResponse.Item(
         c.id(),
         c.title(),

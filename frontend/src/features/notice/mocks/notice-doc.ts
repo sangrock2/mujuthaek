@@ -44,6 +44,9 @@ export type NoticeHousingType = {
   target?: string;
   /** 내 조건으로 신청할 수 있는 주택형 */
   mine?: boolean;
+  /** 여러 호를 한 줄로 묶은 경우 각 호의 원래 가격 행 */
+  priceKeys?: string[];
+  checkTarget?: boolean;
 };
 
 export type NoticeScheduleItem = {

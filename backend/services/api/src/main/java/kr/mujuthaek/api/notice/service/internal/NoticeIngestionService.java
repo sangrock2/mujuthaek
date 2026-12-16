@@ -592,7 +592,7 @@ public class NoticeIngestionService {
     for (NoticeRepository.Peer peer :
         notices.findIdentityPeers(
             event.field(), announcedOn, DuplicateRule.WINDOW_DAYS, noticeId)) {
-      if (!DuplicateRule.likelySame(incoming, identity(peer))) {
+      if (!canAutoMerge(noticeId, peer.noticeId(), incoming, identity(peer), now)) {
         continue;
       }
       notices.insertDuplicateCandidate(noticeId, peer.noticeId(), DuplicateRule.REASON, now);
@@ -708,10 +708,8 @@ public class NoticeIngestionService {
           notices.findIdentityPeers(
               notice.field(), notice.announcedOn(), DuplicateRule.WINDOW_DAYS, notice.noticeId())) {
         boolean later = order.getOrDefault(peer.noticeId(), -1) > order.get(notice.noticeId());
-        if (!later || !DuplicateRule.likelySame(kept, identity(peer))) {
-          continue;
-        }
-        if (notices.markedNotSame(peer.noticeId(), notice.noticeId())) {
+        if (!later
+            || !canAutoMerge(peer.noticeId(), notice.noticeId(), identity(peer), kept, now)) {
           continue;
         }
         notices.insertDuplicateCandidate(
@@ -731,6 +729,29 @@ public class NoticeIngestionService {
       }
     }
     return merged;
+  }
+
+  private boolean canAutoMerge(
+      UUID from,
+      UUID into,
+      DuplicateRule.Identity incoming,
+      DuplicateRule.Identity existing,
+      Instant now) {
+    if (!DuplicateRule.likelySame(incoming, existing) || notices.markedNotSame(from, into)) {
+      return false;
+    }
+
+    List<DuplicateRule.Publication> pair = notices.findPublications(from, into);
+    if (pair.size() != 2) {
+      return false;
+    }
+
+    if (DuplicateRule.needsReview(pair.getFirst(), pair.getLast())) {
+      notices.insertDuplicateCandidate(from, into, "ORIGINAL_DOCUMENT_CHECK_REQUIRED", now);
+      return false;
+    }
+
+    return DuplicateRule.compatible(pair.getFirst(), pair.getLast());
   }
 
   private static DuplicateRule.Identity identity(NoticeRepository.Peer notice) {
@@ -766,10 +787,33 @@ public class NoticeIngestionService {
     notices.markNotSame(from, into, "UNMERGED", now); // 다시 훑기·자동 합치기가 이 쌍을 다시 합치지 않게
     rebase(from, true, now, null);
     rebase(into, true, now, null);
+    restoreLocations(from);
+    restoreLocations(into);
     String field = notices.fieldOf(into).orElseThrow(); // 같은 분야끼리만 합쳐요
     events.publishEvent(new NoticeUpdated(from, field, List.of(SOURCES), false));
     events.publishEvent(new NoticeUpdated(into, field, List.of(SOURCES), false));
     log.info("공고 합치기 되돌림 from={} into={}", from, into);
+  }
+
+  // 최초 공개와 동시에 병합된 원문은 새 버전 없이 분리될 수 있어요
+  // 현재 버전의 위치 작업과 결과가 모두 없을 때만 지도 처리에 필요한 이벤트를 보충해요
+  private void restoreLocations(UUID id) {
+    notices
+        .missingLocationPayload(id)
+        .ifPresent(
+            raw -> {
+              JsonNode payload = parse(raw);
+              var locations =
+                  NoticeContent.locations(payload.path("notice"), payload.path("heldItems"));
+              if (!locations.isEmpty()) {
+                notices
+                    .lockCurrent(id)
+                    .ifPresent(
+                        current ->
+                            events.publishEvent(
+                                new NoticeLocationsChanged(id, current.version(), locations)));
+              }
+            });
   }
 
   /** 지금 공개 버전과 비교해 달라진 섹션 (NoticeUpdated.changedFields). */

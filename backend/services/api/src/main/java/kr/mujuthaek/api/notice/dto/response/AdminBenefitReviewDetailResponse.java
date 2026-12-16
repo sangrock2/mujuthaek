@@ -18,6 +18,7 @@ import tools.jackson.databind.JsonNode;
 public record AdminBenefitReviewDetailResponse(
     String id,
     String rawPolicyId,
+    String resultId,
     int rawVersion,
     String status,
     List<String> reasons,

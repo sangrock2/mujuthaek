@@ -45,6 +45,7 @@ test("개인정보 설정에서 이메일을 인증하고 알림 설정에서 �
     }),
   );
   await page.clock.install();
+  let edits = 0;
   const empty = {
     email: null,
     verified: false,
@@ -106,7 +107,10 @@ test("개인정보 설정에서 이메일을 인증하고 알림 설정에서 �
         });
         status = { ...status, newNotice: false };
       }
-      if (pathname.endsWith("/edit")) status = empty;
+      if (pathname.endsWith("/edit")) {
+        edits++;
+        status = empty;
+      }
       await route.fulfill({ json: status });
     },
   );
@@ -167,8 +171,25 @@ test("개인정보 설정에서 이메일을 인증하고 알림 설정에서 �
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "유지하기" }).click();
   await page.getByRole("button", { name: "이메일 수정하기" }).click();
+  await expect(dialog).toHaveAccessibleName("알림 이메일을 수정할까요?");
+  await expect(dialog).toContainText("이메일 알림이 중단돼요");
+  await dialog.getByRole("button", { name: "유지하기" }).click();
+  await expect(address).toHaveValue("member@example.com");
+  expect(edits).toBe(0);
+  await page.getByRole("button", { name: "이메일 수정하기" }).click();
+  await dialog.getByRole("button", { name: "알림 중단 후 수정" }).click();
+  await expect(dialog).not.toBeVisible();
   await expect(address).toBeEditable();
   await expect(address).toHaveValue("");
+  expect(edits).toBe(1);
+  await address.fill("member@example.com");
+  await page.getByRole("button", { name: "동의하고 인증번호 받기" }).click();
+  await expect(timer).toBeVisible();
+  await page.getByRole("button", { name: "이메일 수정하기" }).click();
+  await expect(address).toBeEditable();
+  await expect(dialog).not.toBeVisible();
+  await expect(timer).toHaveCount(0);
+  expect(edits).toBe(2);
   await page.goBack();
   await expect(page.getByRole("status").filter({ hasText: "미등록" })).toBeVisible();
 });

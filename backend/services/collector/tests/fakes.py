@@ -63,9 +63,6 @@ class MemoryStore:
         post.deadline_on = deadline_on or post.deadline_on
         post.list_item = list_item if list_item is not None else post.list_item
 
-    def set_parent(self, post_id, parent_post_id):
-        self.posts[post_id].parent_post_id = parent_post_id
-
     def queued_posts(self, source_code, board_key, limit):
         queued = [
             p
@@ -140,6 +137,7 @@ class MemoryStore:
     def save_version(self, new):
         self.versions.append(new)
         post = self.posts[new.post.id]
+        post.parent_post_id = new.post.parent_post_id
         post.status, post.latest_version, post.attempts, post.last_error = "DONE", new.version, 0, None
 
     def expired_files(self, today, limit=500):

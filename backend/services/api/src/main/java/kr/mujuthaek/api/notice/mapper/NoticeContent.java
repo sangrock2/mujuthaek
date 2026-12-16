@@ -418,7 +418,7 @@ public final class NoticeContent {
   /**
    * 위치 목록. 보류한 위치(/locations/{i} 전체나 주소·이름)는 빼고, 지역 코드만 보류했으면 코드 없이 보내요. 미확정 위치로 지역 점수를 계산하지 않게 해요.
    */
-  private static List<NoticeLocationsChanged.Location> locations(
+  public static List<NoticeLocationsChanged.Location> locations(
       JsonNode snapshot, JsonNode heldItems) {
     List<NoticeLocationsChanged.Location> locations = new ArrayList<>();
     JsonNode all = snapshot.path("locations");

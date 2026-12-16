@@ -117,7 +117,30 @@ function InterestEditor({ section, defaultRegion }: { section: Section; defaultR
   const [sigungu, setSigungu] = useState("");
   const [done, setDone] = useState<string | null>(null);
 
-  if (interest.loading) return null;
+  if (interest.loading) {
+    return null;
+  }
+
+  if (interest.error) {
+    return (
+      <section
+        aria-label={section.title}
+        className="rounded-card border-line-soft bg-surface flex flex-col items-start gap-[12px] border p-[15px] sm:p-[22px]"
+      >
+        <h2 className="m-0 text-[17px] font-extrabold">{section.title}</h2>
+        <p role="alert" className="text-danger-text text-[14px]">
+          관심 조건을 불러오지 못했어요. 다시 불러온 뒤 수정해 주세요.
+        </p>
+        <button
+          type="button"
+          className="text-brand-strong min-h-[44px] text-[15px] font-bold underline"
+          onClick={() => void interest.refresh()}
+        >
+          다시 불러오기
+        </button>
+      </section>
+    );
+  }
 
   const codes = value.regionCodes.map(fromInterestRegion);
   const edit = (patch: Partial<Interest>) => {

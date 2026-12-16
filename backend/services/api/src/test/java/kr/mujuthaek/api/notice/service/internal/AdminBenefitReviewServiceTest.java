@@ -32,6 +32,7 @@ class AdminBenefitReviewServiceTest {
   private static final String BASE = "http://extraction.test:8092";
   private static final String REVIEW = "01929a3e-0000-7000-8000-0000000b0a01";
   private static final String POLICY = "01929a3e-0000-7000-8000-0000000b0001";
+  private static final String RESULT = "01929a3e-0000-7000-8000-0000000b0002";
   private static final String ITEM =
       "{\"reviewId\":\""
           + REVIEW
@@ -97,12 +98,15 @@ class AdminBenefitReviewServiceTest {
                     + REVIEW
                     + "\",\"rawPolicyId\":\""
                     + POLICY
+                    + "\",\"resultId\":\""
+                    + RESULT
                     + "\",\"rawVersion\":2,\"reviewStatus\":\"PENDING\",\"reasons\":[],"
                     + "\"queuedAt\":\"2026-10-25 03:00:00+00:00\",\"edits\":null,"
                     + "\"payload\":{\"summary\":\"요약\",\"conditions\":[]},"
                     + "\"source\":{\"title\":\"가상 청년 월세\",\"text\":\"원문\",\"categories\":[\"주거\"]}}",
                 MediaType.APPLICATION_JSON));
     var detail = service.detail(REVIEW);
+    assertThat(detail.resultId()).isEqualTo(RESULT);
     assertThat(detail.result().get("summary").asString()).isEqualTo("요약");
     assertThat(detail.source().text()).isEqualTo("원문");
     assertThat(detail.source().categories()).containsExactly("주거");
@@ -118,6 +122,9 @@ class AdminBenefitReviewServiceTest {
             content()
                 .json(
                     "{\"note\":\"확인\",\"reviewer\":\"admin-1\","
+                        + "\"resultId\":\""
+                        + RESULT
+                        + "\",\"rawVersion\":2,"
                         + "\"edits\":[{\"path\":\"/summary\",\"value\":\"고친 요약\"}]}"))
         .andRespond(
             withSuccess(
@@ -126,7 +133,9 @@ class AdminBenefitReviewServiceTest {
     var edit = new FieldEdit("/summary", JsonNodeFactory.instance.stringNode("고친 요약"));
     var result =
         service.approve(
-            REVIEW, new AdminReviewDecisionRequest(null, "확인", List.of(edit)), "admin-1");
+            REVIEW,
+            new AdminReviewDecisionRequest(null, "확인", List.of(edit), RESULT, 2),
+            "admin-1");
     assertThat(result.reviewStatus()).isEqualTo("APPROVED");
     assertThat(result.eventId()).isEqualTo(REVIEW);
     server.verify();
@@ -136,7 +145,12 @@ class AdminBenefitReviewServiceTest {
   void rejectPutsTheReasonInFrontOfTheNote() {
     server
         .expect(requestTo(BASE + "/benefit-reviews/" + REVIEW + "/reject"))
-        .andExpect(content().json("{\"note\":\"[서비스 대상 아님] 주거 지원 아님\"}"))
+        .andExpect(
+            content()
+                .json(
+                    "{\"note\":\"[서비스 대상 아님] 주거 지원 아님\",\"resultId\":\""
+                        + RESULT
+                        + "\",\"rawVersion\":2}"))
         .andRespond(
             withSuccess(
                 "{\"reviewStatus\":\"REJECTED\",\"eventId\":\"" + REVIEW + "\"}",
@@ -144,7 +158,7 @@ class AdminBenefitReviewServiceTest {
     var result =
         service.reject(
             REVIEW,
-            new AdminReviewDecisionRequest(RejectReason.OUT_OF_SCOPE, "주거 지원 아님", null),
+            new AdminReviewDecisionRequest(RejectReason.OUT_OF_SCOPE, "주거 지원 아님", null, RESULT, 2),
             null);
     assertThat(result.eventId()).isEqualTo(REVIEW);
     server.verify();

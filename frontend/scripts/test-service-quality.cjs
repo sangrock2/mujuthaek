@@ -55,7 +55,7 @@ const { inputHrefOf, profileStepOf } = require("../src/features/conditions/needs
 const { defaultDevice } = require("../src/features/profile/defaults.ts");
 const { toListing } = require("../src/features/homes/search.ts");
 const { toNotice } = require("../src/features/notice/detail.ts");
-const { toJudgment } = require("../src/features/notice/judgment.ts");
+const { toJudgment, withMine } = require("../src/features/notice/judgment.ts");
 const { toUnit } = require("../src/features/notice/units.ts");
 const { statusLabel } = require("../src/features/notice/format.ts");
 const { toVersions } = require("../src/features/notice/versions.ts");
@@ -235,7 +235,7 @@ const groupB = {
   rentWon: 78_340,
   supplyCount: null,
 };
-function priceJudgment(prices, deposits, hasUnits = false) {
+function priceJudgment(prices, outcomes, hasUnits = false, source = prices) {
   const notice = toNotice({
     header: { id: "notice", title: "속초청초1 영구임대주택 예비입주자 모집", status: "APPLYING" },
     summary: { targetGroups: [], applicationChannels: [] },
@@ -243,51 +243,96 @@ function priceJudgment(prices, deposits, hasUnits = false) {
     schedules: [],
     sites: [],
     areaSummaries: [],
-    unitTypes: prices,
+    unitTypes: source,
     hasUnits,
     requiredDocuments: [],
     files: [],
   });
-  const unitTypes = deposits.map((depositWon) => ({
-    houseType: "39.16",
-    eligible: false,
+  const unitTypes = prices.map(({ houseType, supplyGroupId, targetGroups, depositWon }, i) => ({
+    houseType,
+    supplyGroupId,
+    targetGroups,
+    overall: outcomes[i],
+    eligible: outcomes[i] === "ELIGIBLE",
     prepareCost: { depositWon, loan: null, prepareWon: depositWon, note: null },
   }));
+  const judgment = toJudgment({ overall: "ELIGIBLE", targets: [], unitTypes }, notice, null);
 
-  return toJudgment({ overall: "NEEDS_INPUT", targets: [], unitTypes }, notice, null);
+  return { judgment, rows: withMine(notice.doc, judgment).housing.flatMap((h) => h.types) };
 }
 
 test("Sokcho 39.16 keeps each deposit with its own target and monthly rent", () => {
-  const judgment = priceJudgment([groupA, groupB], [groupA.depositWon, groupB.depositWon]);
+  const { judgment } = priceJudgment([groupA, groupB], ["ELIGIBLE", "ELIGIBLE"]);
   assert.equal(judgment.money.deposit, "252만 원");
   assert.match(judgment.money.type, /가군/);
   assert.equal(judgment.money.note, "월 임대료 5만 160원");
-  const unit = { ...groupA, prices: [] };
+  const unit = {
+    ...groupA,
+    id: groupA.supplyGroupId,
+    prices: [{ ...groupA, targets: groupA.targetGroups }],
+  };
   assert.equal(toUnit(unit, [], judgment).prep, "252만 원");
-  assert.equal(toUnit({ ...unit, depositWon: 9_999 }, [], judgment).prep, "확인 필요");
-  const second = priceJudgment([groupB, groupA], [groupB.depositWon]);
-  assert.match(second.money.type, /나군/);
-  assert.equal(second.money.note, "월 임대료 7만 8,340원");
+  assert.equal(toUnit({ ...unit, id: "other" }, [], judgment).prep, "확인 필요");
+  const changed = {
+    ...unit,
+    depositWon: 9_999,
+    prices: [{ ...unit.prices[0], depositWon: 9_999 }],
+  };
+  assert.equal(toUnit(changed, [], judgment).prep, "확인 필요");
 });
 
-test("missing or ambiguous prices do not invent a rent or a target", () => {
-  const conflict = { ...groupB, depositWon: groupA.depositWon };
-  const unknown = { ...groupA, rentWon: null };
-  for (const rows of [[groupA, conflict], [unknown, groupA], [groupB], [unknown]]) {
-    const { money } = priceJudgment(rows, [groupA.depositWon]);
-    assert.equal(money.note, "");
-    assert.equal(money.type, "39.16");
-  }
+test("only the matching target is highlighted and used for personalized costs", () => {
+  const { judgment, rows } = priceJudgment([groupA, groupB], ["INELIGIBLE", "ELIGIBLE"]);
+  assert.deepEqual(
+    rows.map((r) => r.mine),
+    [false, true],
+  );
+  assert.match(judgment.money.type, /나군/);
+  assert.equal(judgment.money.note, "월 임대료 7만 8,340원");
+  const prices = [groupA, groupB].map((p) => ({ ...p, targets: p.targetGroups }));
+  const unit = toUnit({ ...groupA, id: groupA.supplyGroupId, prices }, [], judgment);
+  assert.equal(unit.ok, true);
+  assert.equal(unit.depositWon, groupB.depositWon);
+  assert.equal(unit.rent, "월 7만 8,340원");
+  assert.deepEqual(
+    unit.prices.map((p) => p.eligible),
+    [false, true],
+  );
+  const equal = { ...groupB, depositWon: groupA.depositWon };
+  const sameAmount = priceJudgment([groupA, equal], ["INELIGIBLE", "ELIGIBLE"]);
+  assert.deepEqual(
+    sameAmount.rows.map((r) => r.mine),
+    [false, true],
+  );
+  assert.match(sameAmount.judgment.money.type, /나군/);
+  assert.equal(sameAmount.judgment.money.note, "월 임대료 7만 8,340원");
+});
 
-  const missing = priceJudgment([{ ...groupA, depositWon: null }], [null]);
-  assert.equal(missing.money.note, "");
-  assert.equal(missing.money.deposit, "원문 확인");
+test("ambiguous or stale targets never fall back to the cheapest price", () => {
+  const { judgment, rows } = priceJudgment([groupA, groupB], ["INELIGIBLE", "NEEDS_INPUT"]);
+  assert.equal(judgment.money, undefined);
+  assert.equal(rows[1].checkTarget, true);
+  assert.equal(
+    rows.some((r) => r.mine),
+    false,
+  );
+  const stale = priceJudgment([groupA], ["ELIGIBLE"], false, [groupB]);
+  assert.equal(stale.judgment.money, undefined);
+  const unknown = { ...groupA, rentWon: null };
+  const missing = priceJudgment([unknown], ["ELIGIBLE"]);
+  assert.equal(missing.judgment.money.note, "");
+  const conflict = priceJudgment([groupA], ["ELIGIBLE"], false, [unknown, groupA]);
+  assert.equal(conflict.judgment.money.note, "");
+  const noPrice = priceJudgment([{ ...unknown, depositWon: null }], ["ELIGIBLE"]);
+  assert.equal(noPrice.judgment.money.deposit, "원문 확인");
 });
 
 test("grouped units use the matching price row even when the cheapest rent belongs to another unit", () => {
   const other = { ...groupA, supplyGroupId: "other", depositWon: 3_000_000, rentWon: 40_000 };
-  const { money } = priceJudgment([groupA, other], [groupA.depositWon], true);
-  assert.equal(money.note, "월 임대료 5만 160원");
+  const { judgment, rows } = priceJudgment([groupA, other], ["ELIGIBLE", "NEEDS_INPUT"], true);
+  assert.equal(judgment.money.note, "월 임대료 5만 160원");
+  assert.equal(rows[0].mine, false);
+  assert.equal(rows[0].checkTarget, true);
 });
 
 test("privacy explanation distinguishes temporary housing storage and exact-value loan transmission", () => {

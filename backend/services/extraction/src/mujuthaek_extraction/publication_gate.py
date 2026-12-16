@@ -17,6 +17,49 @@ INITIAL_REVIEW = "운영 초기 표본 확인 전 공개 보류"
 VERIFICATION_REVIEW = "공고 전체 검수가 필요해 공개 보류"
 
 
+def cancel_notice_holds(cur, job_ids) -> None:
+    cur.execute(
+        "update publication_holds set cancelled_at = now() where job_id = any(%s::uuid[]) and released_at is null and cancelled_at is null",
+        (job_ids,),
+    )
+
+
+def cancel_benefit_holds(cur, policy_id: str) -> None:
+    cur.execute(
+        "update publication_holds h set cancelled_at = now() from benefit_results b "
+        "where b.raw_policy_id = %s and b.event_id = h.event_id and h.released_at is null and h.cancelled_at is null",
+        (policy_id,),
+    )
+
+
+def _current_hold(cur, event_id, event, job_id) -> bool:
+    if job_id is not None:
+        pending = cur.execute(
+            """select 1 from extraction_jobs j join review_queue r on r.job_id = j.id
+               where j.id = %s and j.status = 'IN_REVIEW' and j.completed_event_id is null and r.status = 'PENDING'
+                 and not exists (
+                    select 1 from extraction_jobs n where n.raw_post_id = j.raw_post_id and n.id <> j.id
+                    and (n.completed_event_id is not null or n.candidate is not null)
+                    and (n.raw_version > j.raw_version or (n.raw_version = j.raw_version
+                        and (n.status = 'APPROVED' or (n.created_at, n.id) > (j.created_at, j.id))))
+                 ) for update of r, j""",
+            (job_id,),
+        ).fetchone()
+        return pending is not None
+    if event["eventType"] == "policy.extracted":
+        pending = cur.execute(
+            """select 1 from benefit_results b join benefit_reviews r on r.result_id = b.id
+               where b.event_id = %s and r.status = 'PENDING' and not exists (
+                   select 1 from benefit_results n where n.raw_policy_id = b.raw_policy_id
+                   and (n.raw_version, n.created_at, n.id) > (b.raw_version, b.created_at, b.id)
+               ) for update of r""",
+            (event_id,),
+        ).fetchone()
+        return pending is not None
+    # 창업·공간 판정 이벤트는 공고 검수 작업을 만들지 않아요.
+    return event["payload"].get("field") in {"STARTUP_SUPPORT", "SPACE_RECRUITMENT"}
+
+
 class PublicationGate:
     def __init__(self, mode: str | None = None):
         self.mode = mode if mode is not None else (os.getenv("EXTRACTION_PUBLICATION_MODE") or "").strip() or DEFAULT_MODE
@@ -58,7 +101,7 @@ class PublicationGate:
         sent = 0
         with conn.transaction(), conn.cursor() as cur:
             rows = cur.execute(
-                "select event_id, envelope, job_id from publication_holds where released_at is null and ("
+                "select event_id, envelope, job_id from publication_holds where released_at is null and cancelled_at is null and ("
                 "(event_type = 'extraction.completed' and envelope->'payload'->>'reviewStatus' in ('AUTO_PASSED', 'PARTIALLY_PASSED', 'APPROVED')) or "
                 "(event_type = 'policy.extracted' and (envelope->'payload'->'quality'->>'reviewed' = 'true' or "
                 "envelope->'payload'->'quality'->>'needsReview' = 'false'))) "
@@ -69,6 +112,14 @@ class PublicationGate:
                 if sent >= limit:
                     break
                 if not self.allows(event):
+                    continue
+                # 검수·추출은 원본 잠금 다음에 보류 행을 잡아요. 이미 처리 중이면 기다리지 않고 다음 실행으로 넘겨요.
+                payload = event["payload"]
+                source = payload.get("rawPostId") or payload.get("rawPolicyId")
+                if source and not cur.execute("select pg_try_advisory_xact_lock(hashtext(%s))", (source,)).fetchone()[0]:
+                    continue
+                if not _current_hold(cur, event_id, event, job_id):
+                    cur.execute("update publication_holds set cancelled_at = now() where event_id = %s", (event_id,))
                     continue
                 outbox.add(cur, event)
                 cur.execute("update publication_holds set released_at = now() where event_id = %s", (event_id,))

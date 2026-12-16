@@ -291,7 +291,7 @@ export function MDetail({ id }: { id: string }) {
     setLifeSite(siteId);
     scrollToVisible("life");
   };
-  const doc = withMine(n.doc, j.judgment?.mineTypes ?? []);
+  const doc = withMine(n.doc, j.judgment);
   const money = j.judgment?.money;
   /** 원문 PDF가 있으면 근거의 PDF·쪽·문장을 시트로 열고, 없으면 기관 사이트로 */
   const original = noticeOriginal(

@@ -1888,11 +1888,11 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdminReviewDecisionRequest"
+                "$ref": "#/components/schemas/AdminBenefitReviewDecisionRequest"
               }
             }
           }
@@ -1945,11 +1945,11 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdminReviewDecisionRequest"
+                "$ref": "#/components/schemas/AdminBenefitReviewDecisionRequest"
               }
             }
           }
@@ -4324,6 +4324,31 @@
           }
         }
       },
+      "AdminBenefitReviewDecisionRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AdminReviewDecisionRequest"
+          },
+          {
+            "type": "object",
+            "required": [
+              "resultId",
+              "rawVersion"
+            ],
+            "properties": {
+              "resultId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "검수 상세에서 확인한 추출 결과 ID"
+              },
+              "rawVersion": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        ]
+      },
       "AdminReviewDecisionRequest": {
         "type": "object",
         "properties": {
@@ -5617,6 +5642,7 @@
         "required": [
           "id",
           "rawPolicyId",
+          "resultId",
           "rawVersion",
           "status",
           "reasons",
@@ -5634,6 +5660,10 @@
             "format": "uuid"
           },
           "rawPolicyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resultId": {
             "type": "string",
             "format": "uuid"
           },
