@@ -7,7 +7,7 @@ import pytest
 
 from mujuthaek_collector.core.classify import CORRECTION, EXCLUDED, FOLLOW_UP
 from mujuthaek_collector.errors import ParseError
-from mujuthaek_collector.sources.registry import SOURCES
+from mujuthaek_collector.sources.registry import ORDER, SOURCES, get
 
 
 def board(code, key=None):
@@ -72,11 +72,11 @@ def test_dcco_tags_decide_kind():
     assert item.post_key == "43-9" and item.title.startswith("매입임대") and source.pre_classify(item) == FOLLOW_UP
 
 
-def test_dudc_excludes_land():
-    source, b = board("dudc")
-    page = """<table><tr><td class="bgbar">토지</td><td><a href="/ko/page.do?appId=sale&mnu_uid=101&board_idx=31&cmd=2">용지 공급</a></td>
-      <td class="date">2026-10-01</td></tr></table>"""
-    assert source.pre_classify(source.parse_list(b, page, "")[0]) == EXCLUDED
+def test_dudc_is_retired_but_dcco_is_still_available():
+    assert "dudc" not in ORDER and "dudc" not in SOURCES
+    assert "dcco" in ORDER and get("dcco").code == "dcco"
+    with pytest.raises(SystemExit, match="모르는 출처"):
+        get("dudc")
 
 
 def test_umca_builds_download_url_from_script():

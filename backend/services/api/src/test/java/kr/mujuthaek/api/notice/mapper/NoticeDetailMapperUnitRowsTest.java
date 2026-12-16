@@ -28,15 +28,99 @@ class NoticeDetailMapperUnitRowsTest {
 
   private static String count(int value, String... targets) {
     return """
-        {"kind":"OFFERED","value":%d,"aggregationRole":"STANDALONE","parentCountId":null,
-         "scope":{"targetGroups":%s}}"""
+    {"kind":"OFFERED","value":%d,"aggregationRole":"STANDALONE","parentCountId":null,
+     "scope":{"targetGroups":%s}}\
+    """
         .formatted(value, JSON.writeValueAsString(List.of(targets)));
   }
 
   private static String price(String kind, long won, String... targets) {
     return """
-        {"kind":"%s","amountKrw":%d,"evidenceIds":[],"scope":{"targetGroups":%s}}"""
+    {"kind":"%s","amountKrw":%d,"evidenceIds":[],"scope":{"targetGroups":%s}}\
+    """
         .formatted(kind, won, JSON.writeValueAsString(List.of(targets)));
+  }
+
+  @Test
+  void 공고에서_함께_모집하는_수는_유형별_가격_행에_복제하지_않는다() {
+    JsonNode d =
+        JSON.readTree(
+            """
+            {"notice":{"counts":[%s]},"supplyGroups":[
+              {"id":"type-26a","itemKind":"HOUSING_TYPE","unitLabel":"26A","housingTypeCode":null,
+               "counts":[],"prices":[%s,%s,%s]},
+              {"id":"type-26b","itemKind":"HOUSING_TYPE","unitLabel":"26B","housingTypeCode":" ",
+               "counts":[],"prices":[%s,%s]}]}
+            """
+                .formatted(
+                    count(170),
+                    price("DEPOSIT", 4076000),
+                    price("MONTHLY_RENT", 72820),
+                    price("DEPOSIT", 5076000),
+                    price("DEPOSIT", 4076000),
+                    price("MONTHLY_RENT", 72820)));
+    List<UnitType> rows = NoticeDetailMapper.unitTypes(d);
+
+    assertThat(rows).extracting(UnitType::houseType).containsExactly("26A", "26B");
+    assertThat(rows)
+        .allSatisfy(
+            row -> {
+              assertThat(row.depositWon()).isEqualTo(4076000);
+              assertThat(row.rentWon()).isEqualTo(72820);
+              assertThat(row.supplyCount()).isNull();
+            });
+    assertThat(NoticeDetailMapper.summary(JSON.createObjectNode(), d, rows).supplyTotal())
+        .isEqualTo(170);
+  }
+
+  @Test
+  void 유형명으로_연결한_가격과_기존_코드의_가격은_대상별_한_번만_표시한다() {
+    JsonNode d =
+        detail(
+            """
+            [{"id":"a1","locationId":"a","itemKind":"HOUSING_TYPE","unitLabel":"31AS","counts":[%s],"prices":[]},
+             {"id":"a2","locationId":"a","housingTypeCode":"031.7400A 31AS","unitLabel":"다른 값","counts":[],"prices":[%s,%s]},
+             {"id":"a3","locationId":"a","itemKind":"HOUSING_TYPE","unitLabel":"31AS","counts":[],"prices":[%s]},
+             {"id":"b1","locationId":"b","housingTypeCode":"31AS","unitLabel":"31BS","counts":[%s],"prices":[%s]}]
+            """
+                .formatted(
+                    count(56),
+                    price("DEPOSIT", 6876000, "소득 1구간"),
+                    price("DEPOSIT", 7858000, "소득 2구간"),
+                    price("DEPOSIT", 6876000, "소득 1구간"),
+                    count(14),
+                    price("DEPOSIT", 9000000)));
+    List<UnitType> rows = NoticeDetailMapper.unitTypes(d);
+
+    assertThat(rows).extracting(UnitType::houseType).containsExactly("31AS", "31AS", "31AS");
+    assertThat(rows).extracting(UnitType::supplyCount).containsExactly(56, null, 14);
+    assertThat(rows).extracting(UnitType::depositWon).containsExactly(6876000L, 7858000L, 9000000L);
+    assertThat(NoticeDetailMapper.summary(JSON.createObjectNode(), d, rows).supplyTotal())
+        .isEqualTo(70);
+  }
+
+  @Test
+  void 개별_호실과_의미가_불분명한_표기는_주택형으로_간주하지_않는다() {
+    JsonNode d =
+        detail(
+            """
+            [{"id":"u","itemKind":"HOUSING_UNIT","unitLabel":"26A","counts":[],"prices":[%s]},
+             {"id":"b","itemKind":"BUSINESS_UNIT","unitLabel":"26B"},
+             {"id":"n","itemKind":"UNKNOWN","unitLabel":"26B"},
+             {"id":"t","itemKind":"HOUSING_TYPE","unitLabel":"101호"},
+             {"id":"h","itemKind":"HOUSING_TYPE","unitLabel":"26A와 26B 합계"},
+             {"id":"e","itemKind":"HOUSING_TYPE","unitLabel":null}]
+            """
+                .formatted(price("DEPOSIT", 5000000)));
+
+    assertThat(NoticeDetailMapper.unitTypes(d)).isEmpty();
+    assertThat(NoticeDetailMapper.units(d, null))
+        .singleElement()
+        .satisfies(
+            u -> {
+              assertThat(u.unitLabel()).isEqualTo("26A");
+              assertThat(u.depositWon()).isEqualTo(5000000L);
+            });
   }
 
   @Test
@@ -140,7 +224,8 @@ class NoticeDetailMapperUnitRowsTest {
   void 대상별_합에서_소계_줄은_빼고_총_세대수보다_크면_비운다() {
     String housing =
         """
-        {"kind":"TOTAL_HOUSING","value":25,"aggregationRole":"STANDALONE","parentCountId":null,"scope":{"targetGroups":[]}}""";
+        {"kind":"TOTAL_HOUSING","value":25,"aggregationRole":"STANDALONE","parentCountId":null,"scope":{"targetGroups":[]}}\
+        """;
     List<UnitType> rows =
         NoticeDetailMapper.unitTypes(
             detail(

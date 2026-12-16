@@ -879,6 +879,9 @@ class JobStore:
         """관리자 「추출 비용·품질」: 최근 days일(한국 시간)의 처리 공고·상태·비용·담당별 비중·멈춤 (extraction_stats.collect)."""
         return extraction_stats.collect(self.conn, days)
 
+    def extraction_usage(self, job_ids: tuple[str, ...]) -> dict[str, Any]:
+        return extraction_stats.collect_usage(self.conn, job_ids)
+
     # ---- 다시 처리 ----
     def spent_before(self, raw_event: dict[str, Any]) -> float:
         """같은 원본 버전(rawPostId + version)의 앞선 처리 중 다시 처리 대상(FAILED·WAITING_SOURCE)으로 끝난 것들이 쓴 유료 비용.

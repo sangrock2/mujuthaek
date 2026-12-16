@@ -74,19 +74,20 @@ def test_usage_stats_without_jobs_has_no_ratios():
 def test_statuses_group_final_states_and_published_without_review_ratio():
     result = statuses(
         [
-            ("COMPLETED", 6, 0.3),
-            ("PARTIAL", 2, 0.2),
-            ("IN_REVIEW", 1, 0.1),
-            ("APPROVED", 1, 0.05),
-            ("INTAKE_REVIEW", 1, 0.0),
-            ("FAILED", 1, 0.02),
-            ("WAITING_SOURCE", 1, 0.0),
-            ("UNSUPPORTED", 1, 0.0),
+            ("COMPLETED", 6),
+            ("PARTIAL", 2),
+            ("IN_REVIEW", 1),
+            ("APPROVED", 1),
+            ("INTAKE_REVIEW", 1),
+            ("FAILED", 1),
+            ("WAITING_SOURCE", 1),
+            ("UNSUPPORTED", 1),
         ]
     )
     groups = {g["group"]: g for g in result["groups"]}
     assert groups["AUTO"]["notices"] == 6 and groups["PARTIAL"]["notices"] == 2
-    assert groups["REVIEW"]["notices"] == 3 and groups["FAILED"]["notices"] == 2 and groups["OTHER"]["notices"] == 1
+    assert groups["REVIEW"]["notices"] == 2 and groups["FAILED"]["notices"] == 1 and groups["OTHER"]["notices"] == 1
+    assert groups["WAITING_SOURCE"]["notices"] == 1 and groups["APPROVED"]["notices"] == 1
     assert groups["AUTO"]["ratio"] == round(6 / 14, 4)
     assert result["publishedWithoutReview"] == 8 and result["publishedWithoutReviewRatio"] == round(8 / 14, 4)
     assert list(result["byStatus"])[0] == "COMPLETED"
@@ -94,31 +95,38 @@ def test_statuses_group_final_states_and_published_without_review_ratio():
     assert empty["publishedWithoutReviewRatio"] is None and all(g["ratio"] is None for g in empty["groups"])
 
 
-def test_assemble_fills_days_without_jobs_and_marks_truncated_usage():
+def test_failed_attempt_keeps_its_cost_after_successful_retry():
     created = datetime(2026, 11, 10, 3, 0, tzinfo=UTC)
-    body = assemble(
-        3,
-        "2026-11-09",
-        "2026-11-11",
-        [("COMPLETED", 2, 0.05, 0.04), ("FAILED", 1, 0.01, 0.01)],
-        4,
-        0.06,
-        {"2026-11-10": (4, 3, 0.06)},
-        [("j-1", "COMPLETED", 0.04, created, "행복주택 공고", "LH", "p-1", 2)],
-        {"jobs": 2},
-        usage_limit=2,
-    )
+
+    def row(job, state, post, confirmed, inferred=0, unknown=0, missing=0):
+        return (job, state, created, "2026-11-10", "행복주택", "LH", post, 2, confirmed, inferred, unknown, missing, True)
+
+    rows = [
+        row("j-1", "COMPLETED", "p1", 0.04),
+        row("j-2", "FAILED", "p1", 0.002, 0.008, 0.2),
+        row("j-3", "INTERRUPTED", "p2", 0, missing=0.02),
+        row("j-4", "WAITING_SOURCE", "p3", 0),
+    ]
+    body = assemble(3, "2026-11-09", "2026-11-11", rows)
     assert [d["date"] for d in body["daily"]] == ["2026-11-09", "2026-11-10", "2026-11-11"]
     assert body["daily"][0] == {"date": "2026-11-09", "jobs": 0, "notices": 0, "costUsd": 0.0}
-    assert body["daily"][1]["jobs"] == 4
-    assert body["notices"] == 3 and body["jobs"] == 4
-    assert body["costPerNotice"] == {"avgUsd": 0.02, "maxUsd": 0.04}
-    top = body["topJobs"][0]
-    assert top["jobId"] == "j-1" and top["statusGroup"] == "AUTO" and top["createdAt"].startswith("2026-11-10T03:00")
-    assert body["usage"]["truncated"] is True and body["usage"]["limit"] == 2
-    none = assemble(7, "2026-11-05", "2026-11-11", [], 0, 0.0, {}, [], {"jobs": 0})
+    assert body["daily"][1]["jobs"] == 4 and body["daily"][1]["costUsd"] == 0.05
+    assert body["notices"] == 3 and body["jobs"] == 4 and body["costUsd"] == 0.05
+    assert body["costPerNotice"] == {"avgUsd": 0.016667, "maxUsd": 0.05}
+    assert body["topJobs"][0]["jobId"] == "j-1" and len(body["topJobs"]) == 2
+    assert "FAILED" not in body["statuses"]["byStatus"]
+    assert body["costBreakdown"]["failed"] == {
+        "jobs": 1,
+        "usageEstimateUsd": 0.01,
+        "confirmedUsd": 0.002,
+        "inferredUsd": 0.008,
+        "reservationMatchUsd": 0.2,
+        "creditLimitMatchUsd": 0.2,
+        "unclassifiedUsd": 0,
+    }
+    assert body["costBreakdown"]["all"]["unclassifiedUsd"] == 0.02
+    none = assemble(7, "2026-11-05", "2026-11-11", [])
     assert none["costPerNotice"] == {"avgUsd": None, "maxUsd": None} and len(none["daily"]) == 7
-    assert none["usage"]["truncated"] is False
 
 
 class FakeStore:
@@ -130,21 +138,30 @@ class FakeStore:
         return {"days": days}
 
 
-def test_separates_reserved_amounts_from_usage_and_keeps_unmatched_history():
-    rows = [
-        ("FAILED", 2, 0.21, 0.13, 0.01, 0.2, 0.16),
-        ("INTERRUPTED", 1, 0.02, 0.02, 0.0, 0.0, 0.0),
-        ("COMPLETED", 1, 0.04, 0.04, 0.04, 0.0, 0.0),
-    ]
-    result = assemble(1, "2026-12-15", "2026-12-15", rows, 5, 0.27, {}, [], {"jobs": 5})
-    assert result["costBreakdown"]["failed"] == {
-        "usageEstimateUsd": 0.01,
-        "reservationMatchUsd": 0.2,
-        "creditLimitMatchUsd": 0.16,
-        "unclassifiedUsd": 0.02,
-    }
-    assert result["costBreakdown"]["all"]["usageEstimateUsd"] == 0.05
-    assert result["costUsd"] == 0.27
+def test_background_cache_coalesces_requests_and_separates_snapshots(monkeypatch):
+    from types import SimpleNamespace
+
+    from mujuthaek_extraction import extraction_stats as stats
+
+    work = []
+    monkeypatch.setattr(stats, "Thread", lambda target, args, **kw: SimpleNamespace(start=lambda: work.append(lambda: target(*args))))
+
+    @contextmanager
+    def session():
+        yield SimpleNamespace(extraction_usage=lambda ids: usage_stats([None] * len(ids)))
+
+    cache = stats.UsageCache(session)
+    assert cache.get((), 0)["state"] == "ready"
+    assert cache.get(("a",), 2)["state"] == "pending"
+    assert cache.get(("a",), 2)["state"] == "pending" and len(work) == 1
+    work.pop()()
+    assert cache.get(("a",), 2)["truncated"]
+    assert cache.get(("a",), 1)["state"] == "ready"
+    assert cache.get(("b",), 1)["state"] == "pending"
+    cache.session = lambda: None
+    work.pop()()
+    assert cache.get(("b",), 1)["state"] == "error"
+    assert cache.get(("a",), 1)["state"] == "ready"
 
 
 def test_review_service_checks_days_range():

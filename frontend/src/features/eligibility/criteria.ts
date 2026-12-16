@@ -22,8 +22,25 @@ export type Criteria = {
 export const mockCriteria: Criteria = {
   year: 2026,
   validFrom: "2026-01-01",
-  medianIncomeMonthlyWon: { "1": 2564238, "2": 4199292, "3": 5359036, "4": 6494738 },
-  urbanWorkerIncomeMonthlyWon: { "1": 3813363, "2": 5287584, "3": 7220405, "4": 8136513 },
+  medianIncomeMonthlyWon: {
+    "1": 2564238,
+    "2": 4199292,
+    "3": 5359036,
+    "4": 6494738,
+    "5": 7556719,
+    "6": 8555952,
+    "7": 9515150,
+  },
+  urbanWorkerIncomeMonthlyWon: {
+    "1": 3813363,
+    "2": 5866270,
+    "3": 8168429,
+    "4": 8802202,
+    "5": 9326985,
+    "6": 9906263,
+    "7": 10485541,
+    "8": 11064819,
+  },
   urbanWorkerIncomeYear: 2025,
   rankCriteria: null,
   assetCutsWon: [108_000_000, 245_000_000, 251_000_000, 345_000_000, 362_000_000],
@@ -32,12 +49,22 @@ export const mockCriteria: Criteria = {
 
 export const criteriaKeys = { latest: ["eligibility", "criteria"] as const };
 
-/** 판정 입력의 구간을 계산할 기준값. 하루 한 번 받아요 */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+// 적용일 자정 이후에는 전날 받은 표를 다시 쓰지 않아요
+function untilMidnight(timestamp: number) {
+  return DAY_MS - ((timestamp + KST_OFFSET_MS) % DAY_MS);
+}
+
 export function useCriteria() {
   return useQuery({
     queryKey: criteriaKeys.latest,
     queryFn: () =>
-      USE_MOCKS ? Promise.resolve(mockCriteria) : api.get<Criteria>(endpoints.eligibilityCriteria),
-    staleTime: 24 * 60 * 60 * 1000,
+      USE_MOCKS
+        ? Promise.resolve(mockCriteria)
+        : api.get<Criteria>(endpoints.eligibilityCriteria, { cache: "no-store" }),
+    staleTime: (query) => untilMidnight(query.state.dataUpdatedAt),
+    refetchInterval: USE_MOCKS ? false : () => untilMidnight(Date.now()),
   });
 }

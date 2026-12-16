@@ -26,7 +26,7 @@
       "properties": {
         "rawPostId": { "type": "string", "format": "uuid", "description": "collector DB의 raw_posts.id. 같은 공고의 새 버전도 같은 값이에요" },
         "version": { "type": "integer", "minimum": 1, "description": "원본이 바뀔 때마다 1씩 늘어요" },
-        "sourceCode": { "type": "string", "pattern": "^[a-z]+$", "description": "출처 code (sh, gh, bmc, ih, dcco, dudc, umca, gbdc, gndc …)" },
+        "sourceCode": { "type": "string", "pattern": "^[a-z]+$", "description": "수집 시점의 출처 코드 (예: lh, sh, gh, dcco)" },
         "provider": { "type": "string", "minLength": 1, "description": "공급 기관 (SH, GH, BMC …)" },
         "regionCode": { "type": ["string", "null"], "pattern": "^[0-9]{5}$", "description": "시군구 코드 5자리. 수집 단계에서 모르면 null" },
         "field": { "enum": ["HOUSING"], "description": "이 이벤트는 주거 공고만 담아요" },

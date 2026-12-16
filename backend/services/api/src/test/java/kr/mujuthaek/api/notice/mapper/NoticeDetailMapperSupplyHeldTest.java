@@ -119,8 +119,45 @@ class NoticeDetailMapperSupplyHeldTest {
         .orElseThrow();
   }
 
+  @Test
+  void 예비입주자만_모집하면_공급_호수를_0으로_표시하지_않는다() {
+    ObjectNode p = payload();
+    ArrayNode groups = (ArrayNode) p.path("notice").path("supplyGroups");
+
+    for (var group : groups) {
+      ((ObjectNode) group)
+          .put("itemKind", "HOUSING_TYPE")
+          .putArray("counts")
+          .addObject()
+          .put("kind", "RESERVE")
+          .put("value", 15);
+    }
+
+    assertThat(mapPayload(p).summary().supplyTotal()).isNull();
+  }
+
+  @Test
+  void 공급_호수가_명시적으로_0이면_유지한다() {
+    ObjectNode p = payload();
+    ArrayNode groups = (ArrayNode) p.path("notice").path("supplyGroups");
+
+    for (var group : groups) {
+      ((ObjectNode) group)
+          .put("itemKind", "HOUSING_TYPE")
+          .putArray("counts")
+          .addObject()
+          .put("kind", "OFFERED")
+          .put("value", 0);
+    }
+
+    assertThat(mapPayload(p).summary().supplyTotal()).isZero();
+  }
+
   private static NoticeDetailResponse map(String... targets) {
-    ObjectNode p = payload(targets);
+    return mapPayload(payload(targets));
+  }
+
+  private static NoticeDetailResponse mapPayload(ObjectNode p) {
     return NoticeDetailMapper.map(
         null,
         p,

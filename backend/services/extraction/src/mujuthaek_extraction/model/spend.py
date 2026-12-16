@@ -81,9 +81,12 @@ class SpendLedger:
             self._charged = True
             return entry
 
-    def settle(self, entry: str, cost_usd: float) -> None:
+    def settle(self, entry: str, cost_usd: float, *, uncertain: bool = False) -> None:
         with self._lock:
-            self.conn.execute("update extraction_spend set cost_usd = %s, settled_at = now() where id = %s", (round(cost_usd, 6), entry))
+            self.conn.execute(
+                "update extraction_spend set cost_usd = %s, settled_at = now(), settlement_kind = %s where id = %s",
+                (round(cost_usd, 6), "UNCERTAIN" if uncertain else "USAGE", entry),
+            )
 
     def release(self, entry: str) -> None:
         with self._lock:

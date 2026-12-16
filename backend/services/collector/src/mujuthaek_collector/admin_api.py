@@ -25,6 +25,8 @@ from typing import Any
 from urllib.parse import urlparse
 
 from mujuthaek_collector.core.run_ownership import source_lock
+from mujuthaek_collector.sources.policy.registry import POLICY_ORDER
+from mujuthaek_collector.sources.registry import ORDER
 from mujuthaek_platform.http_server import BoundedHTTPServer
 
 log = logging.getLogger(__name__)
@@ -35,6 +37,9 @@ ACTION_PATH = re.compile(r"^/sources/([a-z0-9_-]{1,40})/(pause|resume|run)$")
 RUNNING_WITHIN = timedelta(hours=2)  # 이보다 오래된 RUNNING 회차는 비정상 종료로 보고 무시해요
 RECENT_RUNS = 10
 ERROR_CHARS = 300
+
+# 과거 이력의 외래 키로 남은 출처는 수집 현황과 수동 실행 대상에서 제외해요.
+MANAGED_CODES = frozenset(ORDER + POLICY_ORDER)
 # 켜진 출처가 이 시간 넘게 성공한 회차가 없으면 「지연」 (평일 매시간·하루 1회 출처가 섞여 있어 넉넉히)
 LATE_AFTER = timedelta(hours=26)
 
@@ -66,6 +71,9 @@ def sources_status(conn: Any, now: datetime | None = None) -> dict[str, Any]:
     rows = []
     summary = {"ok": 0, "late": 0, "fail": 0, "paused": 0}
     for code, name, enabled in sources:
+        if code not in MANAGED_CODES:
+            continue
+
         recent = by_source.get(code, [])
         finished = [r for r in recent if r["status"] != "RUNNING"]
         consecutive_empty = 0
@@ -107,6 +115,9 @@ def sources_status(conn: Any, now: datetime | None = None) -> dict[str, Any]:
 
 def set_enabled(conn: Any, code: str, enabled: bool) -> bool:
     """출처를 켜거나 꺼요. 없는 출처면 False."""
+    if code not in MANAGED_CODES:
+        return False
+
     cur = conn.execute("update sources set enabled = %s where code = %s", (enabled, code))
     return cur.rowcount == 1
 
@@ -123,6 +134,9 @@ class Runner:
         self.settings = settings
 
     def start(self, conn: Any, code: str, now: datetime | None = None) -> tuple[int, Any]:
+        if code not in MANAGED_CODES:
+            return 404, {"error": "없는 출처입니다."}
+
         row = conn.execute("select enabled from sources where code = %s", (code,)).fetchone()
         if row is None:
             return 404, {"error": "없는 출처입니다."}

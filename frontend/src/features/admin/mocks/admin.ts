@@ -495,7 +495,13 @@ export const adminSources: {
 
 /* 기준값 */
 export type AdminCriteria = {
-  incomeBase: number[];
+  incomeYears: {
+    year: number;
+    validFrom: string;
+    state: "IN_EFFECT" | "PAST" | "SCHEDULED";
+    data: { monthlyWon: Record<string, number> };
+    source: string | null;
+  }[];
   rulesCount: number;
   rules: { name: string; ratio: string }[];
   history: { title: string; meta: string }[];
@@ -504,7 +510,25 @@ export type AdminCriteria = {
 };
 
 export const adminCriteria: AdminCriteria = {
-  incomeBase: [2564238, 4199292, 5359036, 6494738, 7556719, 8555952],
+  incomeYears: [
+    {
+      year: 2026,
+      validFrom: "2026-01-01",
+      state: "IN_EFFECT",
+      data: {
+        monthlyWon: {
+          1: 2564238,
+          2: 4199292,
+          3: 5359036,
+          4: 6494738,
+          5: 7556719,
+          6: 8555952,
+          7: 9515150,
+        },
+      },
+      source: "보건복지부 고시 제2025-135호",
+    },
+  ],
   rulesCount: 23,
   rules: [
     { name: "청년 월세 지원 (국토부)", ratio: "60% · 100%" },
@@ -524,17 +548,21 @@ export const adminCriteria: AdminCriteria = {
       {
         name: "청약통장 가입 기간",
         max: 17,
-        rule: "6개월 미만 1점 · 1년마다 1점 더해요 · 15년 이상 17점",
+        rule: "6개월 미만 1점 · 6개월 이상 1년 미만 2점 · 1년 이상부터 매년 1점 추가 · 계산기는 본인 통장만 반영해요",
       },
     ],
   },
   regions: [
     { name: "서울특별시", scope: "전체" },
-    { name: "인천광역시", scope: "일부 · 강화군, 옹진군, 경제자유구역 등 제외" },
+    {
+      name: "인천광역시",
+      scope:
+        "강화군, 옹진군, 대곡동·불로동·마전동·금곡동·오류동·왕길동·당하동·원당동, 인천경제자유구역(해제 지역 포함), 남동국가산업단지 제외",
+    },
     {
       name: "경기도",
       scope:
-        "의정부, 구리, 남양주(일부), 하남, 고양, 수원, 성남, 안양, 부천, 광명, 과천, 의왕, 군포, 시흥(일부)",
+        "의정부, 구리, 하남, 고양, 수원, 성남, 안양, 부천, 광명, 과천, 의왕, 군포, 시흥(반월특수지역 및 해제 지역 제외), 남양주(호평·평내·금곡·일패·이패·삼패·가운·수석·지금·도농동만 해당)",
     },
   ],
 };

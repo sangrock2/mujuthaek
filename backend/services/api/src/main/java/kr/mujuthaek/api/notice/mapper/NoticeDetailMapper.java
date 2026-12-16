@@ -101,7 +101,13 @@ public final class NoticeDetailMapper {
     // 공고에 적힌 수가 없을 때만 주택형별 합을 써요. 공고에 적힌 수를 보류했거나, 공급 수량을 보류했거나 통째로 뺀 공급 묶음이 있으면
     // 합이 다른 값일 수 있어 쓰지 않아요 (가격만 보류한 묶음은 수량이 확정이라 합에 넣어요)
     if (total == null && !countsHeld && !unitTypes.isEmpty() && !supplyCountsHeld(detail)) {
-      total = unitTypes.stream().mapToInt(t -> t.supplyCount() == null ? 0 : t.supplyCount()).sum();
+      // 예비입주자만 모집해 실제 공급 호수가 비어 있으면 명시된 0호와 구분해요
+      total =
+          unitTypes.stream()
+              .map(UnitType::supplyCount)
+              .filter(Objects::nonNull)
+              .reduce(Integer::sum)
+              .orElse(null);
     }
     return new Summary(
         text(payload.path("summary")),
@@ -356,7 +362,7 @@ public final class NoticeDetailMapper {
     Map<String, List<Integer>> countedByLabel = new LinkedHashMap<>();
     for (int i = 0; i < groups.size(); i++) {
       JsonNode g = groups.get(i);
-      if (text(g.path("housingTypeCode")) != null
+      if (houseType(g) != null
           && !groupHeld(detail, "/supplyGroups/" + i)
           && hasOffered(g.path("counts"))) {
         countedByLabel.computeIfAbsent(labelKey(g), k -> new ArrayList<>()).add(i);
@@ -366,7 +372,7 @@ public final class NoticeDetailMapper {
     for (int i = 0; i < groups.size(); i++) {
       JsonNode g = groups.get(i);
       String at = "/supplyGroups/" + i;
-      if (text(g.path("housingTypeCode")) == null || groupHeld(detail, at)) {
+      if (houseType(g) == null || groupHeld(detail, at)) {
         continue;
       }
       int owner = i;
@@ -405,7 +411,7 @@ public final class NoticeDetailMapper {
       for (PriceTier t : tiers) {
         out.add(
             new UnitType(
-                text(g.path("housingTypeCode")),
+                houseType(g),
                 t.targets.isEmpty() ? groupTargets : t.targets,
                 decimal(g.path("exclusiveAreaSqm")),
                 t.depositHeld ? null : amount(t.deposit),
@@ -441,7 +447,7 @@ public final class NoticeDetailMapper {
         (i, count) -> {
           if (count != null) {
             JsonNode g = groups.get(i);
-            String code = text(g.path("housingTypeCode")).trim().split("\\s+")[0];
+            String code = houseType(g).trim().split("\\s+")[0];
             family
                 .computeIfAbsent(
                     text(g.path("locationId")) + "|" + code + "|" + count, k -> new ArrayList<>())
@@ -521,9 +527,29 @@ public final class NoticeDetailMapper {
     return false;
   }
 
+  // 유형 명칭만 들어간 경우에 한해 26A, 31AS, 59B-1, 26.37형 등의 원문 표기를 그대로 써요
+  private static final Pattern TYPE_LABEL =
+      Pattern.compile("[0-9]{1,3}(?:\\.[0-9]{1,4})?(?:[A-Za-z]{1,3}(?:-[0-9]{1,2})?형?|형)");
+
+  private static String houseType(JsonNode group) {
+    String code = text(group.path("housingTypeCode"));
+
+    if (code != null && !code.isBlank()) {
+      return code;
+    }
+
+    if (!"HOUSING_TYPE".equals(text(group.path("itemKind")))) {
+      return null;
+    }
+
+    String label = group.path("unitLabel").asString("").strip();
+
+    return TYPE_LABEL.matcher(label).matches() ? label : null;
+  }
+
   /** 가격만 있는 묶음을 수량 묶음에 붙일 때 쓰는 열쇠: 단지 + 주택형 표기의 마지막 낱말(「059.9000A 59A」와 「059.0000A 59A」는 59A). */
   private static String labelKey(JsonNode group) {
-    String code = text(group.path("housingTypeCode"));
+    String code = houseType(group);
     String[] words = code == null ? new String[] {""} : code.trim().split("\\s+");
     return text(group.path("locationId")) + "|" + words[words.length - 1];
   }
