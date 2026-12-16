@@ -27,7 +27,8 @@ class FakeLedger:
         self.entries[entry] = worst
         return entry
 
-    def settle(self, entry, cost):
+    def settle(self, entry, cost, *, uncertain=False):
+        self.uncertain = uncertain
         self.entries.pop(entry)
         self.spent += cost
 
@@ -210,3 +211,14 @@ def test_long_retry_keeps_health_beating():
     with beating(health, "retry", every=0.01):
         done.wait(0.1)
     assert beats.count("retry") >= 3
+
+
+def test_worst_case_is_a_budget_charge_only():
+    ledger = FakeLedger()
+    budget = Budget("gpt-6-luna", 0.5, ledger=ledger)
+    ticket = budget.reserve_usd(0.12)
+    budget.settle_worst(ticket)
+    assert ledger.uncertain and ledger.spent == 0.12
+    ticket = budget.reserve_usd(0.12)
+    budget.settle_usd(ticket, 0.12)
+    assert not ledger.uncertain and ledger.spent == 0.24

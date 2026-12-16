@@ -302,10 +302,9 @@ export function useAdminCriteria() {
       ...q,
       data: q.data ?? {
         ...adminCriteria,
-        incomeBase: [],
+        incomeYears: [],
         rules: [],
         history: [],
-        regions: [],
         rulesCount: 0,
       },
     };

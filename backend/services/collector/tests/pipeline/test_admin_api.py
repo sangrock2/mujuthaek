@@ -9,6 +9,7 @@ import threading
 import uuid
 from datetime import UTC, datetime, timedelta
 from http.server import ThreadingHTTPServer
+from unittest.mock import Mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -84,12 +85,13 @@ DB_URL = os.getenv("COLLECTOR_TEST_DB_URL")
 
 
 @pytest.mark.skipif(not DB_URL, reason="COLLECTOR_TEST_DB_URL이 없어요 (로컬 DB 테스트)")
-def test_status_counts_runs_from_the_tables():
+def test_status_counts_runs_from_the_tables(monkeypatch):
     from mujuthaek_collector.core.storage import PostgresStore
 
     store = PostgresStore(DB_URL)
     conn = store.conn
     a, b = "tadm_" + uuid.uuid4().hex[:6], "tadm_" + uuid.uuid4().hex[:6]  # 이 시험만의 출처(다른 시험 자료는 건드리지 않음)
+    monkeypatch.setattr(admin_api, "MANAGED_CODES", admin_api.MANAGED_CODES | {a, b})
     try:
         for code in (a, b):
             conn.execute("insert into sources (code, name) values (%s, %s)", (code, "시험 출처 " + code))
@@ -159,6 +161,28 @@ def make_runner(calls):
         done.set()
 
     return admin_api.Runner(SourceLocks(), collect, collect_policy, ["gov24"], settings=None), done
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_retired_source_history_does_not_enable_collection(enabled):
+    conn = Mock()
+    conn.execute.return_value.fetchall.side_effect = [
+        [("dudc", "대구도시공사", enabled), ("dcco", "대전도시공사", True), ("gov24", "보조금24", False)],
+        [("dudc", None, None, "FAILED", 0, "과거 오류")],
+        [],
+        [("dudc", 5), ("dcco", 2)],
+        [],
+    ]
+    status = admin_api.sources_status(conn)
+    assert status["summary"] == {"ok": 0, "late": 1, "fail": 0, "paused": 1}
+    assert [(s["code"], s["totalCollected"]) for s in status["sources"]] == [("dcco", 2), ("gov24", 0)]
+
+    conn.reset_mock()
+    runner, _ = make_runner([])
+    assert not admin_api.set_enabled(conn, "dudc", True)
+    assert not admin_api.set_enabled(conn, "dudc", False)
+    assert runner.start(conn, "dudc")[0] == 404
+    conn.execute.assert_not_called()
 
 
 def test_run_now_uses_the_source_lock_and_the_right_collector():

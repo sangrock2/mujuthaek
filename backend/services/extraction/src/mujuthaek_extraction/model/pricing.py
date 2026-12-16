@@ -141,9 +141,10 @@ class Budget:
 
     def settle(self, ticket: int, response: ModelResponse) -> float:
         """잡아 둔 비용을 풀고 실제 사용량 비용을 더합니다."""
-        return self.settle_usd(ticket, cost_usd(self.model, response))
+        measured = response.input_tokens is not None and response.output_tokens is not None
+        return self.settle_usd(ticket, cost_usd(self.model, response), measured=measured)
 
-    def settle_usd(self, ticket: int, cost: float) -> float:
+    def settle_usd(self, ticket: int, cost: float, *, measured: bool = True) -> float:
         """잡아 둔 비용을 풀고 실제 비용(USD)을 더합니다."""
         with self._lock:
             self._held.pop(ticket, None)
@@ -151,7 +152,7 @@ class Budget:
             self.calls.append(cost)
             entry = self._entries.pop(ticket, None)
         if entry is not None:
-            self.ledger.settle(entry, cost)
+            self.ledger.settle(entry, cost, uncertain=not measured)
         return cost
 
     def settle_worst(self, ticket: int) -> float:
@@ -162,7 +163,7 @@ class Budget:
             self.calls.append(cost)
             entry = self._entries.pop(ticket, None)
         if entry is not None:
-            self.ledger.settle(entry, cost)
+            self.ledger.settle(entry, cost, uncertain=True)
         return cost
 
     def release(self, ticket: int) -> None:

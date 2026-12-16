@@ -83,7 +83,8 @@ class BudgetMiddleware(AgentMiddleware):
         usage = (message.usage_metadata or {}) if message is not None else {}
         hit = _from_cache(message)
         cost = 0.0 if hit else cost_usd(budget.model, usage)
-        budget.settle_usd(ticket, cost)
+        measured = hit or (usage.get("input_tokens") is not None and usage.get("output_tokens") is not None)
+        budget.settle_usd(ticket, cost, measured=measured)
         record = getattr(context, "usage", None)
         if record is not None:
             record.append(

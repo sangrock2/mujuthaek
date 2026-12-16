@@ -19,8 +19,18 @@ class AdminCriteriaServiceTest {
             () ->
                 AdminCriteriaService.checkData(
                     "MEDIAN_INCOME",
-                    json.readTree("{\"monthlyWon\":{\"1\":2564238,\"2\":4199292}}")))
+                    json.readTree(
+                        """
+                        {"monthlyWon":{"1":2564238,"2":4199292,"3":5359036,"4":6494738,"5":7556719,"6":8555952,"7":9515150}}
+                        """)))
         .doesNotThrowAnyException();
+    assertThatThrownBy(
+            () ->
+                AdminCriteriaService.checkData(
+                    "MEDIAN_INCOME",
+                    json.readTree("{\"monthlyWon\":{\"1\":2564238,\"2\":4199292}}")))
+        .isInstanceOf(CustomException.class);
+
     for (String bad :
         new String[] {
           "{}",

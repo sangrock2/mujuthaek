@@ -42,7 +42,9 @@ TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]*")
 MAX_REFS = 2_000
 
 
-def trace_view(usage: dict[str, Any] | None, pdfs: list[dict[str, Any]] | None = None, *, text_led: bool = False) -> dict[str, Any]:
+def trace_view(
+    usage: dict[str, Any] | None, pdfs: list[dict[str, Any]] | None = None, *, text_led: bool = False, include_sources: bool = True
+) -> dict[str, Any]:
     """작업 기록 → 화면용 요약. V2 기록이 없으면(V1 시절 작업·채팅 모델 없는 실행) engine=V1과 합계만.
 
     documents·refs: 근거 id(줄 p3.12·표 행 t4-1.r3 등)를 원문 PDF의 쪽으로 여는 대응표. 작업 기록에 담긴 대응표(usage.v2.sources)가 있으면
@@ -75,7 +77,7 @@ def trace_view(usage: dict[str, Any] | None, pdfs: list[dict[str, Any]] | None =
             if isinstance(c, dict) and c.get("stopped")
         ],
         "agents": [_agent(t) for t in v2.get("traces") or [] if isinstance(t, dict)],
-        **_sources(v2, pdfs or [], text_led),
+        **(_sources(v2, pdfs or [], text_led) if include_sources else {}),
     }
 
 

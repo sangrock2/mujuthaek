@@ -254,9 +254,26 @@ public class AdminCriteriaService {
         throw new CustomException(
             ErrorCode.VALIDATION_FAILED, "monthlyWon의 키는 가구원 수(1, 2, …)예요: " + entry.getKey());
       }
-      if (!entry.getValue().isIntegralNumber() || entry.getValue().asLong() <= 0) {
+      if (!entry.getValue().isIntegralNumber()
+          || !entry.getValue().canConvertToLong()
+          || entry.getValue().asLong() <= 0) {
         throw new CustomException(
             ErrorCode.VALIDATION_FAILED, "monthlyWon의 금액은 0보다 큰 원 단위 정수예요: " + entry.getKey());
+      }
+    }
+
+    if ("MEDIAN_INCOME".equals(kind)) {
+      long previous = 0;
+
+      for (int size = 1; size <= Math.max(7, monthly.size()); size++) {
+        JsonNode amount = monthly.path(Integer.toString(size));
+
+        if (!amount.isIntegralNumber() || amount.asLong() <= previous) {
+          throw new CustomException(
+              ErrorCode.VALIDATION_FAILED, "기준 중위소득은 1~7인 가구 모두 입력하고 가구원 수에 따라 금액이 증가해야 해요");
+        }
+
+        previous = amount.asLong();
       }
     }
   }

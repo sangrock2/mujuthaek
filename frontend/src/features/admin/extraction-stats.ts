@@ -1,13 +1,25 @@
 // 관리자 「추출 비용·품질」: GET /api/admin/reviews/extraction-stats?days= (추출 서비스 extraction_stats.py 집계를 api가 그대로 넘겨요)
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
 
-/** 상태 묶음: 자동 게시 COMPLETED · 부분 게시 PARTIAL · 검수로 감 IN_REVIEW·INTAKE_REVIEW·APPROVED · 실패 FAILED·WAITING_SOURCE·INTERRUPTED · 그 밖 */
-export type StatusGroup = "AUTO" | "PARTIAL" | "REVIEW" | "FAILED" | "OTHER";
+export type StatusGroup =
+  | "AUTO"
+  | "PARTIAL"
+  | "REVIEW"
+  | "FAILED"
+  | "OTHER"
+  | "APPROVED"
+  | "WAITING_SOURCE"
+  | "INTERRUPTED"
+  | "REJECTED"
+  | "SUPERSEDED";
 export type StopKind = "CALL_LIMIT" | "BUDGET" | "OUTPUT_LIMIT" | "ERROR";
 
 type CostBreakdown = {
+  jobs: number;
+  confirmedUsd: number;
+  inferredUsd: number;
   usageEstimateUsd: number;
   reservationMatchUsd: number;
   creditLimitMatchUsd: number;
@@ -23,7 +35,7 @@ export type ExtractionStats = {
   jobs: number;
   /** 처리 공고 수(원본·버전 하나) */
   notices: number;
-  /** 기간 비용(작업 cost_usd 합, 예산 기준 추정 달러) */
+  costBasis?: "USAGE_BY_ATTEMPT";
   costUsd: number;
   costBreakdown?: { all: CostBreakdown; failed: CostBreakdown };
   costPerNotice: { avgUsd: number | null; maxUsd: number | null };
@@ -32,6 +44,7 @@ export type ExtractionStats = {
       group: StatusGroup;
       label: string;
       notices: number;
+      jobs?: number;
       costUsd: number;
       ratio: number | null;
     }[];
@@ -53,6 +66,7 @@ export type ExtractionStats = {
     rawVersion: number | null;
   }[];
   usage: {
+    state?: "pending" | "ready" | "error";
     /** 작업 기록을 본 작업 수(최근 limit개까지) */
     jobs: number;
     v2Jobs: number;
@@ -93,9 +107,12 @@ export function useExtractionStats(days: number) {
       USE_MOCKS
         ? Promise.resolve(mockExtractionStats(days))
         : api.get<ExtractionStats>(`/api/admin/reviews/extraction-stats?days=${days}`),
-    placeholderData: keepPreviousData,
+    refetchInterval: (query) =>
+      query.state.status === "success" && query.state.data?.usage.state === "pending"
+        ? 10_000
+        : false,
     staleTime: 60 * 1000,
-    retry: false,
+    retry: 1,
   });
 }
 
@@ -129,8 +146,18 @@ export function mockExtractionStats(days: number): ExtractionStats {
     group: g,
     label,
     notices: n,
+    jobs: g === "FAILED" ? n + jobs - notices : n,
     costUsd: Math.round((notices ? (costUsd * n) / notices : 0) * 10000) / 10000,
     ratio: notices ? Math.round((n / notices) * 10000) / 10000 : null,
+  });
+  const cost = (attempts: number, dollars: number) => ({
+    jobs: attempts,
+    confirmedUsd: dollars,
+    inferredUsd: 0,
+    usageEstimateUsd: dollars,
+    reservationMatchUsd: 0,
+    creditLimitMatchUsd: 0,
+    unclassifiedUsd: 0,
   });
   const agents: [string, string, number, number][] = [
     ["eligibility", "자격 담당", 0.31, 4],
@@ -149,15 +176,21 @@ export function mockExtractionStats(days: number): ExtractionStats {
     jobs,
     notices,
     costUsd,
+    costBasis: "USAGE_BY_ATTEMPT",
+    costBreakdown: {
+      all: cost(jobs, costUsd),
+      failed: cost(counts.FAILED + jobs - notices, group("FAILED", "실패", counts.FAILED).costUsd),
+    },
     costPerNotice: {
       avgUsd: notices ? Math.round((costUsd / notices) * 10000) / 10000 : null,
       maxUsd: notices ? 0.0912 : null,
     },
     statuses: {
       groups: [
-        group("AUTO", "자동 게시", counts.AUTO),
-        group("PARTIAL", "부분 게시", counts.PARTIAL),
-        group("REVIEW", "검수로 감", counts.REVIEW),
+        group("AUTO", "자동 통과", counts.AUTO),
+        group("PARTIAL", "부분 통과", counts.PARTIAL),
+        group("REVIEW", "검수 대기", Math.max(0, counts.REVIEW - 1)),
+        group("APPROVED", "승인", Math.min(1, counts.REVIEW)),
         group("FAILED", "실패", counts.FAILED),
         group("OTHER", "그 밖", other),
       ],

@@ -24,8 +24,8 @@ public interface AdminCriteriaApiSpec {
   @Operation(
       summary = "기준값 연도별 목록",
       description =
-          "한 종류의 연도별 값을 최근 연도부터 줘요. state는 IN_EFFECT(오늘 판정에 쓰는 값) · "
-              + "SCHEDULED(쓰기 시작하는 날이 아직 안 옴, 예약) · PAST(지난 해)예요.")
+          "한 종류의 연도별 값을 최근 연도부터 줘요. 관리자 입력이 없는 연도의 소득은 고시 표에서 가져와요. state는 IN_EFFECT(오늘 판정에 쓰는 값) ·"
+              + " SCHEDULED(쓰기 시작하는 날이 아직 안 옴, 예약) · PAST(지난 해)예요.")
   @ApiResponse(responseCode = "200", description = "연도별 값")
   @ApiResponse(
       responseCode = "400",
@@ -42,11 +42,11 @@ public interface AdminCriteriaApiSpec {
   @Operation(
       summary = "한 해 기준값 넣기·바꾸기",
       description =
-          "validFrom을 비우면 그해 1월 1일이고, 미래 날짜면 그날부터 판정에 쓰여요(예약). "
-              + "data는 소득 기준이면 {\"monthlyWon\": {\"1\": …}}(1인 가구부터 가구원 수별 월 금액, 0보다 큰 원 단위 정수), "
-              + "순위 요건이면 ranks 목록이나 byNoticeType이 있어야 해요. "
-              + "값의 모양만 검사하니 금액은 근거(source: 고시 번호·공고 이름)와 함께 확인해서 넣어요. "
-              + "이미 있는 해를 바꾸면 바꾸기 전 값이 바꾼 기록에 남아요. 저장한 뒤 그 종류의 연도별 값 전체를 줘요.")
+          "validFrom을 비우면 그해 1월 1일이고, 미래 날짜면 그날부터 판정에 쓰여요(예약). data는 소득 기준이면 {\"monthlyWon\":"
+              + " {\"1\": …}}(1인 가구부터 가구원 수별 월 금액, 0보다 큰 원 단위 정수), 기준 중위소득은 1~7인 가구를 모두 입력하고 가구원 수에"
+              + " 따라 금액이 증가해야 해요. 순위 요건이면 ranks 목록이나 byNoticeType이 있어야 해요. 값의 모양만 검사하니 금액은"
+              + " 근거(source: 고시 번호·공고 이름)와 함께 확인해서 넣어요. 이미 있는 해를 바꾸면 바꾸기 전 값이 바꾼 기록에 남아요. 저장한 뒤 그"
+              + " 종류의 연도별 값 전체를 줘요.")
   @ApiResponse(responseCode = "200", description = "저장한 뒤의 연도별 값")
   @ApiResponse(
       responseCode = "400",
@@ -104,8 +104,8 @@ public interface AdminCriteriaApiSpec {
   @ApiResponse(
       responseCode = "400",
       description =
-          "VALIDATION_FAILED — 본문 형식이 맞지 않거나(regionCode 5자리 숫자, kind·validFrom 필수, scopeNote·source 300자까지) "
-              + "해제일이 지정일보다 앞서요")
+          "VALIDATION_FAILED — 본문 형식이 맞지 않거나(regionCode 5자리 숫자, kind·validFrom 필수, scopeNote·source"
+              + " 300자까지) 해제일이 지정일보다 앞서요")
   RegulatedAreaResponse add(
       RegulatedAreaRequest request, @Parameter(hidden = true) Principal principal);
 

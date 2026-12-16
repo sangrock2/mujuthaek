@@ -1,8 +1,6 @@
 package kr.mujuthaek.api.eligibility.service;
 
-import java.util.Map;
 import java.util.OptionalLong;
-import java.util.stream.Collectors;
 import kr.mujuthaek.api.eligibility.domain.BaseValue;
 import kr.mujuthaek.api.eligibility.repository.BaseValueRepository;
 import kr.mujuthaek.api.eligibility.rule.BaseValueKind;
@@ -14,19 +12,27 @@ import org.springframework.stereotype.Component;
 class BaseValueReader implements BaseValues {
 
   private final BaseValueRepository repository;
+  private final CriteriaService criteria;
 
-  BaseValueReader(BaseValueRepository repository) {
+  BaseValueReader(BaseValueRepository repository, CriteriaService criteria) {
     this.repository = repository;
+    this.criteria = criteria;
   }
 
   @Override
   public OptionalLong find(BaseValueKind kind, int year, String program, int householdSize) {
-    var rows = repository.findByKindAndYearAndProgram(kind, year, program);
-    if (!kind.byHouseholdSize()) {
-      return rows.stream().mapToLong(BaseValue::amountWon).findFirst();
+    if (kind.byHouseholdSize()) {
+      if (!"".equals(program)) {
+        return OptionalLong.empty();
+      }
+
+      Long monthly = criteria.incomeForReference(kind.name(), year, householdSize);
+
+      return monthly == null ? OptionalLong.empty() : OptionalLong.of(monthly);
     }
-    Map<Integer, Long> table =
-        rows.stream().collect(Collectors.toMap(BaseValue::householdSize, BaseValue::amountWon));
-    return BaseValues.byHouseholdSize(table, householdSize);
+
+    return repository.findByKindAndYearAndProgram(kind, year, program).stream()
+        .mapToLong(BaseValue::amountWon)
+        .findFirst();
   }
 }
