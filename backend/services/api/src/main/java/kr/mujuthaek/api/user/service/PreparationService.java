@@ -95,7 +95,8 @@ public class PreparationService {
     var existing = all.stream().filter(s -> s.noticeId().equals(source.noticeId())).findFirst();
 
     if (existing.isPresent()) return new Creation(false, response(existing.get()));
-    if (all.size() >= 200) throw new CustomException(ErrorCode.PREPARATION_LIMIT_EXCEEDED);
+    if (all.size() >= 200 || repository.savedCount(userId) >= 200)
+      throw new CustomException(ErrorCode.PREPARATION_LIMIT_EXCEEDED);
 
     favorites.add(userId, "NOTICE", source.noticeId());
 
@@ -270,6 +271,7 @@ public class PreparationService {
   @Transactional
   public void delete(UUID userId, UUID id) {
     favoriteRows.lockUser(userId);
+    synchronize(userId);
     repository.delete(userId, repository.resolve(userId, id));
   }
 
@@ -278,39 +280,39 @@ public class PreparationService {
 
     var latest = sources.findAll(all.stream().map(Saved::noticeId).toList());
 
-    // 병합된 공고의 중복 준비함은 한 건으로 합치고, 양쪽 완료 표시는 재확인한다.
+    // 대표 준비함만 화면에 표시하고 서류와 할 일의 소속은 그대로 보존해요
+    // 분리 후에는 원래 준비함을 다시 열 수 있도록 실제 준비함이 있는 별칭만 동기화해요
     Map<UUID, Saved> canonical = new HashMap<>();
-    for (var row : all) {
+    for (Saved row : all) {
       var source = latest.get(row.noticeId());
-
       UUID key = source == null ? row.noticeId() : source.noticeId();
-
-      var kept = canonical.get(key);
-      if (kept == null) {
+      if (row.noticeId().equals(key) || !canonical.containsKey(key)) {
         canonical.put(key, row);
-        continue;
       }
-      for (var d : repository.documents(List.of(row.id())))
-        repository.document(
-            new Document(kept.id(), d.id(), d.fingerprint(), "RECHECK_REQUIRED", d.active()),
-            clock.instant());
-      repository.moveTasks(row.id(), kept.id());
-      repository.alias(userId, row.id(), kept.id());
+    }
 
-      Instant submitted = kept.submittedAt() != null ? kept.submittedAt() : row.submittedAt();
+    var aliases = repository.liveAliases(userId);
+    Set<UUID> changed = new HashSet<>();
+    Set<UUID> combined = new HashSet<>();
+    for (Saved row : all) {
+      var source = latest.get(row.noticeId());
+      UUID key = source == null ? row.noticeId() : source.noticeId();
+      UUID kept = canonical.get(key).id();
+      UUID previous = aliases.get(row.id());
+      if (!row.id().equals(kept)) {
+        combined.add(kept);
+      }
 
-      var merged =
-          copy(
-              kept,
-              "PREPARING",
-              null,
-              submitted,
-              kept.acknowledgedSourceRevision(),
-              kept.acknowledgedSnapshot(),
-              true);
-      save(merged);
-      syncDocuments(merged, repository.documents(List.of(merged.id())));
-      canonical.put(key, merged);
+      if (previous != null && !previous.equals(kept)) {
+        repository.unlink(userId, row.id());
+        changed.add(previous);
+        changed.add(row.id());
+      }
+
+      if (!row.id().equals(kept) && !kept.equals(previous)) {
+        repository.alias(userId, row.id(), kept);
+        changed.add(kept);
+      }
     }
     var docs = repository.documents(canonical.values().stream().map(Saved::id).toList());
 
@@ -323,7 +325,8 @@ public class PreparationService {
       String revision = available ? source.revision() : "unavailable";
 
       boolean retarget = available && !source.noticeId().equals(s.noticeId());
-      if (!revision.equals(s.sourceRevision()) || retarget) {
+      boolean updateSource = !revision.equals(s.sourceRevision());
+      if (updateSource || changed.contains(s.id())) {
         JsonNode snapshot = available ? source.content() : json.createObjectNode();
 
         var next =
@@ -339,13 +342,33 @@ public class PreparationService {
                 snapshot,
                 available ? s.acknowledgedSnapshot() : json.createObjectNode(),
                 s.revision() + 1,
-                s.mergeReview() || retarget,
+                changed.contains(s.id()) ? combined.contains(s.id()) : s.mergeReview() || retarget,
                 s.createdAt(),
                 clock.instant());
         save(next);
         s = next;
-        syncDocuments(s, docs.stream().filter(d -> d.preparationId().equals(next.id())).toList());
+        if (updateSource) {
+          syncDocuments(s, docs.stream().filter(d -> d.preparationId().equals(next.id())).toList());
+        }
+      } else if (retarget) {
+        s =
+            new Saved(
+                s.id(),
+                s.userId(),
+                source.noticeId(),
+                s.status(),
+                s.archivedFromStatus(),
+                s.submittedAt(),
+                s.acknowledgedSourceRevision(),
+                s.sourceRevision(),
+                s.sourceSnapshot(),
+                s.acknowledgedSnapshot(),
+                s.revision(),
+                s.mergeReview(),
+                s.createdAt(),
+                s.updatedAt());
       }
+
       result.add(s);
     }
     return result;

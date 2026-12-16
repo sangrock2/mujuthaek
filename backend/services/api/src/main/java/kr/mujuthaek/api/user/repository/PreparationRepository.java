@@ -5,7 +5,9 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -100,7 +102,7 @@ public class PreparationRepository {
   public boolean save(Saved s, long expectedRevision) {
     return jdbc.sql(
                 """
-        update account.application_preparations set notice_id=:notice,status=:status,
+        update account.application_preparations set status=:status,
           archived_from_status=:archived,submitted_at=:submitted,acknowledged_source_revision=:ack,
           source_revision=:source,source_snapshot=cast(:snapshot as jsonb),
           acknowledged_snapshot=cast(:ackSnapshot as jsonb),row_version=:revision,
@@ -108,7 +110,6 @@ public class PreparationRepository {
         """)
             .param("id", s.id())
             .param("user", s.userId())
-            .param("notice", s.noticeId())
             .param("status", s.status())
             .param("archived", s.archivedFromStatus(), java.sql.Types.VARCHAR)
             .param(
@@ -161,15 +162,41 @@ public class PreparationRepository {
         .orElse(id);
   }
 
-  public void alias(UUID userId, UUID from, UUID into) {
+  public int savedCount(UUID userId) {
+    return jdbc.sql("select count(*) from account.application_preparations where user_id=:id")
+        .param("id", userId)
+        .query(Integer.class)
+        .single();
+  }
+
+  // 예전 방식으로 이미 삭제된 준비함의 영구 별칭은 건드리지 않아요
+  public Map<UUID, UUID> liveAliases(UUID userId) {
+    Map<UUID, UUID> aliases = new HashMap<>();
     jdbc.sql(
-            "update account.application_preparation_aliases set preparation_id=:into where user_id=:user and preparation_id=:from")
-        .param("into", into)
+            """
+        select a.id, a.preparation_id from account.application_preparation_aliases a
+        join account.application_preparations p on p.id=a.id and p.user_id=a.user_id
+        where a.user_id=:user
+        """)
+        .param("user", userId)
+        .query(
+            (rs, i) ->
+                Map.entry(
+                    rs.getObject("id", UUID.class), rs.getObject("preparation_id", UUID.class)))
+        .list()
+        .forEach(entry -> aliases.put(entry.getKey(), entry.getValue()));
+
+    return aliases;
+  }
+
+  public void unlink(UUID userId, UUID from) {
+    jdbc.sql("delete from account.application_preparation_aliases where user_id=:user and id=:from")
         .param("user", userId)
         .param("from", from)
         .update();
-    // 기존 alias는 삭제 전에 새 준비함을 가리키도록 옮긴다.
-    delete(userId, from);
+  }
+
+  public void alias(UUID userId, UUID from, UUID into) {
     jdbc.sql(
             "insert into account.application_preparation_aliases(id,user_id,preparation_id) values(:id,:user,:into)")
         .param("id", from)
@@ -193,7 +220,14 @@ public class PreparationRepository {
   public List<Task> tasks(Collection<UUID> ids) {
     if (ids.isEmpty()) return List.of();
     return jdbc.sql(
-            "select * from account.application_preparation_tasks where preparation_id in (:ids) order by created_at,id")
+            """
+            select t.id, coalesce(a.preparation_id, t.preparation_id) as preparation_id,
+                   t.title,t.due_on,t.done,t.created_at
+            from account.application_preparation_tasks t
+            left join account.application_preparation_aliases a on a.id=t.preparation_id
+            where coalesce(a.preparation_id,t.preparation_id) in (:ids)
+            order by t.created_at,t.id
+            """)
         .param("ids", ids)
         .query(
             (rs, i) ->
@@ -221,7 +255,7 @@ public class PreparationRepository {
   public boolean updateTask(
       UUID preparationId, UUID id, String title, LocalDate dueOn, boolean done, Instant now) {
     return jdbc.sql(
-                "update account.application_preparation_tasks set title=:title,due_on=:due,done=:done,updated_at=:now where id=:id and preparation_id=:prep")
+                "update account.application_preparation_tasks set title=:title,due_on=:due,done=:done,updated_at=:now where id=:id and (preparation_id=:prep or preparation_id in (select id from account.application_preparation_aliases where preparation_id=:prep))")
             .param("id", id)
             .param("prep", preparationId)
             .param("title", title)
@@ -234,18 +268,10 @@ public class PreparationRepository {
 
   public boolean deleteTask(UUID preparationId, UUID id) {
     return jdbc.sql(
-                "delete from account.application_preparation_tasks where id=:id and preparation_id=:prep")
+                "delete from account.application_preparation_tasks where id=:id and (preparation_id=:prep or preparation_id in (select id from account.application_preparation_aliases where preparation_id=:prep))")
             .param("id", id)
             .param("prep", preparationId)
             .update()
         == 1;
-  }
-
-  public void moveTasks(UUID from, UUID into) {
-    jdbc.sql(
-            "update account.application_preparation_tasks set preparation_id=:into where preparation_id=:from")
-        .param("into", into)
-        .param("from", from)
-        .update();
   }
 }

@@ -11,8 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import kr.mujuthaek.api.notice.domain.CompletedNotice;
+import kr.mujuthaek.api.notice.domain.DuplicateRule;
 import kr.mujuthaek.api.notice.domain.NoticeStatus;
 import kr.mujuthaek.api.notice.domain.ReviewStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -645,7 +647,7 @@ public class NoticeRepository {
                 + " from notice.notices n join notice.notice_versions v"
                 + " on v.notice_id = n.id and v.version = n.current_version"
                 // 기관은 정식 명칭·약칭 표기가 달라 DuplicateRule에서 비교해요
-                + " where n.announced_on is not null and n.merged_into is null"
+                + " where n.announced_on is not null and n.merged_into is null and not n.hidden"
                 + " and v.payload -> 'notice' -> 'notice' ->> 'publisher' is not null"
                 + condition
                 + " order by n.created_at, n.id")
@@ -662,6 +664,72 @@ public class NoticeRepository {
                     rs.getString("supply_type_text"),
                     strings(rs.getArray("names"))))
         .list();
+  }
+
+  // 제목·단지로 좁혀진 두 건만 원문과 접수 기간을 확인해요
+  // 방금 저장한 공고와 재검사 대상 모두 같은 공개 버전의 출처와 PDF를 읽어요
+  public List<DuplicateRule.Publication> findPublications(UUID first, UUID second) {
+    return jdbc.sql(
+            """
+        select n.apply_start, n.apply_end,
+               (select r->>'sourceCode'
+                from jsonb_array_elements(v.payload->'notice'->'sourceReferences') r
+                where r->>'rawPostId' = v.raw_post_id::text limit 1) as source_code,
+               array(select lower(d->>'sha256')
+                     from jsonb_array_elements(v.payload->'notice'->'documents') d
+                     where d->>'kind' = 'PDF' and d->>'sha256' ~ '^[a-fA-F0-9]{64}$') as hashes,
+               array(select distinct lower(trim(g->>'housingTypeCode'))
+                     from jsonb_array_elements(v.payload->'notice'->'supplyGroups') g
+                     where trim(g->>'housingTypeCode') <> '') as housing_types,
+               array(select distinct lower(trim(t))
+                     from jsonb_array_elements(v.payload->'notice'->'supplyGroups') g,
+                          jsonb_array_elements_text(g->'scope'->'targetGroups') t
+                     where trim(t) <> '') as targets
+        from notice.notices n join notice.notice_versions v
+          on v.notice_id = n.id and v.version = n.current_version
+        where n.id in (:first, :second) and n.merged_into is null and not n.hidden
+        """)
+        .param("first", first)
+        .param("second", second)
+        .query(
+            (rs, i) ->
+                new DuplicateRule.Publication(
+                    rs.getString("source_code"),
+                    Set.copyOf(strings(rs.getArray("hashes"))),
+                    rs.getObject("apply_start", LocalDate.class),
+                    rs.getObject("apply_end", LocalDate.class),
+                    Set.copyOf(strings(rs.getArray("housing_types"))),
+                    Set.copyOf(strings(rs.getArray("targets")))))
+        .list();
+  }
+
+  public boolean hasPreparations(UUID first, UUID second) {
+    return jdbc.sql(
+            """
+        select exists(select 1 from account.application_preparations p
+          join notice.notices n on n.id = p.notice_id
+          where coalesce(n.merged_into, n.id) in (:first, :second))
+        """)
+        .param("first", first)
+        .param("second", second)
+        .query(Boolean.class)
+        .single();
+  }
+
+  public Optional<String> missingLocationPayload(UUID id) {
+    return jdbc.sql(
+            """
+        select v.payload::text from notice.notices n
+        join notice.notice_versions v on v.notice_id = n.id and v.version = n.current_version
+        where n.id = :id and not n.hidden and n.merged_into is null
+          and not exists (select 1 from area.notice_location_jobs j
+                          where j.notice_id = n.id and j.notice_version = n.current_version)
+          and not exists (select 1 from area.notice_locations l
+                          where l.notice_id = n.id and l.notice_version = n.current_version)
+        """)
+        .param("id", id)
+        .query(String.class)
+        .optional();
   }
 
   public void insertDuplicateCandidate(
@@ -750,14 +818,16 @@ public class NoticeRepository {
 
   /** 합치기 전에 공고를 잠그고 상태를 읽어요. */
   public Optional<MergeState> lockForMerge(UUID noticeId) {
-    return jdbc.sql("select id, field, merged_into from notice.notices where id = :id for update")
+    return jdbc.sql(
+            "select id, field, merged_into, hidden from notice.notices where id = :id for update")
         .param("id", noticeId)
         .query(
             (rs, i) ->
                 new MergeState(
                     rs.getObject("id", UUID.class),
                     rs.getString("field"),
-                    rs.getObject("merged_into", UUID.class)))
+                    rs.getObject("merged_into", UUID.class),
+                    rs.getBoolean("hidden")))
         .optional();
   }
 
@@ -911,7 +981,7 @@ public class NoticeRepository {
       String detailJson) {}
 
   /** 합치기 전 공고 상태. */
-  public record MergeState(UUID noticeId, String field, UUID mergedInto) {}
+  public record MergeState(UUID noticeId, String field, UUID mergedInto, boolean hidden) {}
 
   /** 한 원본 글에서 마지막으로 반영한 버전. */
   public record SourceVersion(int rawVersion, ReviewStatus reviewStatus) {}
