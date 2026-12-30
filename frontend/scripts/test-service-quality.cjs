@@ -428,3 +428,99 @@ test("혜택 판정 전후에 중복 수혜 제한과 선정 우선순위를 따
   assert.doesNotMatch(html, /함께 못 받는 혜택/);
   assert.equal(render(BenefitNotes, toBenefitDetail({ ...detail, conditions: [] })), "");
 });
+
+const { QueryClient, QueryObserver, MutationObserver } = require("@tanstack/react-query");
+const { refreshAfterWrite, storeAfterWrite } = require("../src/shared/lib/queryWrites");
+const { favoriteWrite, overlayFavorites } = require("../src/features/favorites/writes");
+
+function delayedRead(t, queryKey) {
+  const client = new QueryClient();
+  const first = Promise.withResolvers();
+  let reads = 0;
+  const options = {
+    queryKey,
+    staleTime: 60000,
+    queryFn: async () => {
+      reads += 1;
+
+      return reads === 1 ? first.promise : 8;
+    },
+  };
+  const observer = new QueryObserver(client, options);
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => {
+    unsubscribe();
+    client.clear();
+  });
+  assert.equal(reads, 1);
+
+  return {
+    client,
+    finish: async () => {
+      first.resolve(7);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(client.getQueryData(queryKey), 8);
+      assert.equal(await client.fetchQuery(options), 8);
+
+      return reads;
+    },
+  };
+}
+
+for (const key of [
+  ["favorites"],
+  ["preparations", "me"],
+  ["alerts", "unread"],
+  ["admin", "live", "counts"],
+]) {
+  test("저장 전에 시작된 최초 조회가 새 값을 덮어쓰지 않는다 " + key.join("/"), async (t) => {
+    const { client, finish } = delayedRead(t, key);
+    await refreshAfterWrite(client, key.slice(0, 1));
+
+    assert.equal(await finish(), 2);
+  });
+}
+
+test("저장 응답을 받으면 과거 개인정보 조회를 취소하고 다른 계정 캐시를 보존한다", async (t) => {
+  const key = ["me", "email-notifications", "A"];
+  const other = ["me", "email-notifications", "B"];
+  const { client, finish } = delayedRead(t, key);
+  client.setQueryData(other, 3);
+  await storeAfterWrite(client, key, 8);
+
+  assert.equal(await finish(), 1);
+  assert.equal(client.getQueryData(other), 3);
+});
+
+test("관심 공고 한 건의 실패가 동시에 성공한 다른 항목을 되돌리지 않는다", async (t) => {
+  const client = new QueryClient();
+  t.after(() => client.clear());
+  const key = ["favorites"];
+  const a = { targetType: "NOTICE", targetId: "a" };
+  const b = { targetType: "NOTICE", targetId: "b" };
+  const remove = { item: a, remove: true };
+  const add = { item: b, remove: false };
+  const slow = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  client.setQueryData(key, [a]);
+  const first = new MutationObserver(
+    client,
+    favoriteWrite(client, key, () => {
+      started.resolve();
+
+      return slow.promise;
+    }),
+  );
+  const second = new MutationObserver(
+    client,
+    favoriteWrite(client, key, async () => {}),
+  );
+  const failed = assert.rejects(first.mutate(remove), /failed/);
+  await started.promise;
+  await second.mutate(add);
+  assert.deepEqual(overlayFavorites(client.getQueryData(key), [remove, add]), [b]);
+  slow.reject(new Error("failed"));
+  await failed;
+
+  assert.deepEqual(client.getQueryData(key), [b, a]);
+});

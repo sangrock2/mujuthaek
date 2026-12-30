@@ -28,7 +28,8 @@ export const CONTACT_EMAIL_CONSENT = {
 
 export { isEmail } from "@/features/auth/emailFormat";
 
-function setEmail(client: ReturnType<typeof useQueryClient>, email: string | null) {
+async function setEmail(client: ReturnType<typeof useQueryClient>, email: string | null) {
+  await client.cancelQueries({ queryKey: sessionKey, exact: true });
   client.setQueryData<Session | null>(sessionKey, (s) => (s ? { ...s, email } : s));
 }
 
@@ -46,9 +47,12 @@ export function useSaveContactEmail() {
       }
       return value;
     },
-    onSuccess: (email) => {
-      setEmail(client, email);
-      if (!USE_MOCKS) void client.invalidateQueries({ queryKey: sessionKey });
+    onSuccess: async (email) => {
+      await setEmail(client, email);
+
+      if (!USE_MOCKS) {
+        void client.invalidateQueries({ queryKey: sessionKey });
+      }
     },
   });
 }

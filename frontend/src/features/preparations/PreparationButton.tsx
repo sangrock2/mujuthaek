@@ -1,5 +1,6 @@
 "use client";
 
+import { refreshAfterWrite } from "@/shared/lib/queryWrites";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,10 +32,7 @@ export function PreparationButton({ noticeId }: { noticeId: string }) {
     setError(null);
     try {
       const p = await api.put<Preparation>(`${endpoints.preparations}/notices/${pathSegment(noticeId)}`);
-      await Promise.all([
-        client.invalidateQueries({ queryKey: preparationsKey }),
-        client.invalidateQueries({ queryKey: ["favorites"] }),
-      ]);
+      await Promise.all([refreshAfterWrite(client, preparationsKey), refreshAfterWrite(client, ["favorites"])]);
       router.push(routes.preparation(p.id));
     } catch (e) {
       setError(preparationError(e));

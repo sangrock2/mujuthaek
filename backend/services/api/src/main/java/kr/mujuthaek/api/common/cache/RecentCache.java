@@ -8,6 +8,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * 무거운 조회 결과를 키별로 잠깐(fresh) 다시 쓰는 캐시 (Caffeine).
@@ -26,7 +27,8 @@ public final class RecentCache<K, V> {
   /** 뒤에서 새로 계산하는 일(DB·외부 API 대기)은 가상 스레드에서. */
   private static final Executor REFRESH = Executors.newVirtualThreadPerTaskExecutor();
 
-  private final LoadingCache<K, V> cache;
+  private final Supplier<LoadingCache<K, V>> newCache;
+  private volatile LoadingCache<K, V> cache;
 
   /**
    * @param fresh 이 시간 안에는 계산하지 않고 그대로 줘요
@@ -34,22 +36,22 @@ public final class RecentCache<K, V> {
    * @param load 키 하나의 값을 계산해요
    */
   public RecentCache(Duration fresh, Clock clock, Function<K, V> load) {
-    this.cache =
-        Caffeine.newBuilder()
-            .ticker(() -> TimeUnit.MILLISECONDS.toNanos(clock.millis()))
-            .refreshAfterWrite(fresh)
-            .expireAfterWrite(fresh.multipliedBy(10))
-            .maximumSize(1_000)
-            .executor(REFRESH)
-            .build(load::apply);
+    this.newCache = () -> Caffeine.newBuilder()
+        .ticker(() -> TimeUnit.MILLISECONDS.toNanos(clock.millis()))
+        .refreshAfterWrite(fresh)
+        .expireAfterWrite(fresh.multipliedBy(10))
+        .maximumSize(1_000)
+        .executor(REFRESH)
+        .build(load::apply);
+    this.cache = newCache.get();
   }
 
   public V get(K key) {
     return cache.get(key);
   }
 
-  /** 모두 비워요(바뀐 것을 바로 보여야 할 때: 검수 처리 직후 등). 뒤에서 계산 중이던 값도 버려요. */
+  // 진행 중인 첫 조회와 비동기 갱신은 이전 캐시에만 기록하도록 인스턴스를 교체합니다
   public void clear() {
-    cache.invalidateAll();
+    cache = newCache.get();
   }
 }

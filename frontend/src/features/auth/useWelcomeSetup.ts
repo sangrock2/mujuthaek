@@ -1,5 +1,6 @@
 "use client";
 
+import { refreshAfterWrite } from "@/shared/lib/queryWrites";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePush } from "@/features/alerts/usePush";
@@ -60,9 +61,7 @@ export function useWelcomeSetup() {
       const done = body
         ? api.put(endpoints.interests(kind), body)
         : api.delete(endpoints.interests(kind));
-      void done
-        .then(() => client.invalidateQueries({ queryKey: interestKey(kind) }))
-        .catch(() => undefined); // 저장하지 못해도 내 정보 → 관심 조건에서 다시 고를 수 있어요
+      void done.then(() => refreshAfterWrite(client, interestKey(kind))).catch(() => undefined); // 저장하지 못해도 내 정보 → 관심 조건에서 다시 고를 수 있어요
     }
   };
 

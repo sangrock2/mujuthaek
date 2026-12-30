@@ -1,9 +1,10 @@
 "use client";
 
 // 관리자 알림 지표: 눌러서 이동한 알림은 「눌렀어요」로 남겨요
+import { refreshAfterWrite } from "@/shared/lib/queryWrites";
 import { markAlertClicked } from "@/features/alerts/api";
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { liveAlerts, markAlertRead, markAllAlertsRead } from "@/features/alerts/api";
 import { isMember, useSession } from "@/features/auth/session";
@@ -84,7 +85,22 @@ export function useAlerts() {
   const router = useRouter();
   const [tab, setTab] = useState<AlertTab>("전체");
   // 누른 알림은 서버 응답을 기다리지 않고 바로 읽음으로 보여요
-  const [readNow, setReadNow] = useState<Record<string, boolean>>({});
+  const [mockRead, setMockRead] = useState<Record<string, boolean>>({});
+  type Read = { ids: string[]; send: () => Promise<unknown> };
+  const mutationKey = ["alerts", "mark-read"];
+  const read = useMutation({
+    mutationKey,
+    mutationFn: (change: Read) => change.send(),
+    onSettled: () => refreshAfterWrite(queryClient, alertsKeys.all),
+  });
+  const pending = useMutationState({
+    filters: { mutationKey, status: "pending" },
+    select: (mutation) => (mutation.state.variables as Read).ids,
+  });
+  const readNow = useMemo<Record<string, boolean>>(
+    () => (USE_MOCKS ? mockRead : Object.fromEntries(pending.flat().map((id) => [id, true]))),
+    [mockRead, pending],
+  );
   const isRead = (a: AlertItem) => a.read || !!readNow[a.id];
 
   const unread = data.items.filter((a) => !isRead(a)).length;
@@ -105,13 +121,15 @@ export function useAlerts() {
       .filter((g) => g.items.length > 0);
   }, [data.items, tab, readNow]);
 
-  // 목록과 헤더 알림 점을 같이 새로 받아요
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: alertsKeys.all });
+  const submit = (ids: string[], send: Read["send"]) => {
+    if (USE_MOCKS) {
+      setMockRead((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, true])) }));
+      return;
+    }
 
-  const markRead = (id: string) => {
-    setReadNow((r) => ({ ...r, [id]: true }));
-    if (!USE_MOCKS) void markAlertRead(id).then(refresh, refresh);
+    read.mutate({ ids, send });
   };
+  const markRead = (id: string) => submit([id], () => markAlertRead(id));
 
   return {
     data,
@@ -142,13 +160,14 @@ export function useAlerts() {
         return;
       }
       // 눌러서 이동: 읽음과 「눌렀어요」를 함께 남겨요
-      setReadNow((r) => ({ ...r, [a.id]: true }));
-      if (!USE_MOCKS) void markAlertClicked(a.id).then(refresh, refresh);
+      submit([a.id], () => markAlertClicked(a.id));
       router.push(path);
     },
     readAll: () => {
-      setReadNow(Object.fromEntries(data.items.map((a) => [a.id, true])));
-      if (!USE_MOCKS) void markAllAlertsRead().then(refresh, refresh);
+      submit(
+        data.items.map((a) => a.id),
+        markAllAlertsRead,
+      );
     },
   };
 }

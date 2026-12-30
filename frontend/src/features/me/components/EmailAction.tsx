@@ -1,5 +1,6 @@
 "use client";
 
+import { refreshAfterWrite } from "@/shared/lib/queryWrites";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,7 +30,7 @@ export function EmailAction({ action }: { action: "verify" | "unsubscribe" }) {
         if (response.ok) {
           setStatus("done");
           setToken("");
-          void client.invalidateQueries({ queryKey: ["me", "email-notifications"] });
+          void refreshAfterWrite(client, ["me", "email-notifications"]);
         } else if (response.status === 400) {
           setStatus("invalid");
           setToken("");
