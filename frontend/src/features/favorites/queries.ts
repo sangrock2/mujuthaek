@@ -1,13 +1,14 @@
 "use client";
 
 // 관심 공고 (마감 D-3·D-1 · 정정 · 후속 안내 알림을 받는 공고). 백엔드 /api/users/me/favorites
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useMutation, useMutationState } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { isMember, useSession } from "@/features/auth/session";
 import { api, ApiError } from "@/shared/lib/api/client";
 import { USE_MOCKS } from "@/shared/lib/api/config";
 import { endpoints } from "@/shared/lib/api/endpoints";
+import { favoriteWrite, overlayFavorites, type FavoriteChange } from "./writes";
 import { routes } from "@/shared/lib/routes";
 
 /** NOTICE 공고 · BENEFIT 혜택 · STARTUP_SUPPORT 창업지원 사업 · SPACE_RECRUITMENT 사업공간 모집 */
@@ -47,18 +48,26 @@ async function fetchAll(): Promise<Favorite[]> {
   return all;
 }
 
+const writeKey = ["favorite-write"] as const;
+
 export function useFavorites() {
   const session = useSession();
   const loggedIn = isMember(session.data);
   const q = useQuery({
-    queryKey: favoritesKey,
+    queryKey: [...favoritesKey, session.data?.id],
     queryFn: fetchAll,
     enabled: !USE_MOCKS && loggedIn,
     retry: false,
     staleTime: 60 * 1000,
   });
+  const pending = useMutationState({
+    filters: { mutationKey: [...writeKey, session.data?.id], status: "pending" },
+    select: (mutation) => mutation.state.variables as FavoriteChange,
+  });
+  const items = useMemo(() => overlayFavorites(q.data ?? [], pending), [q.data, pending]);
+
   return {
-    items: loggedIn ? (q.data ?? []) : [],
+    items: loggedIn ? items : [],
     loading: loggedIn && q.isPending,
     error: q.isError,
     loggedIn,
@@ -84,53 +93,73 @@ export function useFavoriteToggle(type: FavoriteType, id: string | undefined) {
     ? mock
     : !!id && items.some((f) => f.targetType === type && f.targetId === id);
 
+  const mutationKey = [...writeKey, session.data?.id, type, id];
+  const write = useMutation({
+    mutationKey,
+    ...favoriteWrite(client, [...favoritesKey, session.data?.id], async ({ remove, item }) => {
+      const path = endpoints.favorite(slug(item.targetType), item.targetId);
+      if (remove) {
+        await api.delete(path);
+      } else {
+        await api.put(path);
+      }
+    }),
+  });
+
   const toggle = async () => {
-    if (!id) return;
+    if (!id) {
+      return;
+    }
+
     setMessage(null);
+
     if (USE_MOCKS) {
       const key = `${type}:${id}`;
-      if (mockOn.has(key)) mockOn.delete(key);
-      else mockOn.add(key);
+
+      if (mockOn.has(key)) {
+        mockOn.delete(key);
+      } else {
+        mockOn.add(key);
+      }
+
       setMock(mockOn.has(key));
       return;
     }
+
     if (!loggedIn) {
-      if (session.isPending) return;
-      router.push(routes.login);
+      if (!session.isPending) {
+        router.push(routes.login);
+      }
+
       return;
     }
-    const before = client.getQueryData<Favorite[]>(favoritesKey) ?? [];
-    const next = on
-      ? before.filter((f) => !(f.targetType === type && f.targetId === id))
-      : [
-          {
-            targetType: type,
-            targetId: id,
-            createdAt: new Date().toISOString(),
-            title: null,
-            organization: null,
-            status: null,
-            applyStart: null,
-            applyEnd: null,
-            linkPath: "",
-          },
-          ...before,
-        ];
-    client.setQueryData(favoritesKey, next);
+
+    if (client.isMutating({ mutationKey, exact: true })) {
+      return;
+    }
+
     try {
-      if (on) await api.delete(endpoints.favorite(slug(type), id));
-      else await api.put(endpoints.favorite(slug(type), id));
+      await write.mutateAsync({
+        remove: on,
+        item: {
+          targetType: type,
+          targetId: id,
+          createdAt: new Date().toISOString(),
+          title: null,
+          organization: null,
+          status: null,
+          applyStart: null,
+          applyEnd: null,
+          linkPath: "",
+        },
+      });
     } catch (error) {
-      client.setQueryData(favoritesKey, before);
       const code = error instanceof ApiError ? error.code : undefined;
       setMessage(
         code === "FAVORITE_LIMIT_EXCEEDED"
           ? "관심 공고는 200개까지 저장할 수 있어요"
           : "저장하지 못했어요. 잠시 뒤 다시 해 주세요",
       );
-    } finally {
-      // 제목·마감일이 채워진 목록으로 다시 받아요
-      void client.invalidateQueries({ queryKey: favoritesKey });
     }
   };
 

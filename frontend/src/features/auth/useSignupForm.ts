@@ -58,9 +58,12 @@ export function useSignupForm(versions: ConsentVersions) {
       });
     },
     // 내 정보도 바로 동의로 바꿔요 (환영 화면으로 가는 사이 동의 화면으로 되돌려 보내지 않게)
-    onSuccess: () => {
+    onSuccess: async () => {
+      await client.cancelQueries({ queryKey: sessionKey, exact: true });
       client.setQueryData<Session | null>(sessionKey, (s) => (s ? { ...s, termsAgreed: true } : s));
-      if (!USE_MOCKS) void client.invalidateQueries({ queryKey: sessionKey });
+      if (!USE_MOCKS) {
+        void client.invalidateQueries({ queryKey: sessionKey });
+      }
     },
   });
 

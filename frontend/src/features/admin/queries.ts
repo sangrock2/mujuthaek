@@ -1,3 +1,4 @@
+import { refreshAfterWrite } from "@/shared/lib/queryWrites";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAdminMe } from "@/features/admin/components/AdminGuard";
 import { useCallback } from "react";
@@ -103,7 +104,7 @@ export function useSetAdminCounts() {
   return useCallback(
     (patch: Partial<AdminCounts>) => {
       if (LIVE) {
-        void queryClient.invalidateQueries({ queryKey: ["admin", "live"] });
+        void refreshAfterWrite(queryClient, ["admin", "live"]);
         return;
       }
       queryClient.setQueryData<AdminCounts>(adminKeys.counts, (prev) => ({
@@ -257,7 +258,8 @@ export function useReviewDecided() {
         setCounts({ reviewPending: pending });
         return;
       }
-      void queryClient.invalidateQueries({ queryKey: live(adminKeys.counts), exact: true });
+      void refreshAfterWrite(queryClient, live(adminKeys.counts), true);
+      void refreshAfterWrite(queryClient, live(adminKeys.overview), true);
     },
     [queryClient, setCounts],
   );

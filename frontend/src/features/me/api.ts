@@ -1,6 +1,7 @@
 "use client";
 
 // 내 정보 화면의 실제 API: 알림 설정 · 관심 조건 · 제보 · 회원 탈퇴
+import { storeAfterWrite } from "@/shared/lib/queryWrites";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { markWithdrawalStarted } from "@/features/auth/deviceData";
 import { isMember, useSession } from "@/features/auth/session";
@@ -30,10 +31,9 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   quietEnabled: false,
 };
 
-const settingsKey = ["me", "notification-settings"] as const;
-
 export function useNotificationSettings() {
   const session = useSession();
+  const settingsKey = ["me", "notification-settings", session.data?.id] as const;
   const client = useQueryClient();
   const loggedIn = isMember(session.data);
   const q = useQuery({
@@ -43,21 +43,26 @@ export function useNotificationSettings() {
     retry: false,
   });
   const save = useMutation({
-    mutationFn: (next: NotificationSettings) =>
-      USE_MOCKS
+    mutationFn: (patch: Partial<NotificationSettings>) => {
+      const current = client.getQueryData<NotificationSettings>(settingsKey);
+
+      if (!current && !USE_MOCKS) {
+        throw new Error("알림 설정을 다시 불러와 주세요.");
+      }
+
+      const next = { ...(current ?? DEFAULT_SETTINGS), ...patch };
+
+      return USE_MOCKS
         ? Promise.resolve(next)
-        : api.put<NotificationSettings>(endpoints.notificationSettings, next),
-    onMutate: (next) => {
-      const before = client.getQueryData<NotificationSettings>(settingsKey);
-      client.setQueryData(settingsKey, next);
-      return { before };
+        : api.put<NotificationSettings>(endpoints.notificationSettings, next);
     },
-    onError: (_e, _next, ctx) => client.setQueryData(settingsKey, ctx?.before),
-    onSuccess: (saved) => client.setQueryData(settingsKey, saved),
+    scope: { id: "notification-settings" },
+    onMutate: () => client.cancelQueries({ queryKey: settingsKey }),
+    onSuccess: (saved) => storeAfterWrite(client, settingsKey, saved),
+    onError: () => client.invalidateQueries({ queryKey: settingsKey }),
   });
-  const value =
-    (USE_MOCKS ? client.getQueryData<NotificationSettings>(settingsKey) : q.data) ??
-    DEFAULT_SETTINGS;
+  // 저장 중인 값만 화면에 겹쳐 보여 실패해도 이전 응답 전체를 복원하지 않아요.
+  const value = { ...(q.data ?? DEFAULT_SETTINGS), ...(save.isPending ? save.variables : {}) };
   return {
     value,
     loading: !USE_MOCKS && loggedIn && q.isPending,
@@ -66,9 +71,9 @@ export function useNotificationSettings() {
     readError: q.isError,
     refresh: q.refetch,
     saving: save.isPending,
-    set: (patch: Partial<NotificationSettings>) => save.mutate({ ...value, ...patch }),
+    set: (patch: Partial<NotificationSettings>) => save.mutate(patch),
     /** 저장이 끝날 때까지 기다려요 (실패하면 throw, 화면 값은 되돌아가요) */
-    setAsync: (patch: Partial<NotificationSettings>) => save.mutateAsync({ ...value, ...patch }),
+    setAsync: (patch: Partial<NotificationSettings>) => save.mutateAsync(patch),
   };
 }
 
@@ -101,8 +106,9 @@ export function useInterest(kind: InterestKind) {
   const session = useSession();
   const client = useQueryClient();
   const loggedIn = isMember(session.data);
+  const key = [...interestKey(kind), session.data?.id] as const;
   const q = useQuery({
-    queryKey: interestKey(kind),
+    queryKey: key,
     queryFn: () => api.get<Interest>(endpoints.interests(kind)),
     enabled: !USE_MOCKS && loggedIn,
     retry: false,
@@ -112,14 +118,16 @@ export function useInterest(kind: InterestKind) {
       USE_MOCKS
         ? Promise.resolve({ ...body, saved: true })
         : api.put<Interest>(endpoints.interests(kind), body),
-    onSuccess: (saved) => client.setQueryData(interestKey(kind), saved),
+    scope: { id: "interest-" + kind },
+    onSuccess: (saved) => storeAfterWrite(client, key, saved),
   });
   const remove = useMutation({
     mutationFn: () => (USE_MOCKS ? Promise.resolve(null) : api.delete(endpoints.interests(kind))),
-    onSuccess: () => client.setQueryData(interestKey(kind), EMPTY_INTEREST),
+    scope: { id: "interest-" + kind },
+    onSuccess: () => storeAfterWrite(client, key, EMPTY_INTEREST),
   });
   return {
-    value: q.data ?? client.getQueryData<Interest>(interestKey(kind)) ?? EMPTY_INTEREST,
+    value: q.data ?? client.getQueryData<Interest>(key) ?? EMPTY_INTEREST,
     loading: !USE_MOCKS && loggedIn && q.isPending,
     save: save.mutateAsync,
     saving: save.isPending,

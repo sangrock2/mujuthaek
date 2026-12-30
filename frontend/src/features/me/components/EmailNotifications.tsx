@@ -1,5 +1,6 @@
 "use client";
 
+import { refreshAfterWrite, storeAfterWrite } from "@/shared/lib/queryWrites";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -189,8 +190,8 @@ export function EmailNotifications() {
       return empty;
     },
     onMutate: () => setMessage(""),
-    onSuccess: (updated, action) => {
-      client.setQueryData(key, updated);
+    onSuccess: async (updated, action) => {
+      await storeAfterWrite(client, key, updated);
       setDraft(null);
       setDraftAddress(action === "edit" ? "" : null);
       setCode("");
@@ -218,8 +219,9 @@ export function EmailNotifications() {
       }
 
       setMessage(emailError(error, action));
-      if (action === "request" || action === "verify")
-        void client.invalidateQueries({ queryKey: key });
+      if (action === "request" || action === "verify") {
+        void refreshAfterWrite(client, key);
+      }
     },
   });
   const busy = mutation.isPending;

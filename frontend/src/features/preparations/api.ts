@@ -1,5 +1,6 @@
 "use client";
 
+import { refreshAfterWrite } from "@/shared/lib/queryWrites";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isMember, useSession } from "@/features/auth/session";
 import { api, ApiError, type Problem } from "@/shared/lib/api/client";
@@ -246,14 +247,20 @@ export function usePreparation(id: string) {
       return api.delete<Preparation | null>(path);
     },
 
-    onSuccess: (data) => {
-      if (data) client.setQueryData(key, data);
+    onSuccess: async (data) => {
+      await client.cancelQueries({ queryKey: preparationsKey });
+
+      if (data) {
+        client.setQueryData(key, data);
+      }
+
       void client.invalidateQueries({ queryKey: preparationsKey });
     },
 
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 409)
-        void client.invalidateQueries({ queryKey: preparationsKey });
+      if (error instanceof ApiError && error.status === 409) {
+        void refreshAfterWrite(client, preparationsKey);
+      }
     },
   });
 
